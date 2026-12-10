@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3. 線路、MAC 與交換器</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-root="../" data-page="intro/a3.html">
+<main class="doc">
+  <p class="crumb">網際網路概論 · 單元 3</p>
+  <h1>線路、MAC 與交換器</h1>
+  <p class="lead">這一單元看最底下的兩層：資料怎麼在線上跑（第 1 層），以及同一個網路裡，怎麼把資料送到對的那台設備（第 2 層）。</p>
+
+  <div class="goal"><b>學習目標</b>
+    <ul>
+      <li>認識網路線、光纖、Wi-Fi 的差別，看懂 Mbps</li>
+      <li>知道 MAC 位址長什麼樣子、做什麼用</li>
+      <li>理解交換器如何「學習」MAC 位址，以及廣播是什麼</li>
+    </ul>
+  </div>
+
+  <h2>第 1 層：線路與無線</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>媒介</th><th>常見規格</th><th>大約速度</th><th>大約距離</th><th>常用在</th></tr></thead>
+    <tbody>
+      <tr><td>雙絞線（網路線）</td><td>Cat5e、Cat6，RJ-45 接頭</td><td>1 Gbps</td><td>100 公尺</td><td>電腦接交換器</td></tr>
+      <tr><td>光纖</td><td>多模、單模</td><td>10～100 Gbps 以上</td><td>數百公尺到數十公里</td><td>大樓之間、機房骨幹、到府光纖</td></tr>
+      <tr><td>無線 Wi-Fi</td><td>Wi-Fi 5、Wi-Fi 6</td><td>數百 Mbps（實際）</td><td>室內數十公尺</td><td>筆電、手機</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><b>小心單位：</b>網路速度用 <b>bps（位元每秒）</b>，下載檔案常用 <b>B/s（位元組每秒）</b>。1 位元組 = 8 位元，所以 100 Mbps 的網路，下載速度最多大約 12.5 MB/s。</div>
+
+  <h2>第 2 層：MAC 位址</h2>
+  <p>每張網路卡出廠時都有一個 <b>MAC 位址</b>，長度 48 位元，通常寫成 12 個 16 進位數字，例如：</p>
+  <pre class="cmd">00-1A-2B-3C-4D-5E      （Windows 的寫法）
+001a.2b3c.4d5e         （Cisco 設備的寫法）</pre>
+  <p>前 6 碼代表<b>製造商</b>（叫做 OUI），後 6 碼是廠商自己編的序號。MAC 位址只在<b>同一個區域網路</b>內有用，就像大樓裡的房間號碼；要跨網路找人，靠的是下一單元的 IP 位址。</p>
+  <p>MAC 位址會寫在<b>乙太網路訊框</b>的標頭裡：</p>
+  <div class="pkt"><span class="l2">目的 MAC</span><span class="l2">來源 MAC</span><span class="l2">類型</span><span class="d">資料（例如 IP 封包）</span><span class="tr">FCS 檢查碼</span></div>
+
+  <h2>集線器與交換器</h2>
+  <p>早期的<b>集線器（hub）</b>很笨：收到什麼就往所有連接埠送，大家都聽得到，也容易互相干擾。現在用的<b>交換器（switch）</b>聰明很多：它會記住「哪個 MAC 位址在哪個連接埠」，只送給該收的人。</p>
+  <p>按「下一步」，看一台全新的交換器怎麼學習：</p>
+  <div class="stepper">
+    <div class="stage">
+      <div class="step" data-say="交換器剛開機，<b>MAC 位址表是空的</b>。三台電腦接在 1、2、3 號連接埠。"><div class="chain"><span class="nd">A<small>Port 1 · …AA</small></span><span class="nd">B<small>Port 2 · …BB</small></span><span class="nd">C<small>Port 3 · …CC</small></span></div><div class="scroll"><table><thead><tr><th>MAC 位址</th><th>連接埠</th></tr></thead><tbody><tr><td colspan="2" style="color:var(--mute)">（空的）</td></tr></tbody></table></div></div>
+      <div class="step" data-say="A 傳資料給 C。交換器看<b>來源 MAC</b>，學到「…AA 在 Port 1」。但它還不知道 C 在哪，只好<b>送往其他所有連接埠</b>（叫做泛洪 flooding）。B 收到後發現不是給自己的，就丟掉。"><div class="chain"><span class="nd hot">A<small>送出</small></span><span class="go">→</span><span class="nd">B<small>收到後丟掉</small></span><span class="nd">C<small>收到</small></span></div><div class="scroll"><table><thead><tr><th>MAC 位址</th><th>連接埠</th></tr></thead><tbody><tr><td><code>…AA</code></td><td>Port 1 <span class="no">新學到</span></td></tr></tbody></table></div></div>
+      <div class="step" data-say="C 回覆給 A。交換器又學到「…CC 在 Port 3」。這次它<b>查得到 A 在 Port 1</b>，所以只從 Port 1 送出，B 完全不會收到。"><div class="chain"><span class="nd">A<small>收到</small></span><span class="nd">B<small>沒收到</small></span><span class="go">←</span><span class="nd hot">C<small>送出</small></span></div><div class="scroll"><table><thead><tr><th>MAC 位址</th><th>連接埠</th></tr></thead><tbody><tr><td><code>…AA</code></td><td>Port 1</td></tr><tr><td><code>…CC</code></td><td>Port 3 <span class="no">新學到</span></td></tr></tbody></table></div></div>
+      <div class="step" data-say="之後 A 和 C 之間的資料都是<b>點對點</b>直接轉送。這張表的每一筆大約 5 分鐘沒用到就會被刪掉，設備換位置時才能重新學。"><div class="chain"><span class="nd hot">A</span><span class="go">⇄</span><span class="nd hot">C</span><span class="nd">B<small>不受打擾</small></span></div><div class="scroll"><table><thead><tr><th>MAC 位址</th><th>連接埠</th></tr></thead><tbody><tr><td><code>…AA</code></td><td>Port 1</td></tr><tr><td><code>…CC</code></td><td>Port 3</td></tr></tbody></table></div></div>
+      <div class="step" data-say="有一種訊框一定會送給所有人：目的 MAC 是 <code>FF-FF-FF-FF-FF-FF</code> 的<b>廣播</b>。例如「誰是 192.168.1.1？」這種問題（ARP，第 5 單元會再看到）。廣播能到達的範圍叫<b>廣播網域</b>，路由器會擋住廣播。"><div class="chain"><span class="nd hot">A<small>廣播</small></span><span class="go">→</span><span class="nd">B<small>收到</small></span><span class="nd">C<small>收到</small></span></div></div>
+    </div>
+  </div>
+
+  <div class="scroll"><table>
+    <thead><tr><th>設備</th><th>層</th><th>看什麼決定送去哪</th></tr></thead>
+    <tbody>
+      <tr><td>集線器 hub</td><td>第 1 層</td><td>不看，全部送出</td></tr>
+      <tr><td>交換器 switch</td><td>第 2 層</td><td>MAC 位址</td></tr>
+      <tr><td>路由器 router</td><td>第 3 層</td><td>IP 位址</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="try">
+    <h3>動手試試：查自己的 MAC 位址</h3>
+<pre class="cmd"><b>C:\&gt; getmac /v</b>
+連線名稱        網路介面卡             實體位址
+=============== ====================== =================
+Wi-Fi           Intel(R) Wi-Fi 6 AX201 A4-C3-F0-12-34-56
+
+<b>C:\&gt; arp -a</b>
+介面: 192.168.1.23 --- 0x7
+  網際網路網址          實體位址              類型
+  192.168.1.1           58-8b-f3-aa-bb-cc     動態</pre>
+    <p><code>arp -a</code> 列出你的電腦記得的「IP 對應 MAC」，通常第一筆就是家裡分享器。以上是範例輸出。</p>
+  </div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>網路速度單位是 bps，除以 8 才是 B/s。</li>
+      <li>MAC 位址 48 位元，前半是廠商代碼，用在同一個區域網路內。</li>
+      <li>交換器看<b>來源 MAC</b> 來學習，看<b>目的 MAC</b> 來轉送；不知道就泛洪。</li>
+      <li>廣播會送給同一個網路的所有人，路由器會擋住它。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="1" data-e="交換器從來源 MAC 學到「這個位址在這個連接埠」。"><p>1. 交換器靠訊框的哪個欄位來學習 MAC 位址表？</p><button>目的 MAC</button><button>來源 MAC</button><button>目的 IP</button></div>
+    <div class="q" data-a="2" data-e="不知道目的地在哪個連接埠時，交換器會往其他所有連接埠送出（泛洪）。"><p>2. 交換器找不到目的 MAC 時會怎麼做？</p><button>直接丟掉</button><button>送回給來源</button><button>送往其他所有連接埠</button></div>
+    <div class="q" data-a="0" data-e="1 位元組 = 8 位元，200 ÷ 8 = 25。"><p>3. 200 Mbps 的網路，下載速度最多大約是？</p><button>25 MB/s</button><button>200 MB/s</button><button>1600 MB/s</button></div>
+  </div>
+</main>
+<script src="../assets/nav.js"></script>
+</body>
+</html>

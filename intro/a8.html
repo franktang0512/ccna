@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>8. 網路安全基礎</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+.rules tr.hit td{background:color-mix(in srgb,var(--red) 14%,transparent);font-weight:700}
+.rules tr.miss td{color:var(--mute)}
+</style>
+</head>
+<body data-root="../" data-page="intro/a8.html">
+<main class="doc">
+  <p class="crumb">網際網路概論 · 單元 8</p>
+  <h1>網路安全基礎</h1>
+  <p class="lead">網路讓所有人都連得到你，壞人也是。網路工程師每天的工作，有很大一部分是在「讓該通的通、不該通的不通」。</p>
+
+  <div class="goal"><b>學習目標</b>
+    <ul>
+      <li>說出資訊安全的三個目標（CIA）</li>
+      <li>認識常見的攻擊手法與對應的防護</li>
+      <li>理解防火牆規則由上往下比對的方式（CCNA 的 ACL 也是這樣）</li>
+    </ul>
+  </div>
+
+  <h2>資訊安全的三個目標：CIA</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>目標</th><th>意思</th><th>被破壞的例子</th></tr></thead>
+    <tbody>
+      <tr><td><b>C</b> 機密性 Confidentiality</td><td>只有該看的人看得到</td><td>個資外洩、在公共 Wi-Fi 被偷看密碼</td></tr>
+      <tr><td><b>I</b> 完整性 Integrity</td><td>資料沒有被偷偷竄改</td><td>轉帳金額在傳送途中被改掉</td></tr>
+      <tr><td><b>A</b> 可用性 Availability</td><td>需要的時候能用</td><td>網站被大量流量灌爆而癱瘓</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>常見攻擊手法</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>攻擊</th><th>怎麼做</th><th>怎麼防</th></tr></thead>
+    <tbody>
+      <tr><td>網路釣魚</td><td>假冒銀行、物流、主管寄信或傳訊息，騙你點連結、輸入帳密</td><td>看清楚寄件者和網址、不亂點連結、啟用多重驗證</td></tr>
+      <tr><td>惡意程式、勒索軟體</td><td>透過附件或漏洞入侵，把檔案加密後要求贖金</td><td>更新系統、防毒軟體、定期<b>離線備份</b></td></tr>
+      <tr><td>DDoS 阻斷服務</td><td>用大量電腦同時灌流量，讓服務癱瘓</td><td>ISP 或雲端的流量清洗服務、CDN</td></tr>
+      <tr><td>中間人攻擊</td><td>在你和網站之間偷聽或竄改，例如假的公共 Wi-Fi、ARP 欺騙</td><td>使用 HTTPS、VPN；交換器開啟防護功能</td></tr>
+      <tr><td>弱密碼與撞庫</td><td>用常見密碼或別處外洩的帳密來試登入</td><td>每個網站用不同的長密碼、密碼管理器、多重驗證</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><b>大部分入侵從人開始：</b>再好的設備，也擋不住使用者自己把密碼交出去。所以公司的資安一定包含員工教育訓練。</div>
+
+  <h2>防火牆：網路的門禁</h2>
+  <p><b>防火牆</b>放在網路的出入口，依照<b>規則</b>決定封包能不能通過。規則通常看：來源 IP、目的 IP、協定、Port。</p>
+  <p>最重要的觀念：<b>規則由上往下比對，第一條符合的就執行，後面不再看</b>。最後還有一條看不見的「全部拒絕」。按「下一步」，看三個封包碰到這份規則會怎樣：</p>
+  <div class="stepper">
+    <div class="stage">
+      <div class="step" data-say="這是一間公司的防火牆規則，用來保護內部的網站伺服器 <code>10.0.0.80</code>。按「下一步」開始比對。">
+        <div class="scroll"><table class="rules"><thead><tr><th>#</th><th>來源</th><th>目的</th><th>服務</th><th>動作</th></tr></thead><tbody><tr><td>1</td><td>任何</td><td>10.0.0.80</td><td>TCP 443（HTTPS）</td><td class="yes">允許</td></tr><tr><td>2</td><td>管理部 10.0.9.0/24</td><td>10.0.0.80</td><td>TCP 22（SSH）</td><td class="yes">允許</td></tr><tr><td>3</td><td>任何</td><td>10.0.0.80</td><td>任何</td><td class="no">拒絕</td></tr></tbody></table></div>
+      </div>
+      <div class="step" data-say="<b>封包 A</b>：外部訪客 <code>198.51.100.4</code> 連 <code>10.0.0.80</code> 的 TCP 443。<b>第 1 條就符合</b> → 允許，正常看網頁。">
+        <div class="pkt"><span class="l3">198.51.100.4 → 10.0.0.80</span><span class="l4">TCP 443</span></div>
+        <div class="scroll"><table class="rules"><thead><tr><th>#</th><th>來源</th><th>目的</th><th>服務</th><th>動作</th></tr></thead><tbody><tr class="hit"><td>1</td><td>任何</td><td>10.0.0.80</td><td>TCP 443（HTTPS）</td><td class="yes">允許 ✓</td></tr><tr><td>2</td><td>管理部 10.0.9.0/24</td><td>10.0.0.80</td><td>TCP 22（SSH）</td><td class="yes">允許</td></tr><tr><td>3</td><td>任何</td><td>10.0.0.80</td><td>任何</td><td class="no">拒絕</td></tr></tbody></table></div>
+      </div>
+      <div class="step" data-say="<b>封包 B</b>：管理部的工程師 <code>10.0.9.15</code> 用 SSH（TCP 22）登入伺服器。第 1 條 Port 不符，<b>第 2 條符合</b> → 允許。">
+        <div class="pkt"><span class="l3">10.0.9.15 → 10.0.0.80</span><span class="l4">TCP 22</span></div>
+        <div class="scroll"><table class="rules"><thead><tr><th>#</th><th>來源</th><th>目的</th><th>服務</th><th>動作</th></tr></thead><tbody><tr class="miss"><td>1</td><td>任何</td><td>10.0.0.80</td><td>TCP 443（HTTPS）</td><td>不符合</td></tr><tr class="hit"><td>2</td><td>管理部 10.0.9.0/24</td><td>10.0.0.80</td><td>TCP 22（SSH）</td><td class="yes">允許 ✓</td></tr><tr><td>3</td><td>任何</td><td>10.0.0.80</td><td>任何</td><td class="no">拒絕</td></tr></tbody></table></div>
+      </div>
+      <div class="step" data-say="<b>封包 C</b>：外部的 <code>203.0.113.66</code> 也想用 SSH 連進來。第 1 條 Port 不符、第 2 條來源不符，<b>第 3 條符合</b> → 拒絕。攻擊者連登入畫面都看不到。">
+        <div class="pkt"><span class="l3">203.0.113.66 → 10.0.0.80</span><span class="l4">TCP 22</span></div>
+        <div class="scroll"><table class="rules"><thead><tr><th>#</th><th>來源</th><th>目的</th><th>服務</th><th>動作</th></tr></thead><tbody><tr class="miss"><td>1</td><td>任何</td><td>10.0.0.80</td><td>TCP 443（HTTPS）</td><td>不符合</td></tr><tr class="miss"><td>2</td><td>管理部 10.0.9.0/24</td><td>10.0.0.80</td><td>TCP 22（SSH）</td><td>不符合</td></tr><tr class="hit"><td>3</td><td>任何</td><td>10.0.0.80</td><td>任何</td><td class="no">拒絕 ✕</td></tr></tbody></table></div>
+      </div>
+      <div class="step" data-say="<b>想一想</b>：如果把第 3 條「全部拒絕」移到最上面，會發生什麼事？答案是<b>所有人都連不進來</b>，因為每個封包第一條就被拒絕了。<b>規則的順序很重要</b>，CCNA 的 ACL 實作會一直遇到這件事。">
+        <div class="scroll"><table class="rules"><thead><tr><th>#</th><th>來源</th><th>目的</th><th>服務</th><th>動作</th></tr></thead><tbody><tr class="hit"><td>1</td><td>任何</td><td>10.0.0.80</td><td>任何</td><td class="no">拒絕</td></tr><tr class="miss"><td>2</td><td>任何</td><td>10.0.0.80</td><td>TCP 443（HTTPS）</td><td>永遠輪不到</td></tr><tr class="miss"><td>3</td><td>管理部 10.0.9.0/24</td><td>10.0.0.80</td><td>TCP 22（SSH）</td><td>永遠輪不到</td></tr></tbody></table></div>
+      </div>
+    </div>
+  </div>
+
+  <h2>其他重要的防護</h2>
+  <ul>
+    <li><b>HTTPS / TLS</b>：加密網頁內容，防止偷看與竄改。</li>
+    <li><b>VPN</b>：在不安全的網路上建立一條加密通道。員工在家連回公司、分公司連回總部都會用到。</li>
+    <li><b>多重驗證（MFA）</b>：密碼之外再加一層，例如手機驗證碼。密碼外洩了也登不進去。</li>
+    <li><b>更新修補</b>：電腦、手機，還有<b>路由器和交換器的韌體</b>都要更新。網路設備的漏洞常被忽略。</li>
+    <li><b>網段隔離</b>：把訪客、員工、伺服器放在不同的網段，就算一處被入侵，也不會一路擴散。這就是之後 CCNA 要學的 VLAN。</li>
+    <li><b>備份 3-2-1 原則</b>：3 份資料、2 種媒介、1 份放在異地或離線。</li>
+  </ul>
+
+  <div class="try">
+    <h3>動手試試：檢查你的網路習慣</h3>
+    <ul>
+      <li>打開 Windows「設定 → 隱私權與安全性 → Windows 安全性 → 防火牆與網路保護」，確認防火牆是開啟的。</li>
+      <li>登入家裡分享器的管理頁面（通常是預設閘道的位址，例如 <code>http://192.168.1.1</code>），確認管理密碼<b>不是出廠預設值</b>、韌體是最新版。</li>
+      <li>幫你最重要的帳號（Email、網銀）開啟多重驗證。</li>
+    </ul>
+  </div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>資安三目標：機密性、完整性、可用性。</li>
+      <li>防火牆規則由上往下比對，第一條符合就執行，最後隱含全部拒絕。</li>
+      <li>HTTPS、VPN、MFA、更新、網段隔離、備份，一起使用才有效。</li>
+    </ul>
+  </div>
+
+  <div class="note"><b>恭喜完成網際網路概論！</b>你已經有足夠的觀念開始動手了。去做<a href="../prototype/index.html">實作 1：封包的旅程</a>，在模擬路由器上把這些觀念用一次。</div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="2" data-e="DDoS 讓服務無法使用，破壞的是可用性。"><p>1. 網站被 DDoS 攻擊而無法連線，主要破壞了 CIA 的哪一項？</p><button>機密性</button><button>完整性</button><button>可用性</button></div>
+    <div class="q" data-a="0" data-e="第一條符合的規則就會執行，後面的規則不再比對。"><p>2. 防火牆規則如何比對？</p><button>由上往下，第一條符合的就執行</button><button>全部比對完，選最嚴格的</button><button>隨機挑一條</button></div>
+    <div class="q" data-a="1" data-e="VPN 會建立加密通道，保護在不安全網路上傳送的資料。"><p>3. 在咖啡廳用公共 Wi-Fi 處理公司資料，最適合的保護是？</p><button>把螢幕調暗</button><button>先連上公司的 VPN</button><button>關掉防毒軟體加快速度</button></div>
+  </div>
+</main>
+<script src="../assets/nav.js"></script>
+</body>
+</html>

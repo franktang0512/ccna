@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1. 網際網路是什麼</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-root="../" data-page="intro/a1.html">
+<main class="doc">
+  <p class="crumb">網際網路概論 · 單元 1</p>
+  <h1>網際網路是什麼</h1>
+  <p class="lead">每天都在用，卻很少人說得清楚。這一單元先建立整體的地圖：你的手機是怎麼連到全世界的。</p>
+
+  <div class="goal"><b>學習目標</b>
+    <ul>
+      <li>分清楚「網路」和「網際網路」</li>
+      <li>知道 ISP、骨幹、海底電纜、資料中心各自的角色</li>
+      <li>理解用戶端與伺服器的關係</li>
+    </ul>
+  </div>
+
+  <h2>網路和網際網路不一樣</h2>
+  <p><b>網路（network）</b>是兩台以上的設備連在一起、可以互相傳資料。你家的電腦、手機、印表機連上同一台 Wi-Fi 分享器，就是一個小網路，叫做<b>區域網路（LAN）</b>。</p>
+  <p><b>網際網路（Internet）</b>則是把全世界數不清的網路，再互相連起來的「網路的網路」。學校網路、公司網路、電信業者的網路，彼此用同一套規則（TCP/IP）溝通，合起來就是網際網路。</p>
+  <div class="note"><b>打個比方：</b>每個網路像一個社區，社區裡有自己的小路；網際網路則是把所有社區連起來的道路系統，有巷子、有省道，也有高速公路。</div>
+
+  <div class="scroll"><table>
+    <thead><tr><th>名稱</th><th>範圍</th><th>例子</th></tr></thead>
+    <tbody>
+      <tr><td>LAN 區域網路</td><td>一個家、一間辦公室、一棟大樓</td><td>家裡的 Wi-Fi、公司的部門網路</td></tr>
+      <tr><td>WAN 廣域網路</td><td>跨城市、跨國家</td><td>公司台北總部連到高雄分公司的專線</td></tr>
+      <tr><td>Internet 網際網路</td><td>全世界</td><td>所有公開互連的網路</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>打開影片時，資料走了哪些路</h2>
+  <p>按「下一步」，看看你在家用手機打開一支影片，資料一路經過哪些地方。</p>
+  <div class="stepper">
+    <div class="stage">
+      <div class="step" data-say="<b>你的手機</b>是<b>用戶端（client）</b>：它發出請求，說「我要看這支影片」。"><div class="chain"><span class="nd hot">手機<small>用戶端</small></span><span class="go">→</span><span class="nd">Wi-Fi 分享器</span><span class="go">→</span><span class="nd">ISP</span><span class="go">→</span><span class="nd">骨幹與海纜</span><span class="go">→</span><span class="nd">資料中心</span></div></div>
+      <div class="step" data-say="請求先透過無線電波送到家裡的 <b>Wi-Fi 分享器</b>。它通常同時是無線基地台、交換器和路由器，是你家網路的出入口。"><div class="chain"><span class="nd">手機</span><span class="go">→</span><span class="nd hot">Wi-Fi 分享器<small>家裡的出入口</small></span><span class="go">→</span><span class="nd">ISP</span><span class="go">→</span><span class="nd">骨幹與海纜</span><span class="go">→</span><span class="nd">資料中心</span></div></div>
+      <div class="step" data-say="分享器透過光纖或纜線，把資料交給你付月租費的 <b>ISP（網路服務供應商）</b>，例如中華電信、台灣大哥大、遠傳或有線電視業者。"><div class="chain"><span class="nd">手機</span><span class="go">→</span><span class="nd">Wi-Fi 分享器</span><span class="go">→</span><span class="nd hot">ISP<small>電信業者</small></span><span class="go">→</span><span class="nd">骨幹與海纜</span><span class="go">→</span><span class="nd">資料中心</span></div></div>
+      <div class="step" data-say="ISP 之間透過<b>網際網路交換中心（IXP）</b>互相交換資料；要出國的資料，走的是<b>海底電纜</b>。全世界大約 99% 的跨國網路流量都靠海纜，而不是衛星。"><div class="chain"><span class="nd">手機</span><span class="go">→</span><span class="nd">Wi-Fi 分享器</span><span class="go">→</span><span class="nd">ISP</span><span class="go">→</span><span class="nd hot">骨幹與海纜<small>高速公路</small></span><span class="go">→</span><span class="nd">資料中心</span></div></div>
+      <div class="step" data-say="最後抵達影片平台的<b>資料中心</b>，裡面成千上萬台<b>伺服器（server）</b>負責回應請求。熱門影片常常會先複製到離你比較近的機房（CDN），所以載入得更快。"><div class="chain"><span class="nd">手機</span><span class="go">→</span><span class="nd">Wi-Fi 分享器</span><span class="go">→</span><span class="nd">ISP</span><span class="go">→</span><span class="nd">骨幹與海纜</span><span class="go">→</span><span class="nd hot">資料中心<small>伺服器</small></span></div></div>
+      <div class="step" data-say="影片資料<b>沿著類似的路徑送回來</b>。整趟來回通常只要幾十毫秒，這段時間叫做<b>延遲（latency）</b>。"><div class="chain"><span class="nd hot">手機<small>收到影片</small></span><span class="go">←</span><span class="nd">Wi-Fi 分享器</span><span class="go">←</span><span class="nd">ISP</span><span class="go">←</span><span class="nd">骨幹與海纜</span><span class="go">←</span><span class="nd">資料中心</span></div></div>
+    </div>
+  </div>
+
+  <h2>用戶端與伺服器</h2>
+  <p>網路上大部分的服務，都是<b>用戶端提出請求、伺服器回應</b>的模式。瀏覽器、手機 App 是用戶端；網站、雲端硬碟、遊戲主機是伺服器。伺服器不一定是特別的機器，只要它一直開著、等別人來要資料，就扮演伺服器的角色。</p>
+  <p>另一種模式叫<b>點對點（P2P）</b>，每台電腦同時是用戶端也是伺服器，例如 BitTorrent 和部分視訊通話。</p>
+
+  <h2>網際網路簡史</h2>
+  <ul class="tl">
+    <li><b>1969</b> 美國的 ARPANET 連起第一批 4 台電腦，是網際網路的前身。</li>
+    <li><b>1974</b> 學者提出 TCP/IP 的構想：讓不同的網路用同一套規則溝通。</li>
+    <li><b>1983</b> ARPANET 全面改用 TCP/IP，一般視為網際網路的誕生年。</li>
+    <li><b>1990</b> 台灣學術網路（TANet）成立，大專院校開始連上網際網路。</li>
+    <li><b>1991</b> 全球資訊網（WWW）公開，網頁和超連結出現。</li>
+    <li><b>1994</b> 中華電信 HiNet 開始提供撥接上網，一般家庭開始上網。</li>
+    <li><b>2007 之後</b> 智慧型手機普及，行動上網成為主流。</li>
+  </ul>
+
+  <h2>誰訂規則？</h2>
+  <p>網際網路沒有老闆，但有大家都遵守的<b>協定（protocol）</b>，也就是溝通規則。這些規則大多由 <b>IETF</b> 制定，寫成一份份叫做 <b>RFC</b> 的公開文件。例如 IP 的規則寫在 RFC 791。之後你在網路工作中常會聽到「照 RFC 來」。</p>
+
+  <div class="try">
+    <h3>動手試試：看資料經過幾台路由器</h3>
+    <p>在 Windows 按 <kbd>Win</kbd> + <kbd>R</kbd>，輸入 <code>cmd</code> 按 Enter，打開命令提示字元，輸入：</p>
+<pre class="cmd"><b>C:\&gt; tracert 8.8.8.8</b>
+
+  1     1 ms     1 ms     1 ms  192.168.1.1
+  2     4 ms     3 ms     4 ms  10.22.0.1
+  3     6 ms     5 ms     6 ms  203.0.113.9
+  ...
+  8    12 ms    11 ms    12 ms  dns.google [8.8.8.8]
+
+追蹤完成。</pre>
+    <p>每一行就是一台路由器，也就是一站。第 1 站通常是你家的分享器。以上是範例輸出，你看到的位址和站數會不一樣。</p>
+  </div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>網際網路是「網路的網路」，大家用 TCP/IP 這套共同規則溝通。</li>
+      <li>家裡 → ISP → 骨幹與海纜 → 資料中心，是最常見的路徑。</li>
+      <li>用戶端提出請求，伺服器回應請求。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="1" data-e="網際網路是把許多網路互相連起來，所以叫「網路的網路」。"><p>1. 下列哪一個最能描述網際網路？</p><button>一家公司架設的大型網路</button><button>由許多網路互相連接而成的網路</button><button>只能用 Wi-Fi 連上的網路</button></div>
+    <div class="q" data-a="2" data-e="跨國流量絕大部分走海底電纜，衛星只占很小一部分。"><p>2. 台灣連到美國網站的資料，大部分經過什麼？</p><button>人造衛星</button><button>無線基地台</button><button>海底電纜</button></div>
+    <div class="q" data-a="0" data-e="提出請求的是用戶端，例如瀏覽器。"><p>3. 你用瀏覽器開網頁時，瀏覽器扮演什麼角色？</p><button>用戶端</button><button>伺服器</button><button>ISP</button></div>
+  </div>
+</main>
+<script src="../assets/nav.js"></script>
+</body>
+</html>

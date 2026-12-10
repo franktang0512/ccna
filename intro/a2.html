@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2. 網路分層模型</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-root="../" data-page="intro/a2.html">
+<main class="doc">
+  <p class="crumb">網際網路概論 · 單元 2</p>
+  <h1>網路分層模型</h1>
+  <p class="lead">網路要處理的事情很多：線路、地址、可靠傳送、應用程式。把它們拆成一層一層，各層只管自己的事，問題就變簡單了。</p>
+
+  <div class="goal"><b>學習目標</b>
+    <ul>
+      <li>說出 OSI 七層與 TCP/IP 四層的名稱和用途</li>
+      <li>理解「封裝」：資料往下傳時，每一層都會加上自己的標頭</li>
+      <li>知道各層的資料單位：資料、區段、封包、訊框、位元</li>
+    </ul>
+  </div>
+
+  <h2>從寄包裹開始想</h2>
+  <p>你要把一本書寄給朋友：先把書<b>裝進盒子</b>，再<b>貼上收件地址</b>，物流公司再把它<b>放上貨車</b>，貨車在<b>公路</b>上跑。每個步驟的人只管自己那一段：司機不用知道盒子裡是什麼，你也不用知道貨車走哪條路。</p>
+  <p>網路也是這樣分工。每一層只跟上下兩層打交道，所以 Wi-Fi 換成網路線，瀏覽器照樣能用；網頁換成遊戲，路由器也照樣能轉送。</p>
+
+  <h2>OSI 七層模型</h2>
+  <p>OSI 是教學和溝通時最常用的參考模型。網路工程師說「這是第 2 層的問題」，指的就是這張表。</p>
+  <div class="scroll"><table>
+    <thead><tr><th>層</th><th>名稱</th><th>負責什麼</th><th>常見例子</th></tr></thead>
+    <tbody>
+      <tr><td>7</td><td>應用層</td><td>提供使用者用的服務</td><td>HTTP、DNS、Email</td></tr>
+      <tr><td>6</td><td>表現層</td><td>資料格式、加密、壓縮</td><td>JPEG、TLS 加密</td></tr>
+      <tr><td>5</td><td>會議層</td><td>建立和維持一段對話</td><td>登入狀態、連線管理</td></tr>
+      <tr><td>4</td><td>傳輸層</td><td>把資料送到正確的程式，必要時確保送達</td><td>TCP、UDP、Port 號</td></tr>
+      <tr><td>3</td><td>網路層</td><td>用 IP 位址找路，跨網路送達</td><td>IP、路由器</td></tr>
+      <tr><td>2</td><td>資料鏈結層</td><td>同一個網路內，用 MAC 位址送到下一台設備</td><td>乙太網路、Wi-Fi、交換器</td></tr>
+      <tr><td>1</td><td>實體層</td><td>把 0 和 1 變成電、光或電波</td><td>網路線、光纖、無線電波</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><b>背誦口訣：</b>由第 7 層往下的英文字首是 A-P-S-T-N-D-P，可以記成 <i>All People Seem To Need Data Processing</i>。考試和面試很常問。</div>
+
+  <h2>TCP/IP 四層模型</h2>
+  <p>真正在網際網路上運作的是 TCP/IP 模型。它把 OSI 的上三層合成一層，下兩層也合成一層：</p>
+  <div class="scroll"><table>
+    <thead><tr><th>TCP/IP 模型</th><th>對應 OSI</th><th>代表協定</th></tr></thead>
+    <tbody>
+      <tr><td>應用層</td><td>第 5、6、7 層</td><td>HTTP、HTTPS、DNS、DHCP、SMTP</td></tr>
+      <tr><td>傳輸層</td><td>第 4 層</td><td>TCP、UDP</td></tr>
+      <tr><td>網際網路層</td><td>第 3 層</td><td>IP、ICMP（ping 用的）、ARP</td></tr>
+      <tr><td>網路存取層</td><td>第 1、2 層</td><td>乙太網路、Wi-Fi</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>封裝：一層一層包起來</h2>
+  <p>資料從應用程式往下傳時，每一層都會在前面加上自己的<b>標頭（header）</b>，就像在盒子外面再套一層、再貼一張標籤。這個過程叫<b>封裝</b>。按「下一步」看看：</p>
+  <div class="stepper reveal">
+    <div class="stage">
+      <div class="step" data-say="<b>應用層</b>：瀏覽器準備好要送的內容，例如「請給我首頁」。這時它只是一段<b>資料</b>。"><div class="lbl">第 7 層 應用層 · 資料</div><div class="pkt"><span class="d">資料：GET /index.html</span></div></div>
+      <div class="step" data-say="<b>傳輸層</b>加上 TCP 標頭，裡面有<b>連接埠號碼</b>（例如 443），讓對方知道要交給哪一個程式。現在叫做<b>區段（segment）</b>。"><div class="lbl">第 4 層 傳輸層 · 區段</div><div class="pkt"><span class="l4">TCP 標頭</span><span class="d">資料</span></div></div>
+      <div class="step" data-say="<b>網路層</b>加上 IP 標頭，寫上<b>來源 IP 和目的 IP</b>，路由器靠它找路。現在叫做<b>封包（packet）</b>。"><div class="lbl">第 3 層 網路層 · 封包</div><div class="pkt"><span class="l3">IP 標頭</span><span class="l4">TCP 標頭</span><span class="d">資料</span></div></div>
+      <div class="step" data-say="<b>資料鏈結層</b>前面加上<b>來源和目的 MAC 位址</b>，後面加上檢查碼 FCS，用來發現傳輸錯誤。現在叫做<b>訊框（frame）</b>。"><div class="lbl">第 2 層 資料鏈結層 · 訊框</div><div class="pkt"><span class="l2">乙太網路標頭</span><span class="l3">IP 標頭</span><span class="l4">TCP 標頭</span><span class="d">資料</span><span class="tr">FCS</span></div></div>
+      <div class="step" data-say="<b>實體層</b>把整個訊框變成一連串的 0 和 1，用電訊號、光或無線電波送出去。收到的一方再<b>由下往上一層層拆開</b>，這叫<b>解封裝</b>。"><div class="lbl">第 1 層 實體層 · 位元</div><div class="pkt"><span class="d" style="font-family:'JetBrains Mono',monospace;letter-spacing:.05em">0100 1110 0010 1011 1100 0101 …</span></div></div>
+    </div>
+  </div>
+
+  <div class="scroll"><table>
+    <thead><tr><th>層</th><th>資料單位（PDU）</th><th>靠什麼地址</th><th>代表設備</th></tr></thead>
+    <tbody>
+      <tr><td>第 4 層 傳輸層</td><td>區段 segment</td><td>Port 號</td><td>（作業系統裡）</td></tr>
+      <tr><td>第 3 層 網路層</td><td>封包 packet</td><td>IP 位址</td><td>路由器</td></tr>
+      <tr><td>第 2 層 資料鏈結層</td><td>訊框 frame</td><td>MAC 位址</td><td>交換器</td></tr>
+      <tr><td>第 1 層 實體層</td><td>位元 bit</td><td>（沒有地址）</td><td>網路線、集線器</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>分層對除錯很有用</h2>
+  <p>網路不通時，工程師習慣<b>從第 1 層往上檢查</b>：線有沒有插好、燈有沒有亮（第 1 層）→ 有沒有連上交換器（第 2 層）→ IP 設定對不對、ping 得到嗎（第 3 層）→ 服務的 Port 有沒有開（第 4 層）→ 應用程式本身（第 7 層）。這個習慣在 CCNA 和實際工作中都非常重要。</p>
+
+  <div class="try">
+    <h3>動手試試：看看應用層在說什麼</h3>
+    <p>在 Chrome 或 Edge 打開任何網站，按 <kbd>F12</kbd>，切到「Network（網路）」分頁，再重新整理頁面。每一列就是瀏覽器在應用層發出的一個 HTTP 請求，點進去可以看到請求和回應的內容。</p>
+  </div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>OSI 七層：應用、表現、會議、傳輸、網路、資料鏈結、實體。</li>
+      <li>TCP/IP 四層：應用、傳輸、網際網路、網路存取。</li>
+      <li>往下傳是封裝（加標頭），往上收是解封裝（拆標頭）。</li>
+      <li>第 2 層看 MAC、第 3 層看 IP、第 4 層看 Port。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="2" data-e="路由器依照 IP 位址找路，屬於第 3 層網路層。"><p>1. 路由器主要工作在 OSI 的哪一層？</p><button>第 1 層 實體層</button><button>第 2 層 資料鏈結層</button><button>第 3 層 網路層</button></div>
+    <div class="q" data-a="0" data-e="第 2 層的資料單位叫訊框，裡面有 MAC 位址。"><p>2. 含有 MAC 位址的資料單位叫什麼？</p><button>訊框</button><button>封包</button><button>區段</button></div>
+    <div class="q" data-a="1" data-e="資料往下傳時，每一層加上自己的標頭，叫做封裝。"><p>3. 資料往下傳、每層加上標頭的過程叫做？</p><button>解封裝</button><button>封裝</button><button>路由</button></div>
+  </div>
+</main>
+<script src="../assets/nav.js"></script>
+</body>
+</html>

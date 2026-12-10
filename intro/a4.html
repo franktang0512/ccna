@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4. IP 位址</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+.bitrow{font:15px "JetBrains Mono",monospace;letter-spacing:.04em;overflow-wrap:anywhere}
+.bitrow .n{color:var(--blue);font-weight:600}
+.bitrow .h{color:var(--amberInk)}
+.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;margin-top:8px}
+.kv dt{color:var(--mute)}
+.kv dd{margin:0;font-family:"JetBrains Mono",monospace}
+</style>
+</head>
+<body data-root="../" data-page="intro/a4.html">
+<main class="doc">
+  <p class="crumb">網際網路概論 · 單元 4</p>
+  <h1>IP 位址</h1>
+  <p class="lead">IP 位址是網路世界的門牌。這一單元會用到一點二進位，別擔心，只要會加法就夠了，下面也有小工具幫你算。</p>
+
+  <div class="goal"><b>學習目標</b>
+    <ul>
+      <li>看懂 IPv4 位址的格式，會把它換成二進位</li>
+      <li>理解子網路遮罩：哪一段是「網路」，哪一段是「主機」</li>
+      <li>判斷兩個 IP 是否在同一個網段，認得私有 IP</li>
+    </ul>
+  </div>
+
+  <h2>IPv4 長什麼樣子</h2>
+  <p>IPv4 位址有 <b>32 個位元</b>，為了好讀，分成 4 組、每組 8 位元，再換成 0～255 的十進位數字，用點隔開：</p>
+  <pre class="cmd">192    .168     .1       .23
+11000000.10101000.00000001.00010111</pre>
+
+  <h3>二進位只需要記這 8 個數字</h3>
+  <p>每組 8 個位元，由左到右分別代表下面的數值。哪一位是 1，就把那個數字加起來：</p>
+  <div class="scroll"><table>
+    <thead><tr><th>位元值</th><th>128</th><th>64</th><th>32</th><th>16</th><th>8</th><th>4</th><th>2</th><th>1</th><th>合計</th></tr></thead>
+    <tbody>
+      <tr><td>192</td><td>1</td><td>1</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>128+64 = 192</td></tr>
+      <tr><td>168</td><td>1</td><td>0</td><td>1</td><td>0</td><td>1</td><td>0</td><td>0</td><td>0</td><td>128+32+8 = 168</td></tr>
+      <tr><td>23</td><td>0</td><td>0</td><td>0</td><td>1</td><td>0</td><td>1</td><td>1</td><td>1</td><td>16+4+2+1 = 23</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>網路部分與主機部分</h2>
+  <p>一個 IP 位址分成兩段：前面是<b>網路部分</b>（哪一條街），後面是<b>主機部分</b>（街上的哪一戶）。用來切開這兩段的，就是<b>子網路遮罩</b>。</p>
+  <p>遮罩也是 32 位元，前面連續的 1 代表網路部分。<code>255.255.255.0</code> 就是前 24 個位元都是 1，所以也寫成 <b>/24</b>。</p>
+  <div class="scroll"><table>
+    <thead><tr><th>寫法</th><th>子網路遮罩</th><th>可用主機數</th><th>常見用途</th></tr></thead>
+    <tbody>
+      <tr><td>/8</td><td><code>255.0.0.0</code></td><td>16,777,214</td><td>大型企業內部</td></tr>
+      <tr><td>/16</td><td><code>255.255.0.0</code></td><td>65,534</td><td>校園、大公司</td></tr>
+      <tr><td>/24</td><td><code>255.255.255.0</code></td><td>254</td><td>家用、一個部門，最常見</td></tr>
+      <tr><td>/26</td><td><code>255.255.255.192</code></td><td>62</td><td>小部門</td></tr>
+      <tr><td>/30</td><td><code>255.255.255.252</code></td><td>2</td><td>兩台路由器之間的連線</td></tr>
+    </tbody>
+  </table></div>
+  <p>可用主機數 = 2<sup>主機位元數</sup> − 2。要減 2 是因為每個網段有兩個位址不能給電腦用：</p>
+  <ul>
+    <li><b>網路位址</b>：主機部分全是 0，代表「這個網段本身」，例如 <code>192.168.1.0</code>。</li>
+    <li><b>廣播位址</b>：主機部分全是 1，代表「這個網段的所有人」，例如 <code>192.168.1.255</code>。</li>
+  </ul>
+
+  <div class="tool">
+    <h3>小工具：IP 位址計算機</h3>
+    <div class="fields">
+      <label>IP 位址<input id="ip1" value="192.168.1.23" spellcheck="false" inputmode="decimal"></label>
+      <label>遮罩長度<select id="pf1"></select></label>
+    </div>
+    <div class="out" id="o1"></div>
+  </div>
+
+  <h2>兩台電腦在同一個網段嗎？</h2>
+  <p>電腦要送資料前，會先拿自己的遮罩，跟自己和對方的 IP 各做一次 <b>AND 運算</b>，得到兩個網路位址。<b>一樣就直接送；不一樣就交給預設閘道</b>（下一單元的主角）。</p>
+  <div class="tool">
+    <h3>小工具：同網段檢查</h3>
+    <div class="fields">
+      <label>電腦 A 的 IP<input id="ipa" value="192.168.1.23" spellcheck="false" inputmode="decimal"></label>
+      <label>電腦 B 的 IP<input id="ipb" value="192.168.2.50" spellcheck="false" inputmode="decimal"></label>
+      <label>遮罩長度<select id="pf2"></select></label>
+    </div>
+    <div class="out" id="o2"></div>
+  </div>
+
+  <h2>私有 IP 與特殊位址</h2>
+  <p>IPv4 只有大約 43 億個位址，不夠全世界用。所以有幾段位址保留給<b>內部網路</b>使用，叫做<b>私有 IP</b>：每個家庭、公司都能重複使用，但不能直接在網際網路上出現，出去時要靠 NAT 轉換（下一單元）。</p>
+  <div class="scroll"><table>
+    <thead><tr><th>範圍</th><th>說明</th></tr></thead>
+    <tbody>
+      <tr><td><code>10.0.0.0/8</code></td><td>私有 IP，大型企業常用</td></tr>
+      <tr><td><code>172.16.0.0/12</code></td><td>私有 IP，172.16.x.x 到 172.31.x.x</td></tr>
+      <tr><td><code>192.168.0.0/16</code></td><td>私有 IP，家用分享器最常用</td></tr>
+      <tr><td><code>127.0.0.1</code></td><td>自己這台電腦（loopback）</td></tr>
+      <tr><td><code>169.254.x.x</code></td><td>沒拿到 IP 時自己亂給的位址。看到它，通常代表 DHCP 出問題了</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>IPv6 簡介</h2>
+  <p>為了解決位址不夠用，新的 <b>IPv6</b> 有 128 位元，寫成 8 組 16 進位數字，例如 <code>2001:db8:0:0:0:0:0:1</code>，連續的 0 可以省略成 <code>2001:db8::1</code>。位址多到地球上每一粒沙都分得到。台灣的行動網路和許多家用光纖已經支援 IPv6，目前多數網路是 IPv4 和 IPv6 同時運作（雙堆疊）。</p>
+
+  <div class="try">
+    <h3>動手試試：查自己的 IP</h3>
+<pre class="cmd"><b>C:\&gt; ipconfig</b>
+
+無線區域網路介面卡 Wi-Fi:
+   IPv6 位址 . . . . . . . . . . . . : 2001:b011:4002:1a2b::5
+   IPv4 位址 . . . . . . . . . . . . : 192.168.1.23
+   子網路遮罩 . . . . . . . . . . . . : 255.255.255.0
+   預設閘道 . . . . . . . . . . . . . : 192.168.1.1</pre>
+    <p>把你的 IP 和遮罩填進上面的計算機，看看你家的網段可以放幾台設備。以上是範例輸出。</p>
+  </div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>IPv4 是 32 位元，分 4 組，每組 0～255。</li>
+      <li>遮罩決定網路部分的長度，/24 = <code>255.255.255.0</code>，可放 254 台主機。</li>
+      <li>網路位址相同就是同網段，可以直接溝通；不同就要找閘道。</li>
+      <li>10.x、172.16～31.x、192.168.x 是私有 IP。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="1" data-e="/24 表示前 24 位元是網路部分，也就是 255.255.255.0。"><p>1. /24 等於哪一個子網路遮罩？</p><button>255.255.0.0</button><button>255.255.255.0</button><button>255.255.255.255</button></div>
+    <div class="q" data-a="0" data-e="在 /24 下，兩者的網路位址都是 10.1.1.0，所以在同一個網段。"><p>2. 10.1.1.5/24 和 10.1.1.200/24 在同一個網段嗎？</p><button>是</button><button>不是</button><button>要看 MAC 位址</button></div>
+    <div class="q" data-a="2" data-e="169.254.x.x 是電腦拿不到 DHCP 位址時自己指定的，通常代表無法上網。"><p>3. 電腦的 IP 顯示 169.254.10.20，最可能是什麼狀況？</p><button>連上了公司 VPN</button><button>使用 IPv6</button><button>沒有從 DHCP 拿到 IP</button></div>
+    <div class="q" data-a="1" data-e="/26 主機位元有 6 個，2⁶ − 2 = 62。"><p>4. /26 的網段可以放幾台主機？</p><button>64</button><button>62</button><button>254</button></div>
+  </div>
+</main>
+<script src="../assets/nav.js"></script>
+<script>
+{
+const $=q=>document.querySelector(q);
+const ip2n=s=>{const p=String(s).trim().split('.');if(p.length!==4)return null;let n=0;for(const x of p){if(!/^\d{1,3}$/.test(x)||+x>255)return null;n=n*256+(+x)}return n};
+const n2ip=n=>[24,16,8,0].map(b=>(n>>>b)&255).join('.');
+const mask=p=>p===0?0:(0xFFFFFFFF<<(32-p))>>>0;
+const fmt=n=>n.toLocaleString('zh-TW');
+for(const id of ['#pf1','#pf2']){$(id).innerHTML=Array.from({length:23},(_,i)=>i+8).map(p=>`<option value="${p}"${p===24?' selected':''}>/${p}（${n2ip(mask(p))}）</option>`).join('')}
+const bits=(n,p)=>{const b=n.toString(2).padStart(32,'0');let h='';for(let i=0;i<32;i++){if(i&&i%8===0)h+='.';h+=`<span class="${i<p?'n':'h'}">${b[i]}</span>`}return h};
+function calc1(){
+ const n=ip2n($('#ip1').value),p=+$('#pf1').value,o=$('#o1');
+ if(n===null){o.innerHTML='<span class="no">IP 位址格式不對</span>，請輸入像 192.168.1.23 這樣的位址。';return}
+ const m=mask(p),nt=(n&m)>>>0,bc=(nt|(~m>>>0))>>>0,hosts=p>=31?0:2**(32-p)-2;
+ const role=n===nt?'（這是網路位址，不能給電腦用）':n===bc?'（這是廣播位址，不能給電腦用）':'';
+ o.innerHTML=`<div class="bitrow">${bits(n,p)}</div><p style="margin:6px 0 0;font-size:14px;color:var(--mute)"><span style="color:var(--blue);font-weight:700">藍色</span>是網路部分（${p} 位元），<span style="color:var(--amberInk);font-weight:700">棕色</span>是主機部分（${32-p} 位元）${role}</p>
+ <dl class="kv"><dt>網路位址</dt><dd>${n2ip(nt)}/${p}</dd><dt>廣播位址</dt><dd>${n2ip(bc)}</dd><dt>可用範圍</dt><dd>${hosts?n2ip(nt+1)+' ～ '+n2ip(bc-1):'—'}</dd><dt>可用主機數</dt><dd>${fmt(hosts)} 台</dd></dl>`;
+}
+function calc2(){
+ const a=ip2n($('#ipa').value),b=ip2n($('#ipb').value),p=+$('#pf2').value,o=$('#o2');
+ if(a===null||b===null){o.innerHTML='<span class="no">請輸入兩個正確的 IP 位址</span>';return}
+ const m=mask(p),na=(a&m)>>>0,nb=(b&m)>>>0,same=na===nb;
+ o.innerHTML=`<div class="scroll"><table style="margin:0"><thead><tr><th></th><th>IP 位址</th><th>AND 遮罩 = 網路位址</th></tr></thead><tbody><tr><td>A</td><td><code>${n2ip(a)}</code></td><td><code>${n2ip(na)}</code></td></tr><tr><td>B</td><td><code>${n2ip(b)}</code></td><td><code>${n2ip(nb)}</code></td></tr></tbody></table></div>
+ <p class="big" style="margin:10px 0 0">${same?'<span class="yes">同一個網段</span>：可以直接送達':'<span class="no">不同網段</span>：要交給預設閘道（路由器）'}</p>`;
+}
+['#ip1','#pf1'].forEach(s=>$(s).addEventListener('input',calc1));
+['#ipa','#ipb','#pf2'].forEach(s=>$(s).addEventListener('input',calc2));
+calc1();calc2();
+}
+</script>
+</body>
+</html>

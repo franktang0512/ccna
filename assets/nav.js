@@ -1,0 +1,82 @@
+{
+const MENU=[
+ ['開始',[['index.html','課程介紹與學習方式']]],
+ ['網際網路概論',[
+  ['intro/a1.html','1. 網際網路是什麼'],
+  ['intro/a2.html','2. 網路分層模型'],
+  ['intro/a3.html','3. 線路、MAC 與交換器'],
+  ['intro/a4.html','4. IP 位址'],
+  ['intro/a5.html','5. 路由、閘道與 NAT'],
+  ['intro/a6.html','6. TCP、UDP 與連接埠'],
+  ['intro/a7.html','7. DNS、DHCP 與網頁'],
+  ['intro/a8.html','8. 網路安全基礎']
+ ]],
+ ['動手實作',[['prototype/index.html','實作 1：封包的旅程']]]
+];
+const body=document.body,root=body.dataset.root||'',page=body.dataset.page||'index.html';
+const flat=MENU.flatMap(g=>g[1]);
+const idx=flat.findIndex(x=>x[0]===page);
+const main=document.querySelector('main.doc');
+
+/* top bar */
+const top=document.createElement('header');
+top.className='topbar';
+top.innerHTML=`<button class="menu-btn" aria-expanded="false" aria-controls="side">☰ 單元</button><a class="brand" href="${root}index.html"><i></i>網路新手入門</a><span class="sub">網際網路概論 · CCNA 入門</span>`;
+/* side menu */
+const side=document.createElement('nav');
+side.className='side';side.id='side';side.setAttribute('aria-label','單元目錄');
+side.innerHTML=MENU.map(([h,items])=>`<h4>${h}</h4>`+items.map(([href,t])=>`<a href="${root}${href}"${href===page?' aria-current="page"':''}>${t}</a>`).join('')).join('');
+const lay=document.createElement('div');lay.className='layout';
+main.before(top);main.before(lay);lay.append(side,main);
+const btn=top.querySelector('.menu-btn');
+btn.onclick=()=>{const o=body.classList.toggle('open');btn.setAttribute('aria-expanded',o)};
+document.addEventListener('click',e=>{if(body.classList.contains('open')&&!side.contains(e.target)&&!btn.contains(e.target)){body.classList.remove('open');btn.setAttribute('aria-expanded',false)}});
+const cur=side.querySelector('[aria-current]');if(cur)cur.scrollIntoView({block:'center'});
+
+/* previous / next, top and bottom */
+if(idx>=0){
+ const pv=flat[idx-1],nx=flat[idx+1];
+ const mk=()=>{const d=document.createElement('div');d.className='pager';d.innerHTML=(pv?`<a href="${root}${pv[0]}">❮ 上一單元</a>`:'')+(nx?`<a class="nx" href="${root}${nx[0]}">下一單元 ❯</a>`:'');return d};
+ const h1=main.querySelector('h1');
+ if(h1&&!main.querySelector('.pager'))(main.querySelector('.crumb')||h1).before(mk());
+ main.append(mk());
+}
+
+/* steppers */
+document.querySelectorAll('.stepper').forEach(sp=>{
+ const steps=[...sp.querySelectorAll('.step')],reveal=sp.classList.contains('reveal');
+ const say=document.createElement('p');say.className='say';
+ const ctl=document.createElement('div');ctl.className='sctl';
+ ctl.innerHTML='<button class="pv">上一步</button><button class="nx">下一步</button><button class="rs">從頭</button><span></span>';
+ sp.append(say,ctl);
+ let i=0;
+ const show=()=>{
+  steps.forEach((s,j)=>{s.classList.toggle('on',j===i);s.classList.toggle('past',reveal&&j<i)});
+  say.innerHTML=steps[i].dataset.say||'';
+  ctl.querySelector('.pv').disabled=i===0;ctl.querySelector('.nx').disabled=i===steps.length-1;
+  ctl.querySelector('span').textContent=`${i+1} / ${steps.length}`;
+ };
+ ctl.querySelector('.pv').onclick=()=>{if(i>0){i--;show()}};
+ ctl.querySelector('.nx').onclick=()=>{if(i<steps.length-1){i++;show()}};
+ ctl.querySelector('.rs').onclick=()=>{i=0;show()};
+ show();
+});
+
+/* quizzes: <div class="q" data-a="index" data-e="explanation"><p>question</p><button>…</button></div> */
+document.querySelectorAll('.quiz').forEach(qz=>{
+ const qs=[...qz.querySelectorAll('.q')],got=new Map();
+ const score=document.createElement('p');score.className='score';qz.append(score);
+ qs.forEach((q,qi)=>{
+  const bs=[...q.querySelectorAll(':scope>button')],wrap=document.createElement('div');wrap.className='opts';
+  bs.forEach(b=>wrap.append(b));q.append(wrap);
+  const fb=document.createElement('p');fb.className='fb';q.append(fb);
+  bs.forEach((b,bi)=>b.onclick=()=>{
+   const ok=bi===+q.dataset.a;
+   bs.forEach(x=>x.className='');b.className=ok?'y':'n';
+   fb.textContent=ok?'答對了！'+(q.dataset.e||''):'不太對，再想想看。';
+   if(!got.has(qi))got.set(qi,ok);
+   if(got.size===qs.length){const n=[...got.values()].filter(Boolean).length;score.textContent=`第一次作答答對 ${n} / ${qs.length} 題${n===qs.length?'，全對！':''}`}
+  });
+ });
+});
+}

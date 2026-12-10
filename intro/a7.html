@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>7. DNS、DHCP 與網頁</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-root="../" data-page="intro/a7.html">
+<main class="doc">
+  <p class="crumb">網際網路概論 · 單元 7</p>
+  <h1>DNS、DHCP 與網頁</h1>
+  <p class="lead">從打開筆電、連上 Wi-Fi，到網頁出現在眼前，中間至少發生了四件事。前面單元已經學了一件（TCP 連線），這單元把其他三件補齊。</p>
+
+  <div class="goal"><b>學習目標</b>
+    <ul>
+      <li>理解 DHCP 如何自動分配 IP（DORA 四步驟）</li>
+      <li>理解 DNS 如何把網址換成 IP，認得常見的記錄類型</li>
+      <li>看懂 HTTP 請求與回應、狀態碼，以及 HTTPS 多了什麼</li>
+    </ul>
+  </div>
+
+  <div class="chain" style="margin:18px 0">
+    <span class="nd">① DHCP<small>拿到 IP</small></span><span class="go">→</span>
+    <span class="nd">② DNS<small>網址換 IP</small></span><span class="go">→</span>
+    <span class="nd">③ TCP<small>建立連線（單元 6）</small></span><span class="go">→</span>
+    <span class="nd">④ HTTP(S)<small>要網頁</small></span>
+  </div>
+
+  <h2>① DHCP：自動拿到 IP</h2>
+  <p>你從來不用自己輸入 IP、遮罩、閘道，因為網路上有一台 <b>DHCP 伺服器</b>會自動發給你。家裡通常是分享器兼任，公司則多半是一台專門的伺服器。整個過程有四個步驟，取英文字首叫 <b>DORA</b>：</p>
+  <div class="stepper reveal">
+    <div class="seq">
+      <div class="who a">剛連上的筆電<br><small>還沒有 IP</small></div><div></div><div class="who b">DHCP 伺服器<br><small>192.168.1.1</small></div>
+      <div class="step" data-say="<b>Discover 探索</b>：筆電還沒有 IP，也不知道伺服器在哪，只能<b>廣播</b>大喊：「有沒有 DHCP 伺服器？」"><div></div><div class="ar r">Discover（廣播）</div><div></div></div>
+      <div class="step" data-say="<b>Offer 提供</b>：伺服器從位址池挑一個沒人用的位址：「你可以用 192.168.1.23。」"><div></div><div class="ar l">Offer：192.168.1.23</div><div></div></div>
+      <div class="step" data-say="<b>Request 請求</b>：筆電回答：「好，我要 192.168.1.23。」這一步也是廣播，讓網路上其他 DHCP 伺服器知道它選了誰。"><div></div><div class="ar r">Request：我要 .23</div><div></div></div>
+      <div class="step" data-say="<b>Acknowledge 確認</b>：伺服器確認，並一起送上<b>遮罩、預設閘道、DNS 伺服器</b>和<b>租約時間</b>（例如 1 天）。租約過一半時，筆電會自動續約。"><div></div><div class="ar l">ACK：IP、遮罩、閘道、DNS、租約</div><div></div></div>
+    </div>
+  </div>
+  <div class="note"><b>除錯小技巧：</b>如果電腦拿到 <code>169.254.x.x</code> 的位址，代表 DORA 失敗了，沒有收到 DHCP 伺服器的回應。先檢查線路、Wi-Fi，或 DHCP 伺服器是否正常。</div>
+
+  <h2>② DNS：網址的電話簿</h2>
+  <p>人記得住 <code>www.example.com</code>，但網路只認 IP 位址。<b>DNS</b> 負責把網域名稱換成 IP。名稱是由右往左分層的：最右邊的 <code>.</code> 是根，再來是 <code>com</code>，再來是 <code>example</code>。查詢也照這個順序一層層問下去：</p>
+  <div class="stepper reveal">
+    <div class="seq">
+      <div class="who a">你的電腦</div><div></div><div class="who b">DNS 伺服器們</div>
+      <div class="step" data-say="電腦先查自己的<b>快取</b>，沒有，就問設定好的 <b>DNS 伺服器</b>（通常是 ISP 提供的，或是 8.8.8.8、1.1.1.1 這類公共 DNS）。"><div></div><div class="ar r">www.example.com 的 IP 是？</div><div class="side-note">遞迴解析伺服器</div></div>
+      <div class="step" data-say="DNS 伺服器自己也不知道，先問<b>根伺服器</b>。根伺服器說：「我不知道，但 .com 的事去問這幾台。」"><div></div><div class="ar r">問根伺服器 .</div><div class="side-note">回答：去問 .com</div></div>
+      <div class="step" data-say="再問 <b>.com 伺服器</b>：「example.com 歸誰管？」它回答負責這個網域的<b>權威伺服器</b>在哪裡。"><div></div><div class="ar r">問 .com 伺服器</div><div class="side-note">回答：去問 example.com 的伺服器</div></div>
+      <div class="step" data-say="最後問 <b>example.com 的權威伺服器</b>，得到答案：<code>93.184.215.14</code>。"><div></div><div class="ar l">A 記錄：93.184.215.14</div><div class="side-note">權威伺服器</div></div>
+      <div class="step" data-say="DNS 伺服器把答案交給你的電腦，兩邊都<b>存進快取</b>一段時間（TTL）。下次再查同一個網址，馬上就有答案，不用再跑一輪。"><div></div><div class="ar l">答案：93.184.215.14</div><div class="side-note">存入快取</div></div>
+    </div>
+  </div>
+
+  <div class="scroll"><table>
+    <thead><tr><th>記錄類型</th><th>意思</th><th>例子</th></tr></thead>
+    <tbody>
+      <tr><td>A</td><td>名稱對應 IPv4 位址</td><td><code>www → 93.184.215.14</code></td></tr>
+      <tr><td>AAAA</td><td>名稱對應 IPv6 位址</td><td><code>www → 2606:2800:21f::1</code></td></tr>
+      <tr><td>CNAME</td><td>別名，指向另一個名稱</td><td><code>shop → www.example.com</code></td></tr>
+      <tr><td>MX</td><td>這個網域的郵件伺服器</td><td><code>example.com → mail.example.com</code></td></tr>
+      <tr><td>NS</td><td>負責這個網域的 DNS 伺服器</td><td><code>example.com → ns1.example.com</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>④ HTTP 與 HTTPS：要網頁</h2>
+  <p>TCP 連線建立後，瀏覽器送出 <b>HTTP 請求</b>，伺服器回 <b>HTTP 回應</b>。它們其實就是純文字：</p>
+<pre class="cmd"><b>瀏覽器送出：</b>
+GET /index.html HTTP/1.1
+Host: www.example.com
+User-Agent: Chrome
+
+<b>伺服器回應：</b>
+HTTP/1.1 200 OK
+Content-Type: text/html
+
+&lt;html&gt;……網頁內容……&lt;/html&gt;</pre>
+  <div class="scroll"><table>
+    <thead><tr><th>狀態碼</th><th>意思</th><th>你可能看過的情況</th></tr></thead>
+    <tbody>
+      <tr><td>200</td><td>成功</td><td>網頁正常顯示</td></tr>
+      <tr><td>301 / 302</td><td>搬家了，請改去新網址</td><td>http 自動跳到 https</td></tr>
+      <tr><td>403</td><td>禁止存取</td><td>沒有權限的頁面</td></tr>
+      <tr><td>404</td><td>找不到</td><td>網址打錯、頁面被刪除</td></tr>
+      <tr><td>500 / 503</td><td>伺服器出錯、太忙</td><td>搶票時網站掛掉</td></tr>
+    </tbody>
+  </table></div>
+  <p><b>HTTPS</b> = HTTP + <b>TLS 加密</b>。傳輸內容被加密，路上的人看不懂；伺服器也要出示<b>憑證</b>證明自己真的是那個網站。網址列的鎖頭圖示就代表連線有加密。</p>
+
+  <div class="try">
+    <h3>動手試試：自己查 DNS、看 DHCP 租約</h3>
+<pre class="cmd"><b>C:\&gt; nslookup www.example.com</b>
+伺服器:  dns.google
+Address:  8.8.8.8
+
+未經授權的回答:
+名稱:    www.example.com
+Address:  93.184.215.14
+
+<b>C:\&gt; ipconfig /all</b>
+   ...
+   DHCP 已啟用 . . . . . . . . . . . : 是
+   租用取得 . . . . . . . . . . . . : 2026年12月10日 上午 09:12:31
+   租用到期 . . . . . . . . . . . . : 2026年12月11日 上午 09:12:31
+   DHCP 伺服器 . . . . . . . . . . . : 192.168.1.1
+   DNS 伺服器 . . . . . . . . . . . : 192.168.1.1</pre>
+    <p>「未經授權的回答」表示答案來自快取，不是權威伺服器直接給的。以上是範例輸出。</p>
+  </div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>DHCP 用 DORA 四步驟發 IP，順便給遮罩、閘道、DNS。</li>
+      <li>DNS 從根 → 頂級網域 → 權威伺服器一路查，結果會快取。</li>
+      <li>HTTP 是請求與回應；HTTPS 多了 TLS 加密與憑證。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="0" data-e="Discover、Offer、Request、Acknowledge。"><p>1. DHCP 的四個步驟依序是？</p><button>Discover、Offer、Request、Acknowledge</button><button>Request、Offer、Discover、Acknowledge</button><button>SYN、SYN-ACK、ACK、FIN</button></div>
+    <div class="q" data-a="2" data-e="A 記錄把名稱對應到 IPv4 位址。"><p>2. 哪一種 DNS 記錄把名稱對應到 IPv4 位址？</p><button>MX</button><button>CNAME</button><button>A</button></div>
+    <div class="q" data-a="1" data-e="404 代表伺服器找不到這個頁面。"><p>3. 網頁顯示 404，代表什麼？</p><button>伺服器當機</button><button>找不到這個頁面</button><button>沒有網路連線</button></div>
+    <div class="q" data-a="1" data-e="能用 IP 連卻不能用網址連，問題通常出在 DNS。"><p>4. 能 ping 通 8.8.8.8，但打網址卻開不了網頁，最可能是哪裡出問題？</p><button>網路線沒接好</button><button>DNS</button><button>預設閘道</button></div>
+  </div>
+</main>
+<script src="../assets/nav.js"></script>
+</body>
+</html>

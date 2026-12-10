@@ -4,27 +4,48 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>網路新手入門</title>
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
-<style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#111418,#eef1f5);--mute:light-dark(#5a6370,#9aa4b2);--panel:light-dark(#f4f5f7,#151a21);--rule:light-dark(#e2e5e9,#262c35);--blue:light-dark(#0a5cff,#5b95ff);--red:light-dark(#e6261f,#ff5a4f)}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Figtree,"Noto Sans TC",system-ui,sans-serif}
-.wrap{max-width:860px;margin:0 auto;padding:clamp(32px,6vw,72px) max(5vw,16px)}
-h1{font-size:clamp(32px,5vw,48px);line-height:1.08;letter-spacing:-.02em;margin:0;font-weight:800}
-.lead{color:var(--mute);margin:12px 0 32px;max-width:56ch}
-a.card{display:block;text-decoration:none;color:inherit;background:var(--panel);border-radius:14px;padding:20px 22px;border:2px solid transparent}
-a.card:hover,a.card:focus-visible{border-color:var(--red);outline:none}
-.card b{display:block;font-size:20px;margin-bottom:4px}
-.card span{color:var(--mute)}
-.soon{margin-top:12px;padding:16px 22px;border:1px dashed var(--rule);border-radius:14px;color:var(--mute)}
-</style>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
 </head>
-<body>
-<div class="wrap">
+<body data-root="" data-page="index.html">
+<main class="doc">
+  <p class="crumb">開始</p>
   <h1>網路新手入門</h1>
-  <p class="lead">給想開始或轉職到網路領域的人。每堂課先看動畫理解原理，再在瀏覽器裡動手設定設備，不用安裝任何軟體。</p>
-  <a class="card" href="prototype/"><b>第 1 堂：封包的旅程</b><span>跨網段 ping 一次：看封包怎麼經過交換器和路由器，再親手設定路由器讓它通。</span></a>
-  <div class="soon">更多課程準備中</div>
-</div>
+  <p class="lead">給想開始或轉職到網路領域的人。內容約等於大學「網際網路概論」，並銜接 CCNA 的實作。不需要任何基礎，也不用安裝軟體。</p>
+
+  <div class="goal">
+    <b>學完這門課，你會：</b>
+    <ul>
+      <li>說得出資料從你的電腦到網站伺服器，一路上經過了什麼</li>
+      <li>看得懂 IP 位址、子網路遮罩、預設閘道，知道兩台電腦能不能互通</li>
+      <li>會用 <code>ipconfig</code>、<code>ping</code>、<code>tracert</code>、<code>nslookup</code> 檢查自己的網路</li>
+      <li>在模擬的路由器上輸入真正的 Cisco 指令，讓兩個網段互通</li>
+    </ul>
+  </div>
+
+  <h2>怎麼學</h2>
+  <ol>
+    <li><b>照順序讀單元。</b>左邊的目錄就是學習順序，每個單元大約 20～30 分鐘。</li>
+    <li><b>一定要按「下一步」。</b>每個單元都有一張會動的圖，一步一步帶你看資料怎麼移動。</li>
+    <li><b>打開自己的電腦試試看。</b>灰色的「動手試試」區塊，會教你在 Windows 輸入指令，親眼看到課文說的東西。</li>
+    <li><b>做完小測驗再往下。</b>答錯沒關係，回頭看那一段就好。</li>
+  </ol>
+
+  <h2>單元列表</h2>
+  <div class="units">
+    <a href="intro/a1.html"><b>1. 網際網路是什麼</b><span>網路的網路、ISP、你家的網路怎麼連到全世界</span></a>
+    <a href="intro/a2.html"><b>2. 網路分層模型</b><span>OSI 七層、TCP/IP 四層，資料怎麼一層層包裝</span></a>
+    <a href="intro/a3.html"><b>3. 線路、MAC 與交換器</b><span>網路線、Wi-Fi、MAC 位址，交換器怎麼知道要送去哪</span></a>
+    <a href="intro/a4.html"><b>4. IP 位址</b><span>IPv4、二進位、子網路遮罩、私有 IP，附小工具</span></a>
+    <a href="intro/a5.html"><b>5. 路由、閘道與 NAT</b><span>封包怎麼跨網段，家裡的路由器其實做了什麼</span></a>
+    <a href="intro/a6.html"><b>6. TCP、UDP 與連接埠</b><span>可靠與快速的取捨、三向交握、常見 Port 號</span></a>
+    <a href="intro/a7.html"><b>7. DNS、DHCP 與網頁</b><span>輸入網址到看到網頁，中間發生的四件事</span></a>
+    <a href="intro/a8.html"><b>8. 網路安全基礎</b><span>常見攻擊、防火牆、HTTPS、VPN 與好習慣</span></a>
+    <a class="lab" href="prototype/index.html"><b>實作 1：封包的旅程</b><span>看完第 5 單元就能做：在模擬路由器上下指令，讓兩個部門互通</span></a>
+  </div>
+
+  <div class="note"><b>關於 CCNA：</b>CCNA 是 Cisco 的網路工程師入門證照，也是很多網管、網路工程師職缺會看的條件。這門課先打好觀念基礎，更多 CCNA 實作課之後會陸續加上。</div>
+</main>
+<script src="assets/nav.js"></script>
 </body>
 </html>

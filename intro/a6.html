@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>6. TCP、UDP 與連接埠</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-root="../" data-page="intro/a6.html">
+<main class="doc">
+  <p class="crumb">網際網路概論 · 單元 6</p>
+  <h1>TCP、UDP 與連接埠</h1>
+  <p class="lead">IP 把資料送到對的電腦，但一台電腦上同時開著瀏覽器、LINE、遊戲。傳輸層負責把資料交給對的程式，並決定要「穩」還是要「快」。</p>
+
+  <div class="goal"><b>學習目標</b>
+    <ul>
+      <li>理解連接埠（Port）的用途，記住常見的 Port 號</li>
+      <li>比較 TCP 和 UDP，知道各自適合什麼服務</li>
+      <li>看懂 TCP 三向交握</li>
+    </ul>
+  </div>
+
+  <h2>連接埠：電腦裡的房間號碼</h2>
+  <p>如果 IP 位址是大樓地址，<b>連接埠（Port）</b>就是房間號碼。Port 是 0～65535 的數字，伺服器的服務會固定待在某個號碼等人來連，例如網頁伺服器在 443。用戶端這邊則是每次隨機挑一個大號碼（例如 52311）。</p>
+  <p>「IP + Port」合起來可以精準指到一個程式，例如 <code>203.0.113.80:443</code>，這個組合叫做 <b>socket</b>。</p>
+
+  <h3>常見的 Port 號（面試常問）</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Port</th><th>服務</th><th>用途</th><th>TCP / UDP</th></tr></thead>
+    <tbody>
+      <tr><td>20、21</td><td>FTP</td><td>傳檔案</td><td>TCP</td></tr>
+      <tr><td>22</td><td>SSH</td><td>加密的遠端登入，網管最常用</td><td>TCP</td></tr>
+      <tr><td>23</td><td>Telnet</td><td>不加密的遠端登入，已不建議使用</td><td>TCP</td></tr>
+      <tr><td>25</td><td>SMTP</td><td>寄送電子郵件</td><td>TCP</td></tr>
+      <tr><td>53</td><td>DNS</td><td>網址查詢 IP</td><td>UDP（也會用 TCP）</td></tr>
+      <tr><td>67、68</td><td>DHCP</td><td>自動分配 IP</td><td>UDP</td></tr>
+      <tr><td>80</td><td>HTTP</td><td>網頁（不加密）</td><td>TCP</td></tr>
+      <tr><td>443</td><td>HTTPS</td><td>網頁（加密）</td><td>TCP</td></tr>
+      <tr><td>3389</td><td>RDP</td><td>Windows 遠端桌面</td><td>TCP</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>TCP 和 UDP：要穩還是要快</h2>
+  <div class="scroll"><table>
+    <thead><tr><th></th><th>TCP</th><th>UDP</th></tr></thead>
+    <tbody>
+      <tr><td>比喻</td><td>掛號信：要簽收，沒收到會補寄</td><td>廣播電台：一直播，漏聽就算了</td></tr>
+      <tr><td>連線</td><td>先建立連線（三向交握）</td><td>不建立連線，直接送</td></tr>
+      <tr><td>可靠性</td><td>確認收到、遺失重傳、照順序重組</td><td>不保證送達，也不保證順序</td></tr>
+      <tr><td>速度與負擔</td><td>較慢，標頭較大</td><td>較快，標頭很小</td></tr>
+      <tr><td>適合</td><td>網頁、Email、檔案傳輸、登入</td><td>視訊通話、直播、線上遊戲、DNS 查詢</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><b>為什麼視訊通話用 UDP？</b>畫面晚 2 秒才補送過來已經沒意義了，寧可跳過那一格，保持即時。下載檔案則一個位元都不能錯，所以用 TCP。</div>
+
+  <h2>TCP 三向交握</h2>
+  <p>TCP 在傳資料前，雙方要先「打招呼」確認彼此都準備好了。按「下一步」看看：</p>
+  <div class="stepper reveal">
+    <div class="seq">
+      <div class="who a">你的電腦<br><small>192.168.1.23:52311</small></div><div></div><div class="who b">網站伺服器<br><small>203.0.113.80:443</small></div>
+      <div class="step" data-say="<b>第 1 次握手 SYN</b>：「我想跟你建立連線，我的起始序號是 100。」"><div></div><div class="ar r">SYN　seq=100</div><div></div></div>
+      <div class="step" data-say="<b>第 2 次握手 SYN-ACK</b>：「收到你的 100 了（下一個我等 101）。我也要跟你連，我的起始序號是 300。」"><div></div><div class="ar l">SYN-ACK　seq=300 ack=101</div><div></div></div>
+      <div class="step" data-say="<b>第 3 次握手 ACK</b>：「收到你的 300 了。」到這裡雙方都確認彼此聽得到，<b>連線建立</b>。所以叫三向交握。"><div></div><div class="ar r">ACK　ack=301</div><div></div></div>
+      <div class="step" data-say="開始傳資料。每送一段，對方都要回 <b>ACK</b> 確認收到；如果一段時間沒收到 ACK，就<b>重傳</b>。這就是 TCP 可靠的原因。"><div></div><div class="ar r">資料：GET /index.html</div><div></div></div>
+      <div class="step" data-say="伺服器回傳網頁內容，你的電腦回 ACK 確認。"><div></div><div class="ar l">資料：網頁內容</div><div></div></div>
+      <div class="step" data-say="用完後用 <b>FIN</b> 互相道別，關閉連線。UDP 則完全沒有這些步驟，想送就直接送。"><div></div><div class="ar r">FIN　結束連線</div><div></div></div>
+    </div>
+  </div>
+
+  <div class="try">
+    <h3>動手試試：看自己電腦現在的連線</h3>
+<pre class="cmd"><b>C:\&gt; netstat -n</b>
+
+使用中連線
+  協定   本機位址               外部位址               狀態
+  TCP    192.168.1.23:52311     203.0.113.80:443       ESTABLISHED
+  TCP    192.168.1.23:52320     198.51.100.7:443       ESTABLISHED
+  TCP    192.168.1.23:52344     203.0.113.80:443       TIME_WAIT</pre>
+    <p>每一行就是一條 TCP 連線：左邊是你的 IP 和隨機 Port，右邊是對方的 IP 和服務 Port。<code>ESTABLISHED</code> 表示三向交握已完成、正在使用。以上是範例輸出。</p>
+  </div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>Port 讓資料交給對的程式；IP + Port = socket。</li>
+      <li>TCP 可靠：三向交握、確認、重傳；UDP 快速：直接送。</li>
+      <li>記住：22 SSH、53 DNS、80 HTTP、443 HTTPS。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="1" data-e="三向交握的順序是 SYN → SYN-ACK → ACK。"><p>1. TCP 三向交握的順序是？</p><button>ACK → SYN → FIN</button><button>SYN → SYN-ACK → ACK</button><button>SYN → ACK → FIN</button></div>
+    <div class="q" data-a="2" data-e="即時性比完整性重要的服務，通常用 UDP。"><p>2. 線上視訊通話最適合用哪一種？</p><button>TCP，因為比較可靠</button><button>兩個都不用</button><button>UDP，因為延遲低</button></div>
+    <div class="q" data-a="0" data-e="HTTPS 預設使用 TCP 443。"><p>3. HTTPS 預設使用哪一個 Port？</p><button>443</button><button>80</button><button>22</button></div>
+  </div>
+</main>
+<script src="../assets/nav.js"></script>
+</body>
+</html>

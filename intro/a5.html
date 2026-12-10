@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5. 路由、閘道與 NAT</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-root="../" data-page="intro/a5.html">
+<main class="doc">
+  <p class="crumb">網際網路概論 · 單元 5</p>
+  <h1>路由、閘道與 NAT</h1>
+  <p class="lead">上一單元說：目的地在別的網段，就要交給預設閘道。這一單元看閘道（路由器）接下來做了什麼，以及你家那台分享器如何讓全家共用一個對外 IP。</p>
+
+  <div class="goal"><b>學習目標</b>
+    <ul>
+      <li>理解預設閘道、路由表、預設路由</li>
+      <li>知道 ARP 怎麼用 IP 問出 MAC</li>
+      <li>理解 NAT 為什麼存在，以及它怎麼改寫位址</li>
+    </ul>
+  </div>
+
+  <h2>預設閘道：網段的出口</h2>
+  <p>同一個網段裡，電腦可以直接互相送資料。但只要目的地在別的網段，電腦就把資料交給<b>預設閘道（default gateway）</b>，通常就是路由器在這個網段的介面位址，例如 <code>192.168.1.1</code>。</p>
+  <div class="note"><b>打個比方：</b>大樓住戶寄信給同棟鄰居，自己拿過去就好；寄到外縣市，就丟到一樓收發室。收發室就是預設閘道，它會決定交給哪家郵局。</div>
+
+  <h3>ARP：知道 IP，問出 MAC</h3>
+  <p>電腦知道閘道的 IP，但第 2 層的訊框要填 MAC 位址。所以它先送出一個<b>廣播</b>問：「誰是 192.168.1.1？請告訴我你的 MAC。」閘道回覆後，電腦把答案存進 <b>ARP 快取</b>，下次就不用再問。這就是單元 3 用 <code>arp -a</code> 看到的那張表。</p>
+
+  <h2>路由表：路由器的地圖</h2>
+  <p>路由器收到封包後，看<b>目的 IP</b>，查自己的<b>路由表</b>決定從哪個介面送出去。一台家用分享器的路由表大概長這樣：</p>
+  <div class="scroll"><table>
+    <thead><tr><th>目的網段</th><th>下一站</th><th>出口</th><th>說明</th></tr></thead>
+    <tbody>
+      <tr><td><code>192.168.1.0/24</code></td><td>直接連接</td><td>LAN</td><td>家裡的網段</td></tr>
+      <tr><td><code>100.64.20.0/22</code></td><td>直接連接</td><td>WAN</td><td>跟 ISP 相連的網段</td></tr>
+      <tr><td><code>0.0.0.0/0</code></td><td><code>100.64.20.1</code></td><td>WAN</td><td><b>預設路由</b>：其他所有目的地，都丟給 ISP</td></tr>
+    </tbody>
+  </table></div>
+  <p><code>0.0.0.0/0</code> 可以配對到任何位址，意思是「查不到更明確的路，就走這條」。如果一台路由器沒有預設路由，又查不到目的網段，封包就會被丟掉，並回報「目的地無法到達」。</p>
+
+  <h3>路由表怎麼來的？</h3>
+  <ul>
+    <li><b>直接連接</b>：介面設好 IP、啟用後，自動出現。</li>
+    <li><b>靜態路由</b>：管理員手動輸入，適合小型、少變動的網路。</li>
+    <li><b>動態路由</b>：路由器之間用 OSPF、BGP 等協定互相交換地圖，網路有變化時自動更新。網際網路的骨幹靠的就是 BGP。</li>
+  </ul>
+
+  <h2>NAT：全家共用一個對外 IP</h2>
+  <p>你家的電腦用的是私有 IP（例如 <code>192.168.1.23</code>），它不能直接出現在網際網路上。家用分享器會在封包出門時，把來源位址換成 ISP 給你的<b>公有 IP</b>，並記下這次換了什麼；回應進門時再換回來。這就是 <b>NAT（網路位址轉換）</b>。因為同時會用不同的 Port 號來區分每一條連線，嚴格來說叫 <b>PAT</b>，一個公有 IP 就能讓幾十台設備同時上網。</p>
+  <p>按「下一步」看完整過程：</p>
+  <div class="stepper">
+    <div class="stage">
+      <div class="step" data-say="筆電（<code>192.168.1.23</code>）要連網站 <code>203.0.113.80</code>。用遮罩一比，<b>不是同一個網段</b>，所以要交給預設閘道 <code>192.168.1.1</code>。"><div class="chain"><span class="nd hot">筆電<small>192.168.1.23</small></span><span class="go">→</span><span class="nd">分享器<small>192.168.1.1 ｜ 100.64.20.15</small></span><span class="go">→</span><span class="nd">ISP 路由器</span><span class="go">→</span><span class="nd">網站伺服器<small>203.0.113.80</small></span></div></div>
+      <div class="step" data-say="筆電用 <b>ARP</b> 問到分享器的 MAC，把封包包進訊框送過去。注意：<b>目的 IP 是網站，目的 MAC 是分享器</b>。IP 管最終目的地，MAC 只管下一站。"><div class="chain"><span class="nd">筆電</span><span class="go">→</span><span class="nd hot">分享器<small>收到封包</small></span><span class="go">→</span><span class="nd">ISP 路由器</span><span class="go">→</span><span class="nd">網站伺服器</span></div><div class="pkt"><span class="l2">目的 MAC：分享器</span><span class="l3">來源 IP 192.168.1.23</span><span class="l3">目的 IP 203.0.113.80</span></div></div>
+      <div class="step" data-say="分享器查路由表：<code>203.0.113.80</code> 不在家裡也不在 WAN 網段，只能用<b>預設路由</b>，從 WAN 口交給 ISP。"><div class="chain"><span class="nd">筆電</span><span class="go">→</span><span class="nd hot">分享器<small>查路由表 → 0.0.0.0/0</small></span><span class="go">→</span><span class="nd">ISP 路由器</span><span class="go">→</span><span class="nd">網站伺服器</span></div></div>
+      <div class="step" data-say="出門前做 <b>NAT</b>：來源 IP 從私有的 <code>192.168.1.23</code> 換成公有的 <code>100.64.20.15</code>，Port 也換成一個新號碼，並記在 NAT 表裡。"><div class="chain"><span class="nd">筆電</span><span class="go">→</span><span class="nd hot">分享器<small>NAT 改寫</small></span><span class="go">→</span><span class="nd">ISP 路由器</span><span class="go">→</span><span class="nd">網站伺服器</span></div><div class="pkt"><span class="l3">來源 100.64.20.15:40001</span><span class="l3">目的 203.0.113.80:443</span></div><div class="scroll"><table><thead><tr><th>內部位址</th><th>對外位址</th></tr></thead><tbody><tr><td><code>192.168.1.23:52311</code></td><td><code>100.64.20.15:40001</code></td></tr></tbody></table></div></div>
+      <div class="step" data-say="ISP 和網際網路上的路由器一站一站轉送，每經過一台，<b>TTL 減 1</b>，最後送到網站伺服器。伺服器只看得到你家的公有 IP。"><div class="chain"><span class="nd">筆電</span><span class="go">→</span><span class="nd">分享器</span><span class="go">→</span><span class="nd">ISP 路由器</span><span class="go">→</span><span class="nd hot">網站伺服器<small>收到請求</small></span></div></div>
+      <div class="step" data-say="回應送回 <code>100.64.20.15:40001</code>。分享器查 NAT 表，<b>換回</b> <code>192.168.1.23:52311</code>，交給筆電。網頁就出現了。"><div class="chain"><span class="nd hot">筆電<small>收到回應</small></span><span class="go">←</span><span class="nd">分享器<small>NAT 換回</small></span><span class="go">←</span><span class="nd">ISP 路由器</span><span class="go">←</span><span class="nd">網站伺服器</span></div></div>
+    </div>
+  </div>
+
+  <div class="note"><b>下一步：</b>這單元的概念，正好就是<a href="../prototype/index.html">實作 1：封包的旅程</a>要做的事。你會在模擬的 Cisco 路由器上設定兩個介面的 IP，再幫 PC 設定預設閘道，讓兩個網段互通。</div>
+
+  <div class="try">
+    <h3>動手試試：看自己電腦的路由表</h3>
+<pre class="cmd"><b>C:\&gt; route print -4</b>
+...
+IPv4 路由表
+===========================================================================
+使用中的路由:
+網路目的地          網路遮罩            閘道             介面        計量
+          0.0.0.0          0.0.0.0      192.168.1.1     192.168.1.23     35
+      192.168.1.0    255.255.255.0         在連結上     192.168.1.23    291</pre>
+    <p>第一行 <code>0.0.0.0</code> 就是你電腦的預設路由，指向預設閘道。原來你的電腦也有一張小小的路由表！以上是範例輸出。</p>
+  </div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>跨網段要交給預設閘道；用 ARP 問出閘道的 MAC。</li>
+      <li>路由器看目的 IP 查路由表；查不到就走預設路由 <code>0.0.0.0/0</code>。</li>
+      <li>一路上 IP 位址不變（NAT 除外），MAC 位址每一站都換。</li>
+      <li>NAT/PAT 把私有 IP 換成公有 IP，讓很多設備共用一個對外位址。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="2" data-e="目的地在別的網段時，電腦一律先交給預設閘道。"><p>1. 電腦要連另一個網段的主機，封包會先送給誰？</p><button>DNS 伺服器</button><button>交換器</button><button>預設閘道</button></div>
+    <div class="q" data-a="0" data-e="0.0.0.0/0 可以配對任何位址，用來當作「其他所有地方」。"><p>2. 路由表中的 0.0.0.0/0 代表什麼？</p><button>預設路由</button><button>本機位址</button><button>廣播位址</button></div>
+    <div class="q" data-a="1" data-e="ARP 用 IP 詢問對應的 MAC 位址。"><p>3. ARP 的用途是？</p><button>用網址查 IP</button><button>用 IP 查 MAC 位址</button><button>自動分配 IP</button></div>
+    <div class="q" data-a="1" data-e="NAT 改寫的是來源 IP（和 Port），讓私有位址可以上網。"><p>4. 家用分享器的 NAT，出門時改寫封包的什麼？</p><button>目的 IP</button><button>來源 IP</button><button>目的 MAC</button></div>
+  </div>
+</main>
+<script src="../assets/nav.js"></script>
+</body>
+</html>
