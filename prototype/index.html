@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>封包的旅程</title>
+<meta name="claude:search" content="一堂網路概論與 CCNA 入門的互動試作課。先逐步觀看 ping 封包經過交換器與路由器跨網段傳送的動畫，看 ARP、MAC 與 IP 標頭如何變化；再在網頁裡的模擬 Cisco IOS 主控台設定路由器介面、PC 閘道，直到 ping 成功。像是簡化版的網路模擬器加課程動畫，拓樸畫成地鐵路線圖的樣子。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning: calm, precise, a little playful
+   IDEA a metro map: devices are stations, the packet is the train between them
+   PICTURE live topology with two subnet zones and a packet token travelling the line
+   COLOUR white / night #0e1116, ink, blue for subnet A, amber for subnet B, red for the packet
+   TYPE Figtree 800 + Noto Sans TC; JetBrains Mono for addresses and the console
+   LAYOUT title and tabs on top, topology full width, then lesson and side panel; stacks below 860px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#eef1f5);--mute:light-dark(#5a6370,#9aa4b2);--rule:light-dark(#e2e5e9,#262c35);--panel:light-dark(#f4f5f7,#151a21);--blue:light-dark(#0a5cff,#5b95ff);--amber:#ffb400;--amberInk:light-dark(#7a5200,#ffcf5c);--red:light-dark(#e6261f,#ff5a4f);--ok:light-dark(#00a05a,#2ec27e);--zA:light-dark(#edf3ff,#101b31);--zB:light-dark(#fff6df,#241e10);--term:#0b0e13;--tink:#d6dde7}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Figtree,"Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:max(5vw,16px)}
+header{padding-top:clamp(24px,4vw,48px)}
+.crumb{color:var(--mute);font-size:14px;margin:0 0 8px}
+h1{font-size:clamp(30px,4.4vw,46px);line-height:1.08;letter-spacing:-.02em;font-weight:800;margin:0;text-wrap:balance}
+.lead{max-width:60ch;margin:10px 0 0;color:var(--mute)}
+.top{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:flex-end;justify-content:space-between}
+button{font:inherit;color:inherit;cursor:pointer}
+.tabs{display:flex;background:var(--panel);border-radius:999px;padding:4px;gap:4px}
+.tabs button{border:0;background:none;min-height:44px;padding:0 20px;border-radius:999px;font-weight:600}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.fig{position:relative;height:340px;margin-top:20px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+@media(max-width:599px){.fig{height:580px}}
+svg text{font:600 14px Figtree,"Noto Sans TC",sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+svg text.m{font:13px "JetBrains Mono",monospace;fill:var(--mute)}
+svg text.z{font-size:13px;font-weight:700;stroke:none}
+svg text.tk{font-size:13px;font-weight:700;stroke:none}
+.lab-on .node.cl{cursor:pointer}
+.grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px;padding-block:24px 48px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border-radius:14px;padding:clamp(16px,2.4vw,24px)}
+h2{font-size:22px;line-height:1.25;margin:0 0 6px;font-weight:800}
+.stepn{margin:0 0 4px;color:var(--mute);font-size:14px}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:18px}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600}
+.btn.pri{background:var(--red);border-color:var(--red);color:#fff;min-width:96px}
+.btn:disabled{opacity:.45;cursor:default}
+.dots{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.dots button{width:44px;height:44px;border-radius:50%;border:2px solid var(--rule);background:var(--bg);font-weight:700;font-size:14px}
+.dots button.seen{border-color:var(--ink)}
+.dots button[aria-current=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.frame{display:grid;gap:10px;margin-top:14px}
+.grp>span{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
+.cells{display:flex;flex-wrap:wrap;gap:4px}
+.cell{padding:6px 10px;border-radius:8px;background:var(--bg);border:2px solid transparent;flex:1 1 auto}
+.cell b{display:block;font-size:13px;font-weight:600;color:var(--mute)}
+.cell code{font:14px "JetBrains Mono",monospace;white-space:nowrap}
+.cell.chg{border-color:var(--red)}
+.cell.chg b::after{content:"・改變";color:var(--red)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--rule);white-space:nowrap}
+th{font-weight:600;color:var(--mute);font-size:13px}
+td code{font:13px "JetBrains Mono",monospace}
+tr.new td{background:color-mix(in srgb,var(--red) 13%,transparent)}
+.tname{font-weight:700;font-size:15px;margin:14px 0 2px}
+.empty{color:var(--mute);font-size:14px;padding:6px 8px;border-bottom:1px solid var(--rule)}
+.verdict{margin-top:10px;font-weight:700}
+.q{margin-top:12px}
+.q p{margin:0 0 6px;font-weight:600}
+.opts{display:flex;flex-wrap:wrap;gap:6px}
+.opts button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--rule);background:var(--bg)}
+.opts button.y{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 15%,var(--bg))}
+.opts button.n{border-color:var(--red);background:color-mix(in srgb,var(--red) 12%,var(--bg))}
+.fb{font-size:14px;color:var(--mute);margin:6px 0 0;min-height:1.4em}
+.story{margin:0 0 14px;color:var(--mute)}
+.story b{color:var(--ink)}
+.dev{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.dev button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600}
+.dev button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pcf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:8px;align-items:end}
+@media(max-width:560px){.pcf{grid-template-columns:minmax(0,1fr)}}
+.pcf label{font-size:13px;color:var(--mute);display:grid;gap:2px}
+.pcf input{font:16px "JetBrains Mono",monospace;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);min-height:44px;width:100%}
+.msg{font-size:14px;min-height:1.6em;margin:4px 0 6px}
+.msg.err{color:var(--red)}
+.term{background:var(--term);color:var(--tink);border-radius:12px;padding:14px 16px;font:14px/1.5 "JetBrains Mono",monospace;height:400px;overflow:auto;cursor:text}
+.term:focus-within{outline:2px solid var(--blue)}
+.term pre{margin:0;white-space:pre-wrap;word-break:break-all;font:inherit}
+.inl{display:flex;align-items:baseline}
+.inl span{white-space:pre;color:#fff}
+.inl input{flex:1;background:none;border:0;color:#fff;font:16px "JetBrains Mono",monospace;padding:0;outline:none;caret-color:#ffb400}
+.keys{font-size:13px;color:var(--mute);margin:8px 0 0}
+.bar{height:8px;background:var(--rule);border-radius:4px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .4s}
+.prog{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.prog span{color:var(--mute);font-size:14px;white-space:nowrap}
+.tasks{list-style:none;margin:10px 0 0;padding:0}
+.tasks li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--rule)}
+.chk{width:24px;height:24px;border-radius:50%;border:2px solid var(--mute);display:grid;place-items:center;margin-top:2px}
+.tasks li.ok .chk{background:var(--ok);border-color:var(--ok)}
+.tasks li.ok .chk::after{content:"";width:10px;height:6px;border:solid #fff;border-width:0 0 2.5px 2.5px;transform:translateY(-1px) rotate(-45deg)}
+.tasks li.ok .tt{color:var(--mute)}
+details summary{cursor:pointer;color:var(--blue);font-size:14px;padding:2px 0}
+details pre{background:var(--bg);border-radius:8px;padding:8px 10px;margin:6px 0 0;font:13px/1.5 "JetBrains Mono",monospace;overflow-x:auto}
+.diag{margin-top:16px;padding:14px;border-radius:10px;background:var(--bg)}
+.diag h3{margin:0 0 6px;font-size:15px}
+.diag p{margin:6px 0 0;font-size:15px}
+.chip{display:inline-block;padding:1px 10px;border-radius:999px;font-size:13px;font-weight:700;color:#fff;margin-right:6px}
+.chip.y{background:var(--ok)}
+.chip.n{background:var(--red)}
+.win{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--ok);color:#fff;font-weight:600}
+.reset{margin-top:16px}
+footer{border-top:1px solid var(--rule);padding-block:24px 40px;color:var(--mute);font-size:14px}
+footer p{margin:4px 0}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <p class="crumb">網路新手入門 · 第 1 堂試作課（網際網路概論 ＋ CCNA 實作）</p>
+  <div class="top">
+    <div>
+      <h1>封包的旅程：跨網段 ping 一次</h1>
+      <p class="lead">先看封包怎麼從業務部走到研發部，再親手設定路由器，讓它真的通。</p>
+    </div>
+    <div class="tabs" role="tablist" aria-label="課程模式">
+      <button role="tab" id="tWatch" data-v="watch" aria-selected="true">① 看動畫</button>
+      <button role="tab" id="tLab" data-v="lab" aria-selected="false">② 動手實作</button>
+    </div>
+  </div>
+  <div class="fig" id="figbox"><svg id="net" role="img" aria-label="網路拓樸：PC-A 經 SW1 接到路由器 R1，R1 經 SW2 接到 PC-B"></svg></div>
+</header>
+
+<main class="wrap">
+  <section id="watch" class="grid">
+    <div class="card">
+      <p class="stepn" id="stepN"></p>
+      <h2 id="stepT"></h2>
+      <p id="stepX" style="margin:0"></p>
+      <div class="frame" id="frame"></div>
+      <div class="ctrl">
+        <button class="btn" id="prev">上一步</button>
+        <button class="btn pri" id="play">播放</button>
+        <button class="btn" id="next">下一步</button>
+      </div>
+      <div class="dots" id="dots" aria-label="跳到第幾步"></div>
+    </div>
+    <div class="card">
+      <h2>裝置裡的表格</h2>
+      <div id="tables"></div>
+      <h2 style="margin-top:26px">小測驗</h2>
+      <div id="quiz"></div>
+    </div>
+  </section>
+
+  <section id="lab" class="grid" hidden>
+    <div class="card">
+      <h2>情境：辦公室的兩個網段</h2>
+      <p class="story">公司把<b>業務部 192.168.10.0/24</b> 和<b>研發部 192.168.20.0/24</b> 分開，中間的路由器剛拆箱，什麼都還沒設定。你的任務是讓兩個部門互通。點拓樸圖上的裝置，或用下面的按鈕切換主控台。</p>
+      <div class="dev" role="tablist" aria-label="選擇裝置">
+        <button role="tab" data-d="R1" aria-selected="true">路由器主控台</button>
+        <button role="tab" data-d="PCA" aria-selected="false">PC-A</button>
+        <button role="tab" data-d="PCB" aria-selected="false">PC-B</button>
+      </div>
+      <form class="pcf" id="pcf" hidden>
+        <label>IPv4 位址<input id="pcIp" autocomplete="off" spellcheck="false"></label>
+        <label>子網路遮罩<input id="pcMask" autocomplete="off" spellcheck="false"></label>
+        <label>預設閘道<input id="pcGw" autocomplete="off" spellcheck="false" placeholder="未設定"></label>
+        <button class="btn" type="submit">套用</button>
+      </form>
+      <p class="msg" id="pcMsg" hidden></p>
+      <div class="term" id="term">
+        <pre id="out"></pre>
+        <form class="inl" id="cli"><span id="pr"></span><input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="輸入指令"></form>
+      </div>
+      <p class="keys" id="keys">Tab 補完指令 · ↑↓ 叫出歷史指令 · 輸入 ? 看可用指令 · 指令可縮寫，例如 conf t、int g0/0</p>
+    </div>
+    <div class="card">
+      <div class="prog"><h2>任務</h2><span id="cnt"></span></div>
+      <div class="bar"><i id="barI"></i></div>
+      <div class="win" id="win" hidden>全部完成！兩個網段已經互通，設定也存好了。</div>
+      <ul class="tasks" id="tasks"></ul>
+      <div class="diag" id="diag">
+        <h3>最近一次 ping</h3>
+        <div id="diagB"><p style="color:var(--mute)">還沒 ping 過。設定好之後，切到 PC-A 輸入 <code>ping 192.168.20.10</code>。</p></div>
+      </div>
+      <button class="btn reset" id="reset">重設實驗</button>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p>試作版：模擬器只實作這一課用得到的 IOS 指令，其他指令會回報錯誤。實驗進度會存在這個瀏覽器裡。</p>
+  <p>不需要任何基礎，也不用安裝軟體，在瀏覽器裡就能練習。</p>
+</footer>
+
+<script>
+{
+const $=q=>document.querySelector(q);
+const $$=q=>[...document.querySelectorAll(q)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+
+const MAC={A:'0001.4A2B.1C01',B:'0001.4A2B.2C02',G0:'0060.5C3D.0A01',G1:'0060.5C3D.0A02',BC:'FFFF.FFFF.FFFF'};
+const NODES=['PCA','SW1','R1','SW2','PCB'];
+const NAME={PCA:'PC-A',SW1:'SW1',R1:'R1',SW2:'SW2',PCB:'PC-B'};
+const KIND={PCA:'pc',SW1:'sw',R1:'rt',SW2:'sw',PCB:'pc'};
+const LINKS=[['PCA','SW1','a'],['SW1','R1','a'],['R1','SW2','b'],['SW2','PCB','b']];
+const LAN={a:{pc:'PCA',sw:'SW1',port:'0/0'},b:{pc:'PCB',sw:'SW2',port:'0/1'}};
+const PCLAN={PCA:'a',PCB:'b'},PORTLAN={'0/0':'a','0/1':'b'};
+
+const ip2n=s=>{const p=String(s).trim().split('.');if(p.length!==4)return null;let n=0;for(const x of p){if(!/^\d{1,3}$/.test(x)||+x>255)return null;n=n*256+(+x)}return n};
+const n2ip=n=>[24,16,8,0].map(b=>(n>>>b)&255).join('.');
+const maskOk=m=>{const n=ip2n(m);if(n===null||n===0)return false;const inv=(~n)>>>0;return ((inv+1)&inv)===0};
+const plen=m=>{const n=ip2n(m);let c=0;for(let i=31;i>=0;i--){if((n>>>i)&1)c++;else break}return c};
+const net=(ip,m)=>(ip2n(ip)&ip2n(m))>>>0;
+const same=(a,b,m)=>!!a&&!!b&&!!m&&net(a,m)===net(b,m);
+const bin=n=>n.toString(2).padStart(8,'0');
+
+/* ---------- lesson steps ---------- */
+const STEPS=[
+ {t:'先判斷：目的地在別的網段嗎？',path:['PCA'],k:'',x:'PC-A（192.168.10.10/24）要 ping PC-B（192.168.20.10）。它先用自己的子網路遮罩，對兩個位址各做一次 AND 運算，比較得到的網路位址。結果不同，所以封包不能直接送，要先交給預設閘道 192.168.10.1。',arp:0,mac:0},
+ {t:'ARP 廣播：誰是 192.168.10.1？',path:['PCA','SW1','R1'],k:'ARP 廣播',x:'PC-A 知道閘道的 IP，卻不知道它的 MAC 位址，於是送出目的 MAC 為 FFFF.FFFF.FFFF 的廣播。SW1 順便記下「PC-A 在 Fa0/1」，再把廣播從其他所有連接埠送出。',f:{dm:MAC.BC,sm:MAC.A,ty:'ARP',arp:[['詢問','誰是 192.168.10.1？'],['回覆給','192.168.10.10']]},arp:0,mac:1},
+ {t:'ARP 回覆：我就是閘道',path:['R1','SW1','PCA'],k:'ARP 回覆',x:'R1 的 G0/0 認出這是自己的 IP，直接用單播回覆自己的 MAC。SW1 又學到一筆：R1 在 Gi0/1。PC-A 把答案存進 ARP 快取，下次就不必再問。',f:{dm:MAC.A,sm:MAC.G0,ty:'ARP',arp:[['回答','192.168.10.1 的 MAC'],['MAC',MAC.G0]]},arp:1,mac:2},
+ {t:'封裝 ICMP，交給閘道',path:['PCA','SW1','R1'],k:'Echo',x:'PC-A 封裝 Echo Request。注意兩組位址：IP 的目的地是 PC-B，MAC 的目的地卻是閘道。IP 位址決定最終目的地，MAC 位址只負責送到下一站。SW1 查 MAC 表，只從 Gi0/1 送出。',f:{dm:MAC.G0,sm:MAC.A,ty:'IPv4',ip:['192.168.10.10','192.168.20.10',128],pl:'ICMP Echo Request'},arp:1,mac:2},
+ {t:'R1 查路由表，換上新的 MAC 標頭',path:['R1'],k:'Echo',x:'R1 拆掉乙太網路標頭，查路由表：192.168.20.0/24 是直連網段，出口是 G0/1。TTL 從 128 減為 127，再換上新的 MAC 標頭，來源是 G0/1、目的是 PC-B。R1 其實也要先用 ARP 問到 PC-B 的 MAC，這裡省略。',f:{dm:MAC.B,sm:MAC.G1,ty:'IPv4',ip:['192.168.10.10','192.168.20.10',127],pl:'ICMP Echo Request'},arp:1,mac:2,rt:1},
+ {t:'經 SW2 抵達 PC-B',path:['R1','SW2','PCB'],k:'Echo',x:'SW2 依自己的 MAC 表，把訊框只送往 PC-B。PC-B 檢查目的 MAC 與目的 IP 都是自己，就把內容交給 ICMP 處理。整趟路上，來源 IP 和目的 IP 從沒變過。',f:{dm:MAC.B,sm:MAC.G1,ty:'IPv4',ip:['192.168.10.10','192.168.20.10',127],pl:'ICMP Echo Request'},arp:1,mac:2},
+ {t:'Echo Reply 原路返回',path:['PCB','SW2','R1','SW1','PCA'],k:'Reply',x:'PC-B 回覆 Echo Reply，同樣交給自己的閘道 192.168.20.1。R1 再轉送一次，TTL 又減 1。PC-A 收到後，畫面出現 Reply from 192.168.20.10: bytes=32 TTL=127。',f:{dm:MAC.G1,sm:MAC.B,ty:'IPv4',ip:['192.168.20.10','192.168.10.10',128],pl:'ICMP Echo Reply'},arp:1,mac:2}
+];
+const ARPROWS=[['192.168.10.1',MAC.G0,'dynamic']];
+const MACROWS=[[MAC.A,'Fa0/1'],[MAC.G0,'Gi0/1']];
+const QUIZ=[
+ {q:'第 4 步 PC-A 送出的訊框，目的 MAC 是誰的？',o:['PC-B','R1 的 G0/0','廣播 FFFF.FFFF.FFFF'],a:1,e:'跨網段時，MAC 只負責送到下一站，也就是閘道。'},
+ {q:'封包通過 R1 時，哪一個欄位不會改變？',o:['來源 MAC','TTL','目的 IP'],a:2,e:'路由器會換掉 MAC 標頭並把 TTL 減 1，IP 位址保持不變（沒有 NAT 的情況下）。'}
+];
+
+/* ---------- lab state ---------- */
+const KEY='ccna-l1-lab-v1';
+const fresh=()=>({hn:'Router',secret:'',ifs:{'0/0':{ip:'',mask:'',up:false,desc:''},'0/1':{ip:'',mask:'',up:false,desc:''},'0/2':{ip:'',mask:'',up:false,desc:''}},pc:{PCA:{ip:'192.168.10.10',mask:'255.255.255.0',gw:'192.168.10.1'},PCB:{ip:'192.168.20.10',mask:'255.255.255.0',gw:''}},done:{},startup:'',arp:{},last:null});
+const load=()=>{try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.ifs&&j.pc)return j}catch(e){}return null};
+let S=load()||fresh();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const M={mode:'user',cur:null,pw:false};
+const BUF={R1:['! 模擬的 Cisco IOS 主控台。輸入 ? 看可用指令。',''],PCA:['PC 命令提示字元（模擬）','輸入 help 查看可用指令。',''],PCB:['PC 命令提示字元（模擬）','輸入 help 查看可用指令。','']};
+const HIST={R1:[],PCA:[],PCB:[]};
+let hi=-1,dev='R1',busy=false;
+
+let view=location.hash==='#lab'?'lab':'watch';
+
+/* ---------- topology drawing ---------- */
+const svg=$('#net');
+let P={},wide=true,REST=null,A=null;
+const linkUp=(a,b)=>{if(view!=='lab')return true;const k=a+b;if(k==='SW1R1')return S.ifs['0/0'].up;if(k==='R1SW2')return S.ifs['0/1'].up;return true};
+function icon(n){
+ const z=PCLAN[n]==='b'||n==='SW2'?'var(--amber)':'var(--blue)';
+ if(KIND[n]==='pc')return `<rect x="-24" y="-24" width="48" height="33" rx="5" fill="var(--ink)"/><rect x="-19" y="-19" width="38" height="23" rx="2" fill="${z}"/><path d="M-19 -19h38l-38 15z" fill="#fff" opacity=".18"/><rect x="-4" y="9" width="8" height="7" fill="var(--ink)"/><rect x="-15" y="16" width="30" height="4" rx="2" fill="var(--ink)"/>`;
+ if(KIND[n]==='sw')return `<rect x="-31" y="-13" width="62" height="26" rx="6" fill="var(--ink)"/><rect x="-31" y="-13" width="62" height="5" rx="3" fill="${z}"/><path d="M-18 -1h14m-4 -3 4 3-4 3M18 6h-14m4 -3-4 3 4 3M-18 6h0M4 -1h14m-4-3 4 3-4 3" stroke="var(--bg)" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+ return `<rect x="-28" y="-8" width="56" height="18" fill="var(--ink)"/><ellipse cx="0" cy="10" rx="28" ry="9" fill="var(--ink)"/><ellipse cx="0" cy="-8" rx="28" ry="9" fill="var(--red)"/><path d="M-12 -12l9 4M12 -4l-9-4M-12 -4l9-4M12 -12l-9 4" stroke="var(--bg)" stroke-width="2.2" stroke-linecap="round"/>`;
+}
+function labels(n){
+ const lab=view==='lab';
+ if(n==='R1')return [lab?S.hn.slice(0,14):'R1',[]];
+ if(KIND[n]==='sw')return [NAME[n],[]];
+ if(!lab)return [NAME[n],n==='PCA'?['192.168.10.10','GW 192.168.10.1']:['192.168.20.10','GW 192.168.20.1']];
+ const p=S.pc[n];return [NAME[n],[p.ip||'無 IP','GW '+(p.gw||'未設定')]];
+}
+function portLbl(k){if(view!=='lab')return `G${k} ${k==='0/0'?'192.168.10.1':'192.168.20.1'}`;return `G${k} ${S.ifs[k].ip||'未設定'}`}
+function draw(){
+ const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+ wide=W>=600;
+ const mx=Math.max(70,W*.09);
+ NODES.forEach((n,i)=>{P[n]=wide?{x:mx+i*(W-2*mx)/4,y:Math.round(H*.56)}:{x:Math.round(Math.min(130,W*.36)),y:Math.round(78+i*(H-170)/4)}});
+ const R=P.R1,lab=view==='lab';
+ let h='';
+ if(wide){
+  h+=`<rect x="8" y="8" width="${R.x}" height="${H-16}" rx="16" fill="var(--zA)"/><rect x="${R.x}" y="8" width="${W-8-R.x}" height="${H-16}" rx="16" fill="var(--zB)"/>`;
+  h+=`<text class="z" x="28" y="38" style="fill:var(--blue)">業務部 · 192.168.10.0/24</text><text class="z" x="${W-28}" y="38" text-anchor="end" style="fill:var(--amberInk)">研發部 · 192.168.20.0/24</text>`;
+ }else{
+  h+=`<rect x="8" y="8" width="${W-16}" height="${R.y}" rx="16" fill="var(--zA)"/><rect x="8" y="${R.y}" width="${W-16}" height="${H-8-R.y}" rx="16" fill="var(--zB)"/>`;
+  h+=`<text class="z" x="${W-22}" y="34" text-anchor="end" style="fill:var(--blue)">業務部 192.168.10.0/24</text><text class="z" x="${W-22}" y="${H-22}" text-anchor="end" style="fill:var(--amberInk)">研發部 192.168.20.0/24</text>`;
+ }
+ for(const [a,b,z] of LINKS){
+  const p=P[a],q=P[b],up=linkUp(a,b),col=z==='a'?'var(--blue)':'var(--amber)';
+  h+=`<line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" stroke="${up?col:'var(--mute)'}" stroke-width="${up?7:3}" stroke-linecap="round"${up?'':' stroke-dasharray="2 9"'}/>`;
+  const dx=q.x-p.x,dy=q.y-p.y,l=Math.hypot(dx,dy),ux=dx/l,uy=dy/l,o=wide?42:36;
+  const lt=(x,y)=>`<circle cx="${x}" cy="${y}" r="5.5" fill="${up?'var(--ok)':'var(--red)'}" stroke="var(--bg)" stroke-width="2"/>`;
+  h+=lt(p.x+ux*o,p.y+uy*o)+lt(q.x-ux*o,q.y-uy*o);
+  if(a==='SW1'||b==='SW2'){
+   const k=a==='SW1'?'0/0':'0/1',t=esc(portLbl(k));
+   h+=wide?`<text class="m" x="${(p.x+q.x)/2}" y="${p.y-24}" text-anchor="middle">${t}</text>`:`<text class="m" x="${p.x+20}" y="${(p.y+q.y)/2+5}">${t}</text>`;
+  }
+ }
+ for(const n of NODES){
+  const p=P[n],[nm,sub]=labels(n),cl=lab&&KIND[n]!=='sw';
+  h+=`<g class="node${cl?' cl':''}" data-n="${n}" transform="translate(${p.x},${p.y})">${lab&&dev===n?'<circle r="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2" stroke-dasharray="5 5"/>':''}${icon(n)}<rect x="-40" y="-36" width="80" height="72" fill="transparent"/></g>`;
+  if(wide){h+=`<text x="${p.x}" y="${p.y+48}" text-anchor="middle">${esc(nm)}</text>`;sub.forEach((s,i)=>h+=`<text class="m" x="${p.x}" y="${p.y+66+i*17}" text-anchor="middle">${esc(s)}</text>`)}
+  else{h+=`<text x="${p.x+46}" y="${p.y-4}">${esc(nm)}</text>`;sub.forEach((s,i)=>h+=`<text class="m" x="${p.x+46}" y="${p.y+14+i*17}">${esc(s)}</text>`)}
+ }
+ h+='<g id="tk"></g>';
+ svg.innerHTML=h;
+ svg.classList.toggle('lab-on',lab);
+ if(!A)drawTok();
+}
+function tokSVG(x,y,kind,fail,node){
+ let w=18;for(const ch of kind)w+=ch.charCodeAt(0)>255?14:8;
+ const arp=kind.startsWith('ARP'),ox=wide?0:-70,oy=wide?-62:0;
+ let h=`<g transform="translate(${x+ox},${y+oy})">`;
+ h+=wide?`<line x1="0" y1="12" x2="0" y2="${-oy-30}" stroke="${arp?'var(--ink)':'var(--red)'}" stroke-width="2"/>`:`<line x1="${w/2}" y1="0" x2="${-ox-32}" y2="0" stroke="${arp?'var(--ink)':'var(--red)'}" stroke-width="2"/>`;
+ h+=`<rect x="${-w/2}" y="-13" width="${w}" height="26" rx="13" fill="${arp?'var(--ink)':'var(--red)'}"/><text class="tk" x="0" y="5" text-anchor="middle" style="fill:${arp?'var(--bg)':'#fff'}">${esc(kind)}</text></g>`;
+ if(fail&&node){const p=P[node];h+=`<g transform="translate(${p.x+26},${p.y-26})"><circle r="13" fill="var(--red)" stroke="var(--bg)" stroke-width="3"/><path d="M-5 -5l10 10M5 -5l-10 10" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></g>`}
+ return h;
+}
+function drawTok(x,y,kind){
+ const g=svg.querySelector('#tk');if(!g)return;
+ if(x!==undefined){g.innerHTML=tokSVG(x,y,kind);return}
+ if(REST&&REST.kind&&P[REST.node]){const p=P[REST.node];g.innerHTML=tokSVG(p.x,p.y,REST.kind,REST.fail,REST.node)}
+ else if(REST&&REST.fail&&P[REST.node]){g.innerHTML=tokSVG(-9999,-9999,'',true,REST.node)}
+ else g.innerHTML='';
+}
+function go(path,kind,opt={}){
+ if(A){const r=A.res;A=null;r()}
+ return new Promise(res=>{
+  if(path.length<2||reduce){REST={node:path[path.length-1],kind,fail:opt.fail};drawTok();res();return}
+  A={path,kind,fail:opt.fail,res,start:performance.now(),seg:620};
+  const me=A;
+  const tick=()=>{
+   if(A!==me)return;
+   const el=(performance.now()-me.start)/me.seg,n=me.path.length-1;
+   if(el>=n){REST={node:me.path[n],kind:me.kind,fail:me.fail};A=null;drawTok();me.res();return}
+   const i=Math.floor(el),f=el-i,e=f<.5?2*f*f:1-((-2*f+2)**2)/2,a=P[me.path[i]],b=P[me.path[i+1]];
+   drawTok(a.x+(b.x-a.x)*e,a.y+(b.y-a.y)*e,me.kind);
+   requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+ });
+}
+const ro=new ResizeObserver(()=>draw());ro.observe(svg);
+
+/* ---------- watch mode ---------- */
+let cur=0,playing=false,gen=0;const seen=new Set([0]);
+function frameHTML(i){
+ const s=STEPS[i];
+ if(!s.f){
+  const rows=[['PC-A','192.168.10.10'],['PC-B','192.168.20.10']].map(([n,a])=>`<tr><td>${n}</td><td><code>${a}</code></td><td><code>${bin(+a.split('.')[2])}</code></td><td><code>${n2ip(net(a,'255.255.255.0'))}</code></td></tr>`).join('');
+  return `<div class="scroll"><table><thead><tr><th>主機</th><th>IP 位址</th><th>第三組（二進位）</th><th>AND 255.255.255.0</th></tr></thead><tbody>${rows}</tbody></table></div><p class="verdict">網路位址不同 → 不同網段 → 送給預設閘道 192.168.10.1</p>`;
+ }
+ const f=s.f,p=i>0&&STEPS[i-1].f&&STEPS[i-1].f.ty===f.ty?STEPS[i-1].f:null;
+ const c=(k,v,pv)=>`<div class="cell${p&&pv!==undefined&&String(pv)!==String(v)?' chg':''}"><b>${k}</b><code>${esc(v)}</code></div>`;
+ let h=`<div class="grp"><span>第 2 層 · 乙太網路訊框標頭</span><div class="cells">${c('目的 MAC',f.dm,p&&p.dm)}${c('來源 MAC',f.sm,p&&p.sm)}${c('類型',f.ty,p&&p.ty)}</div></div>`;
+ if(f.ip)h+=`<div class="grp"><span>第 3 層 · IP 封包標頭</span><div class="cells">${c('來源 IP',f.ip[0],p&&p.ip[0])}${c('目的 IP',f.ip[1],p&&p.ip[1])}${c('TTL',f.ip[2],p&&p.ip[2])}</div></div><div class="grp"><span>資料</span><div class="cells">${c('ICMP',f.pl,p&&p.pl)}</div></div>`;
+ else h+=`<div class="grp"><span>ARP 內容</span><div class="cells">${f.arp.map(([k,v])=>c(k,v)).join('')}</div></div>`;
+ return h;
+}
+function tablesHTML(i){
+ const s=STEPS[i],pv=i>0?STEPS[i-1]:{arp:0,mac:0};
+ const t=(name,head,rows,n,old)=>`<p class="tname">${name}</p>`+(n?`<div class="scroll"><table><thead><tr>${head.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.slice(0,n).map((r,j)=>`<tr class="${j>=old?'new':''}">${r.map(v=>`<td><code>${esc(v)}</code></td>`).join('')}</tr>`).join('')}</tbody></table></div>`:'<div class="empty">還是空的</div>');
+ let h=t('PC-A 的 ARP 快取',['IP 位址','MAC 位址','類型'],ARPROWS,s.arp,pv.arp);
+ h+=t('SW1 的 MAC 位址表',['MAC 位址','連接埠'],MACROWS,s.mac,pv.mac);
+ h+=`<p class="tname">R1 的路由表</p><div class="scroll"><table><thead><tr><th>代碼</th><th>網段</th><th>出口</th></tr></thead><tbody><tr><td><code>C</code></td><td><code>192.168.10.0/24</code></td><td><code>G0/0</code></td></tr><tr class="${s.rt?'new':''}"><td><code>C</code></td><td><code>192.168.20.0/24</code></td><td><code>G0/1</code></td></tr></tbody></table></div>`;
+ return h;
+}
+function showStep(i){
+ cur=i;seen.add(i);const s=STEPS[i];
+ $('#stepN').textContent=`第 ${i+1} 步，共 ${STEPS.length} 步`;
+ $('#stepT').textContent=s.t;$('#stepX').textContent=s.x;
+ $('#frame').innerHTML=frameHTML(i);$('#tables').innerHTML=tablesHTML(i);
+ $('#dots').innerHTML=STEPS.map((_,j)=>`<button class="${seen.has(j)?'seen':''}" data-j="${j}" aria-label="第 ${j+1} 步"${j===i?' aria-current="true"':''}>${j+1}</button>`).join('');
+ $('#prev').disabled=i===0;$('#next').disabled=i===STEPS.length-1;
+ REST=null;
+ return go(s.path,s.k);
+}
+const stop=()=>{playing=false;gen++;$('#play').textContent='播放'};
+async function play(){
+ if(playing){stop();return}
+ playing=true;const g=++gen;$('#play').textContent='暫停';
+ if(cur>=STEPS.length-1){cur=-1}
+ while(playing&&g===gen&&cur<STEPS.length-1){await showStep(cur+1);if(g!==gen)return;await wait(1900);if(g!==gen)return}
+ playing=false;$('#play').textContent='重播';
+}
+$('#play').onclick=play;
+$('#prev').onclick=()=>{stop();if(cur>0)showStep(cur-1)};
+$('#next').onclick=()=>{stop();if(cur<STEPS.length-1)showStep(cur+1)};
+$('#dots').onclick=e=>{const b=e.target.closest('button');if(b){stop();showStep(+b.dataset.j)}};
+$('#quiz').innerHTML=QUIZ.map((q,i)=>`<div class="q"><p>${i+1}. ${q.q}</p><div class="opts">${q.o.map((o,j)=>`<button data-q="${i}" data-o="${j}">${o}</button>`).join('')}</div><p class="fb" id="fb${i}"></p></div>`).join('');
+$('#quiz').onclick=e=>{const b=e.target.closest('button');if(!b)return;const q=QUIZ[+b.dataset.q],ok=+b.dataset.o===q.a;$$(`[data-q="${b.dataset.q}"]`).forEach(x=>x.className='');b.className=ok?'y':'n';$('#fb'+b.dataset.q).textContent=(ok?'答對了。':'再想想。')+(ok?q.e:'')};
+
+/* ---------- lab: IOS ---------- */
+const PROMPT={user:'>',priv:'#',config:'(config)#',if:'(config-if)#'};
+const rp=()=>M.pw?'Password: ':S.hn+PROMPT[M.mode];
+const o=t=>{for(const l of String(t).split('\n'))BUF.R1.push(l)};
+const CMD={
+ user:[['enable','進入特權模式'],['exit','結束主控台工作階段'],['ping','傳送 ICMP Echo 測試連線'],['show','顯示裝置資訊']],
+ priv:[['configure','進入設定模式'],['copy','複製設定檔（存檔）'],['disable','回到使用者模式'],['exit','結束主控台工作階段'],['ping','傳送 ICMP Echo 測試連線'],['show','顯示裝置資訊'],['write','把設定寫入 NVRAM']],
+ config:[['do','在設定模式執行特權指令'],['enable','設定特權模式密碼'],['end','回到特權模式'],['exit','回到上一層'],['hostname','設定裝置名稱'],['interface','選擇要設定的介面'],['no','取消某項設定']],
+ if:[['description','介面描述'],['do','在設定模式執行特權指令'],['end','回到特權模式'],['exit','回到全域設定模式'],['interface','切換到其他介面'],['ip','介面的 IP 設定'],['no','取消某項設定'],['shutdown','關閉介面']]
+};
+const SUB={
+ 'show':[['ip','IP 相關資訊'],['running-config','目前執行中的設定'],['startup-config','存在 NVRAM 的開機設定']],
+ 'show ip':[['interface','介面 IP 狀態'],['route','路由表']],
+ 'show ip interface':[['brief','精簡列表']],
+ 'configure':[['terminal','從主控台設定']],
+ 'copy':[['running-config','目前執行中的設定']],
+ 'copy running-config':[['startup-config','存成開機設定']],
+ 'write':[['memory','寫入 NVRAM']],
+ 'interface':[['GigabitEthernet','GigabitEthernet 介面']],
+ 'ip':[['address','設定 IP 位址與遮罩']],
+ 'enable':[['password','明文的特權密碼'],['secret','加密的特權密碼']]
+};
+const NOIF=[['description','清除介面描述'],['ip','清除 IP 設定'],['shutdown','啟用介面']],NOCFG=[['enable','清除特權密碼'],['hostname','恢復預設名稱']];
+const FREE=new Set(['hostname','interface','ping','description','ip address','enable secret','enable password']);
+const ARGH={'hostname':'WORD      裝置名稱','ping':'WORD      目的 IP 位址','description':'LINE      描述文字','ip address':'A.B.C.D   IP 位址，接著輸入子網路遮罩','enable secret':'LINE      密碼','enable password':'LINE      密碼'};
+function kids(md,p){
+ if(!p.length)return CMD[md];
+ if(p[0]==='do')return md==='config'||md==='if'?kids('priv',p.slice(1)):null;
+ const k=p.join(' ');
+ if(k==='show'&&md==='user')return SUB.show.slice(0,1);
+ if(k==='enable')return md==='config'?SUB.enable:null;
+ if(k==='no')return md==='if'?NOIF:md==='config'?NOCFG:null;
+ if(k==='no ip'||k==='ip')return md==='if'?SUB.ip:null;
+ if(k==='no enable')return md==='config'?SUB.enable:null;
+ if(k==='interface')return md==='config'||md==='if'?SUB.interface:null;
+ return SUB[k]||null;
+}
+const pick=(w,list)=>{w=w.toLowerCase();const L=list.map(x=>x.toLowerCase());if(L.includes(w))return list[L.indexOf(w)];const m=list.filter((x,i)=>L[i].startsWith(w));return m.length===1?m[0]:m.length?'?':null};
+function resolve(md,words){
+ const p=[];let i=0;
+ while(i<words.length){
+  const key=(p[0]==='do'?p.slice(1):p).join(' ');
+  if(p.length&&FREE.has(key))break;
+  const L=kids(md,p);if(!L)break;
+  const r=pick(words[i],L.map(x=>x[0]));
+  if(r==='?')return{amb:true};if(!r)return{bad:i};
+  p.push(r.toLowerCase());i++;
+ }
+ return{p,args:words.slice(i)};
+}
+function fakeHash(s){const c='./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';let h=7,r='';for(let i=0;i<22;i++){h=(h*31+s.charCodeAt(i%s.length)+i)%2147483647;r+=c[h%64]}return r}
+function runText(){
+ const L=['!','version 15.1','no service timestamps log datetime msec','no service timestamps debug datetime msec','no service password-encryption','!',`hostname ${S.hn}`,'!'];
+ if(S.secret)L.push('enable secret 5 $1$mERr$'+fakeHash(S.secret),'!');
+ L.push('ip cef','no ipv6 cef','!','spanning-tree mode pvst','!');
+ for(const k of ['0/0','0/1','0/2']){const I=S.ifs[k];L.push(`interface GigabitEthernet${k}`);if(I.desc)L.push(` description ${I.desc}`);L.push(I.ip?` ip address ${I.ip} ${I.mask}`:' no ip address',' duplex auto',' speed auto');if(!I.up)L.push(' shutdown');L.push('!')}
+ L.push('interface Vlan1',' no ip address',' shutdown','!','ip classless','!','line con 0','!','line aux 0','!','line vty 0 4',' login','!','end');
+ return L.join('\n');
+}
+const upIfs=()=>['0/0','0/1'].filter(k=>S.ifs[k].up&&S.ifs[k].ip);
+function showBrief(){
+ o('Interface              IP-Address      OK? Method Status                Protocol');
+ for(const k of ['0/0','0/1','0/2']){const I=S.ifs[k],st=!I.up?'administratively down':PORTLAN[k]?'up':'down',pr=I.up&&PORTLAN[k]?'up':'down';o(('GigabitEthernet'+k).padEnd(23)+(I.ip||'unassigned').padEnd(16)+'YES '+(I.ip?'manual':'unset').padEnd(7)+st.padEnd(22)+pr)}
+ o('Vlan1                  unassigned      YES unset  administratively down down');o('');
+}
+function showRoute(){
+ o('Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area\n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2, E - EGP\n       i - IS-IS, L1 - IS-IS level-1, L2 - IS-IS level-2, ia - IS-IS inter area\n       * - candidate default, U - per-user static route, o - ODR\n       P - periodic downloaded static route\n\nGateway of last resort is not set\n');
+ for(const k of upIfs().sort((a,b)=>net(S.ifs[a].ip,S.ifs[a].mask)-net(S.ifs[b].ip,S.ifs[b].mask))){const I=S.ifs[k],nt=n2ip(net(I.ip,I.mask)),pl=plen(I.mask);o(`     ${nt}/${pl} is variably subnetted, 2 subnets, 2 masks\nC       ${nt}/${pl} is directly connected, GigabitEthernet${k}\nL       ${I.ip}/32 is directly connected, GigabitEthernet${k}`)}
+ o('');
+}
+function execR(line){
+ const p0=rp();
+ if(M.pw){o(p0);M.pw=false;if(line===S.secret)M.mode='priv';else{o('% Bad secrets');o('')}return}
+ o(p0+line);
+ const toks=[...line.matchAll(/\S+/g)],words=toks.map(m=>m[0]);
+ if(!words.length)return;
+ const caret=i=>{o(' '.repeat(p0.length+toks[i].index)+'^');o("% Invalid input detected at '^' marker.");o('')};
+ const inc=()=>{o('% Incomplete command.');o('')};
+ if(/\?\s*$/.test(line)){help(line);return}
+ const r=resolve(M.mode,words);
+ if(r.amb){o(`% Ambiguous command:  "${line.trim()}"`);o('');return}
+ if(r.bad!==undefined){caret(r.bad);return}
+ let p=r.p,args=r.args,md=M.mode;const ai=words.length-args.length;
+ if(p[0]==='do'){p=p.slice(1);md='priv'}
+ if(!p.length){inc();return}
+ const k=p.join(' ');
+ const noArg=()=>{if(args.length){caret(ai);return false}return true};
+ const I=S.ifs[M.cur],nm='GigabitEthernet'+M.cur;
+ switch(md+'|'+k){
+  case 'user|enable':if(noArg()){if(S.secret)M.pw=true;else M.mode='priv'}break;
+  case 'priv|disable':M.mode='user';break;
+  case 'user|exit':case 'priv|exit':o('');o(`${S.hn} con0 is now available`);o('');o('Press RETURN to get started.');o('');M.mode='user';break;
+  case 'priv|configure':case 'priv|configure terminal':o('Enter configuration commands, one per line.  End with CNTL/Z.');M.mode='config';S.done.cfg=1;break;
+  case 'user|show ip interface':case 'priv|show ip interface':case 'user|show ip interface brief':case 'priv|show ip interface brief':if(noArg())showBrief();break;
+  case 'user|show ip route':case 'priv|show ip route':if(noArg())showRoute();break;
+  case 'priv|show running-config':if(noArg()){const t=runText();o('Building configuration...');o('');o(`Current configuration : ${t.length} bytes`);o(t);o('')}break;
+  case 'priv|show startup-config':if(noArg()){if(S.startup){o(`Using ${S.startup.length} bytes`);o(S.startup)}else o('startup-config is not present');o('')}break;
+  case 'user|ping':case 'priv|ping':if(!args.length)inc();else pingR(args[0]);break;
+  case 'priv|copy running-config startup-config':o('Destination filename [startup-config]? ');o('Building configuration...');o('[OK]');o('');S.startup=runText();break;
+  case 'priv|write':case 'priv|write memory':o('Building configuration...');o('[OK]');o('');S.startup=runText();break;
+  case 'config|hostname':if(!args.length)inc();else if(!/^[A-Za-z]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(args[0])){o('% Hostname contains one or more illegal characters.');o('')}else S.hn=args[0];break;
+  case 'config|interface':case 'if|interface':{
+   if(!args.length){inc();break}
+   const m=args.join('').toLowerCase().match(/^([a-z]+)(\d+\/\d+)$/);
+   if(!m||!'gigabitethernet'.startsWith(m[1])){caret(ai);break}
+   if(!S.ifs[m[2]]){o('%Invalid interface type and number');o('');break}
+   M.cur=m[2];M.mode='if';break}
+  case 'config|enable secret':case 'config|enable password':if(!args.length)inc();else S.secret=args[0];break;
+  case 'config|no hostname':S.hn='Router';break;
+  case 'config|no enable secret':case 'config|no enable password':S.secret='';break;
+  case 'config|end':case 'if|end':M.mode='priv';o('');o('%SYS-5-CONFIG_I: Configured from console by console');o('');break;
+  case 'config|exit':M.mode='priv';break;
+  case 'if|exit':M.mode='config';break;
+  case 'if|ip address':{
+   if(args.length<2){inc();break}
+   const an=ip2n(args[0]),mn=ip2n(args[1]);
+   if(an===null){caret(ai);break}if(mn===null){caret(ai+1);break}
+   if(!maskOk(args[1])){o('% Inconsistent address and mask');o('');break}
+   const nt=(an&mn)>>>0,bc=(nt|(~mn>>>0))>>>0;
+   if(an===nt||an===bc){o(`Bad mask /${plen(args[1])} for address ${n2ip(an)}`);o('');break}
+   const clash=['0/0','0/1','0/2'].find(x=>x!==M.cur&&S.ifs[x].ip&&(same(S.ifs[x].ip,n2ip(an),S.ifs[x].mask)||same(S.ifs[x].ip,n2ip(an),args[1])));
+   if(clash){o(`% ${n2ip(nt)} overlaps with GigabitEthernet${clash}`);o('');break}
+   I.ip=n2ip(an);I.mask=n2ip(mn);S.arp={};break}
+  case 'if|no ip address':I.ip='';I.mask='';S.arp={};break;
+  case 'if|shutdown':if(I.up){I.up=false;S.arp={};o('');o(`%LINK-5-CHANGED: Interface ${nm}, changed state to administratively down`);if(PORTLAN[M.cur]){o('');o(`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${nm}, changed state to down`)}o('')}break;
+  case 'if|no shutdown':if(!I.up){I.up=true;o('');o(`%LINK-5-CHANGED: Interface ${nm}, changed state to ${PORTLAN[M.cur]?'up':'down'}`);if(PORTLAN[M.cur]){o('');o(`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${nm}, changed state to up`)}o('')}break;
+  case 'if|description':if(!args.length)inc();else I.desc=line.trim().replace(/^\S+\s+/,'');break;
+  case 'if|no description':I.desc='';break;
+  default:inc();
+ }
+}
+function help(line){
+ const body=line.replace(/\?\s*$/,''),sp=body===''||/\s$/.test(body);
+ const words=body.split(/\s+/).filter(Boolean),part=sp?'':words.pop();
+ const r=resolve(M.mode,words);
+ if(r.amb||r.bad!==undefined){o('% Unrecognized command');o('');return}
+ const key=(r.p[0]==='do'?r.p.slice(1):r.p).join(' ');
+ if(r.args.length||(FREE.has(key)&&key!=='interface')){o('  '+(r.args.length?'<cr>':ARGH[key]||'<cr>'));o('');$('#cmd').value=body;return}
+ const L=kids(M.mode,r.p);
+ if(!L){o('  <cr>');o('');$('#cmd').value=body;return}
+ const m=L.filter(x=>x[0].toLowerCase().startsWith(part.toLowerCase()));
+ if(!m.length)o('% Unrecognized command');else m.forEach(x=>o('  '+x[0].padEnd(18)+x[1]));
+ o('');$('#cmd').value=body;
+}
+function tab(){
+ const inp=$('#cmd'),v=inp.value,ws=v.split(/\s+/),last=ws.pop(),pre=ws.filter(Boolean);
+ if(!last)return;
+ if(dev!=='R1'){if(!pre.length){const m=['ipconfig','ping','help','cls'].filter(x=>x.startsWith(last.toLowerCase()));if(m.length===1)inp.value=m[0]+' '}return}
+ const r=resolve(M.mode,pre);if(r.amb||r.bad!==undefined||r.args.length)return;
+ const L=kids(M.mode,r.p);if(!L)return;
+ const m=L.map(x=>x[0]).filter(x=>x.toLowerCase().startsWith(last.toLowerCase()));
+ if(m.length===1)inp.value=[...pre,m[0]].join(' ')+(m[0]==='GigabitEthernet'?'':' ');
+}
+
+/* ---------- reachability ---------- */
+const F=(fwd,why,x={})=>Object.assign({ok:false,fwd,why},x);
+function tracePC(id,dst){
+ const p=S.pc[id],L=PCLAN[id],sw=LAN[L].sw,ri=LAN[L].port,r=S.ifs[ri];
+ if(!p.ip)return F([id],`${NAME[id]} 還沒有 IP 位址。`);
+ if(dst===p.ip||dst.startsWith('127.'))return{ok:true,fwd:[id],back:[],ttl:128,why:'這是自己的位址，封包沒有離開網卡。'};
+ const local=same(p.ip,dst,p.mask),hop=local?dst:p.gw;
+ if(!local&&!p.gw)return F([id],`${dst} 跟 ${NAME[id]} 不在同一個網段，必須交給預設閘道，但 ${NAME[id]} 沒有設定預設閘道，封包根本送不出去。`);
+ if(!local&&!same(p.gw,p.ip,p.mask))return F([id],`預設閘道 ${p.gw} 不在 ${NAME[id]} 自己的網段裡，PC 沒辦法用 ARP 找到它。`);
+ if(!r.up||!r.ip)return F([id,sw],`${NAME[id]} 用 ARP 詢問 ${hop}，但路由器的 G${ri} ${!r.up?'還是關閉狀態（administratively down），記得下 no shutdown':'沒有設定 IP 位址'}，沒有人回答。`);
+ if(r.ip!==hop)return F([id,sw],`${NAME[id]} 用 ARP 詢問 ${hop}，但這個網段沒有人用這個位址。路由器 G${ri} 的位址是 ${r.ip}${local?'':'，PC 的閘道應該設成它'}。`);
+ if(local)return{ok:true,fwd:[id,sw,'R1'],back:['R1',sw,id],ttl:255,why:`${dst} 就是路由器 G${ri}，和 ${NAME[id]} 在同一網段，直接送達。`};
+ for(const k of upIfs())if(S.ifs[k].ip===dst)return{ok:true,fwd:[id,sw,'R1'],back:['R1',sw,id],ttl:255,why:`${dst} 是路由器 G${k} 的位址，封包交給閘道後由路由器本身回覆。`};
+ const out=upIfs().find(k=>same(S.ifs[k].ip,dst,S.ifs[k].mask));
+ if(!out)return F([id,sw,'R1'],`封包到了路由器，但路由表裡沒有 ${dst} 所在的網段（試試 show ip route）。路由器丟掉封包，並回報「目的地無法到達」。`,{unreach:r.ip});
+ const L2=PORTLAN[out],pc=LAN[L2].pc,sw2=LAN[L2].sw,q=S.pc[pc];
+ if(q.ip!==dst)return F([id,sw,'R1',sw2],`路由器從 G${out} 用 ARP 詢問 ${dst}，但這個網段沒有主機使用這個位址。`);
+ if(!q.gw)return F([id,sw,'R1',sw2,pc],`${NAME[pc]} 收到了 Echo Request，但它沒有預設閘道，回覆要送往另一個網段的 ${p.ip}，送不出去。去回程也要通，ping 才算成功。`);
+ if(q.gw!==S.ifs[out].ip)return F([id,sw,'R1',sw2,pc],`${NAME[pc]} 收到了 Echo Request，但它的預設閘道 ${q.gw} 不是路由器 G${out}（${S.ifs[out].ip}），回覆送不回去。`);
+ return{ok:true,fwd:[id,sw,'R1',sw2,pc],back:[pc,sw2,'R1',sw,id],ttl:127,key:'R1>'+dst,why:`封包路線：${NAME[id]} → ${sw} → ${S.hn} → ${sw2} → ${NAME[pc]}，回覆沿原路返回。TTL 經過一台路由器，從 128 變成 127。`};
+}
+function traceR(dst){
+ for(const k of upIfs())if(S.ifs[k].ip===dst)return{ok:true,fwd:['R1'],back:[],why:'這是路由器自己的介面位址。'};
+ const out=upIfs().find(k=>same(S.ifs[k].ip,dst,S.ifs[k].mask));
+ if(!out)return F(['R1'],`路由表裡沒有 ${dst} 所在的網段。先用 show ip route 看看有哪些直連網段。`);
+ const L=PORTLAN[out],pc=LAN[L].pc,sw=LAN[L].sw,q=S.pc[pc];
+ if(q.ip!==dst)return F(['R1',sw],`路由器從 G${out} 用 ARP 詢問 ${dst}，但沒有主機回應。`);
+ if(!same(q.ip,S.ifs[out].ip,q.mask))return F(['R1',sw,pc],`${NAME[pc]} 收到了，但它的遮罩讓它以為路由器在別的網段。`);
+ return{ok:true,fwd:['R1',sw,pc],back:[pc,sw,'R1'],key:'R1>'+dst,why:`路由器和 ${NAME[pc]} 直接相連，不需要經過閘道。`};
+}
+async function animPing(r){
+ await go(r.fwd,'Echo',{fail:!r.ok});
+ if(r.ok&&r.back&&r.back.length)await go(r.back,'Reply');
+}
+function setLast(src,dst,r,first){S.last={src,dst,ok:r.ok,why:r.why+(first?' 第一個封包逾時是正常的：路由器正在用 ARP 找對方的 MAC。':'')}}
+async function pingR(a){
+ if(ip2n(a)===null){o('% Unrecognized host or address, or protocol not running.');o('');return}
+ const r=traceR(a);
+ o('Type escape sequence to abort.');o(`Sending 5, 100-byte ICMP Echos to ${a}, timeout is 2 seconds:`);
+ busy=true;sync();
+ await animPing(r);
+ let marks='.....',n=0,first=false;
+ if(r.ok){first=!!r.key&&!S.arp[r.key];if(r.key)S.arp[r.key]=1;marks=first?'.!!!!':'!!!!!';n=first?4:5}
+ o(marks);o(`Success rate is ${n*20} percent (${n}/5)${n?', round-trip min/avg/max = 0/0/1 ms':''}`);o('');
+ setLast('R1',a,r,first);busy=false;refresh();
+}
+async function pingPC(d,a){
+ const out=t=>{BUF[d].push(t);sync()};
+ if(ip2n(a)===null){out(`Ping request could not find host ${a}. Please check the name and try again.`);out('');return}
+ const r=tracePC(d,a);
+ out(`Pinging ${a} with 32 bytes of data:`);out('');
+ busy=true;sync();
+ await animPing(r);
+ const first=r.ok&&!!r.key&&!S.arp[r.key];if(r.ok&&r.key)S.arp[r.key]=1;
+ let n=0;
+ for(let i=0;i<4;i++){
+  if(r.ok&&!(first&&i===0)){out(`Reply from ${a}: bytes=32 time<1ms TTL=${r.ttl}`);n++}
+  else if(r.unreach)out(`Reply from ${r.unreach}: Destination host unreachable.`);
+  else out('Request timed out.');
+  if(!reduce)await wait(260);
+ }
+ out('');out(`Ping statistics for ${a}:`);out(`    Packets: Sent = 4, Received = ${n}, Lost = ${4-n} (${(4-n)*25}% loss),`);
+ if(n){out('Approximate round trip times in milli-seconds:');out('    Minimum = 0ms, Maximum = 0ms, Average = 0ms')}
+ out('');
+ if(d==='PCA'&&a==='192.168.20.10'&&r.ok)S.done.ping=1;
+ setLast(d,a,r,first);busy=false;refresh();
+}
+function execPC(d,line){
+ const out=t=>BUF[d].push(t);
+ out('C:\\>'+line);
+ const w=line.trim().split(/\s+/).filter(Boolean);if(!w.length)return;
+ const c=w[0].toLowerCase(),p=S.pc[d];
+ if(c==='ipconfig'){out('');out('FastEthernet0 Connection:(default port)');out('');out('   Connection-specific DNS Suffix..: ');out('   IPv4 Address....................: '+(p.ip||'0.0.0.0'));out('   Subnet Mask.....................: '+(p.mask||'0.0.0.0'));out('   Default Gateway.................: '+(p.gw||'0.0.0.0'));out('')}
+ else if(c==='ping'){if(!w[1]){out('用法：ping 目的IP');out('')}else pingPC(d,w[1])}
+ else if(c==='cls')BUF[d]=[];
+ else if(c==='help'||c==='?'){out('ipconfig   顯示這台 PC 的 IP 設定');out('ping       測試能否連到某個 IP');out('cls        清除畫面');out('（IP 位址、遮罩、閘道請用上方的欄位設定）');out('')}
+ else{out('Invalid Command.');out('')}
+}
+
+/* ---------- lab UI ---------- */
+const TASKS=[
+ ['進入全域設定模式','enable\nconfigure terminal',()=>S.done.cfg],
+ ['把路由器命名為 R1','hostname R1',()=>S.hn==='R1'],
+ ['設定 G0/0 為 192.168.10.1/24 並啟用','interface g0/0\nip address 192.168.10.1 255.255.255.0\nno shutdown',()=>ifIs('0/0','192.168.10.1')],
+ ['設定 G0/1 為 192.168.20.1/24 並啟用','interface g0/1\nip address 192.168.20.1 255.255.255.0\nno shutdown',()=>ifIs('0/1','192.168.20.1')],
+ ['幫 PC-B 設定預設閘道','切到 PC-B，在「預設閘道」欄位填入\n192.168.20.1 再按套用',()=>S.pc.PCB.gw==='192.168.20.1'],
+ ['從 PC-A ping 192.168.20.10 成功','切到 PC-A，輸入\nping 192.168.20.10',()=>!!S.done.ping],
+ ['儲存設定，重開機也不會不見','end\ncopy running-config startup-config',()=>!!S.startup]
+];
+const ifIs=(k,ip)=>S.ifs[k].ip===ip&&S.ifs[k].mask==='255.255.255.0'&&S.ifs[k].up;
+$('#tasks').innerHTML=TASKS.map(t=>`<li><span class="chk"></span><div><div class="tt">${t[0]}</div><details><summary>提示</summary><pre>${esc(t[1])}</pre></details></div></li>`).join('');
+function renderTasks(){
+ const ok=TASKS.map(t=>!!t[2]()),n=ok.filter(Boolean).length;
+ $$('#tasks li').forEach((li,i)=>li.classList.toggle('ok',ok[i]));
+ $('#cnt').textContent=`${n} / ${TASKS.length} 完成`;$('#barI').style.width=n/TASKS.length*100+'%';
+ $('#win').hidden=n<TASKS.length;
+ const L=S.last;
+ if(L)$('#diagB').innerHTML=`<p><span class="chip ${L.ok?'y':'n'}">${L.ok?'成功':'失敗'}</span><b>${esc(NAME[L.src]==='R1'?S.hn:NAME[L.src])} → ${esc(L.dst)}</b></p><p>${esc(L.why)}</p>`;
+}
+function sync(){
+ const pre=$('#out');pre.textContent=BUF[dev].slice(-500).join('\n');
+ $('#pr').textContent=dev==='R1'?rp():'C:\\>';
+ const inp=$('#cmd');inp.disabled=busy;inp.type=dev==='R1'&&M.pw?'password':'text';
+ const t=$('#term');t.scrollTop=t.scrollHeight;
+}
+function refresh(){save();draw();renderTasks();sync()}
+function selectDev(d){
+ dev=d;hi=-1;
+ $$('.dev button').forEach(b=>b.setAttribute('aria-selected',b.dataset.d===d));
+ const pc=d!=='R1';$('#pcf').hidden=!pc;$('#pcMsg').hidden=!pc;
+ $('#keys').textContent=pc?'可用指令：ipconfig、ping、cls、help · Tab 補完 · ↑↓ 歷史指令':'Tab 補完指令 · ↑↓ 叫出歷史指令 · 輸入 ? 看可用指令 · 指令可縮寫，例如 conf t、int g0/0';
+ if(pc){const p=S.pc[d];$('#pcIp').value=p.ip;$('#pcMask').value=p.mask;$('#pcGw').value=p.gw;$('#pcMsg').textContent='';$('#pcMsg').className='msg'}
+ draw();sync();
+}
+$$('.dev button').forEach(b=>b.onclick=()=>selectDev(b.dataset.d));
+svg.addEventListener('click',e=>{if(view!=='lab')return;const g=e.target.closest('.node.cl');if(g)selectDev(g.dataset.n)});
+$('#term').addEventListener('click',()=>{if(!getSelection().toString())$('#cmd').focus()});
+$('#cli').addEventListener('submit',e=>{
+ e.preventDefault();if(busy)return;
+ const inp=$('#cmd'),v=inp.value;inp.value='';hi=-1;
+ if(v.trim()&&!(dev==='R1'&&M.pw))HIST[dev].push(v);
+ if(dev==='R1')execR(v);else execPC(dev,v);
+ refresh();
+});
+$('#cmd').addEventListener('keydown',e=>{
+ const inp=e.target,H=HIST[dev];
+ if(e.key==='Tab'){e.preventDefault();tab()}
+ else if(e.key==='ArrowUp'){if(!H.length)return;e.preventDefault();hi=hi<0?H.length-1:Math.max(0,hi-1);inp.value=H[hi]}
+ else if(e.key==='ArrowDown'){if(hi<0)return;e.preventDefault();hi++;if(hi>=H.length){hi=-1;inp.value=''}else inp.value=H[hi]}
+ else if(e.ctrlKey&&(e.key==='z'||e.key==='Z')&&dev==='R1'&&(M.mode==='config'||M.mode==='if')){e.preventDefault();o(rp()+'^Z');M.mode='priv';o('%SYS-5-CONFIG_I: Configured from console by console');o('');refresh()}
+});
+$('#pcf').addEventListener('submit',e=>{
+ e.preventDefault();
+ const ip=$('#pcIp').value.trim(),mk=$('#pcMask').value.trim(),gw=$('#pcGw').value.trim(),msg=$('#pcMsg');
+ let err='';
+ if(ip2n(ip)===null)err='IPv4 位址格式不對，例如 192.168.20.10';
+ else if(!maskOk(mk))err='子網路遮罩不對，例如 255.255.255.0';
+ else if(ip2n(ip)===net(ip,mk)||ip2n(ip)===((net(ip,mk)|(~ip2n(mk)>>>0))>>>0))err='這是網路位址或廣播位址，不能給主機使用';
+ else if(gw&&ip2n(gw)===null)err='預設閘道格式不對，例如 192.168.20.1';
+ msg.className=err?'msg err':'msg';
+ if(err){msg.textContent=err;return}
+ S.pc[dev]={ip:n2ip(ip2n(ip)),mask:n2ip(ip2n(mk)),gw:gw?n2ip(ip2n(gw)):''};S.arp={};
+ msg.textContent=gw&&!same(gw,ip,mk)?'已套用。注意：閘道不在這台 PC 的網段裡。':'已套用。';
+ refresh();
+});
+let armed=0;
+$('#reset').onclick=()=>{
+ const b=$('#reset');
+ if(!armed){armed=1;b.textContent='再按一次確認重設';setTimeout(()=>{armed=0;b.textContent='重設實驗'},3000);return}
+ armed=0;b.textContent='重設實驗';
+ S=fresh();M.mode='user';M.pw=false;M.cur=null;
+ BUF.R1=['! 實驗已重設。輸入 ? 看可用指令。',''];BUF.PCA=['C:\\> （已重設）',''];BUF.PCB=['C:\\> （已重設）',''];
+ $('#diagB').innerHTML='<p style="color:var(--mute)">還沒 ping 過。</p>';
+ REST=null;selectDev('R1');refresh();
+};
+
+/* ---------- views ---------- */
+function setView(v){
+ view=v;stop();if(A){const r=A.res;A=null;r()}REST=null;
+ $$('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===v));
+ $('#watch').hidden=v!=='watch';$('#lab').hidden=v!=='lab';
+ draw();
+ if(v==='watch')showStep(cur);else{renderTasks();sync()}
+}
+$$('.tabs button').forEach(b=>b.onclick=()=>{location.hash=b.dataset.v});
+addEventListener('hashchange',()=>setView(location.hash==='#lab'?'lab':'watch'));
+selectDev('R1');renderTasks();
+setView(view);
+}
+</script>
+</body>
+</html>
