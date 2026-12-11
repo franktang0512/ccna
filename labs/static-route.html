@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>實作 9：靜態路由</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+.doc{max-width:1180px}
+.fig{overflow-x:auto;margin:6px 0 4px}
+.fig svg{display:block;width:100%;min-width:620px;max-width:900px;height:auto;margin:0 auto}
+.fig text{font:600 15px Figtree,"Noto Sans TC",sans-serif;fill:var(--ink)}
+.fig text.m{font:12.5px "JetBrains Mono",monospace;fill:var(--mute)}
+.fig text.cut{font:700 13px Figtree,"Noto Sans TC",sans-serif;fill:var(--red)}
+.fig .nd rect{fill:var(--bg);stroke:var(--ink);stroke-width:2}
+.fig .nd{cursor:pointer}
+.fig .nd.sel rect{stroke:var(--red);stroke-width:4}
+.fig .nd.pc rect{fill:var(--zA);stroke:var(--blue)}
+.fig .nd.isp rect{fill:var(--panel);stroke:var(--mute);stroke-dasharray:5 4}
+.fig .nd.np{cursor:default}
+.fig line{stroke:var(--ink);stroke-width:3}
+.fig line.off{stroke:var(--red);stroke-dasharray:8 7}
+.fig line.path{stroke:var(--ok);stroke-width:8;opacity:.55}
+.cuts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 12px}
+.cuts b{font-size:14px;margin-right:4px}
+.cuts button{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600;font-size:14px}
+.cuts button.on{background:var(--red);border-color:var(--red);color:#fff}
+.labgrid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:900px){.labgrid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border-radius:14px;padding:16px}
+.dev{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.dev button{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600}
+.dev button.pc{font-size:14px}
+.dev button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.term{background:#0b0e13;color:#d6dde7;border-radius:12px;padding:12px 14px;font:14px/1.5 "JetBrains Mono",monospace;height:440px;overflow:auto;cursor:text}
+.term:focus-within{outline:2px solid var(--blue)}
+.term pre{margin:0;white-space:pre-wrap;word-break:break-all;font:inherit;background:none;padding:0;color:inherit}
+.inl{display:flex;align-items:baseline}
+.inl span{white-space:pre;color:#fff}
+.inl input{flex:1;min-width:0;background:none;border:0;color:#fff;font:16px "JetBrains Mono",monospace;padding:0;outline:none;caret-color:#ffb400}
+.keys{font-size:13px;color:var(--mute);margin:8px 0 0}
+.prog{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.prog h3{margin:0}
+.prog span{color:var(--mute);font-size:14px;white-space:nowrap}
+.bar{height:8px;background:var(--rule);border-radius:4px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .4s}
+.tasks{list-style:none;margin:6px 0 0;padding:0}
+.tasks .grp{font-size:13px;font-weight:800;color:var(--mute);padding:12px 0 2px;display:block}
+.tasks li.t{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--rule)}
+.chk{width:24px;height:24px;border-radius:50%;border:2px solid var(--mute);display:grid;place-items:center;margin-top:2px}
+.tasks li.ok .chk{background:var(--ok);border-color:var(--ok)}
+.tasks li.ok .chk::after{content:"";width:10px;height:6px;border:solid #fff;border-width:0 0 2.5px 2.5px;transform:translateY(-1px) rotate(-45deg)}
+.tasks li.ok .tt{color:var(--mute)}
+.tasks details summary{cursor:pointer;color:var(--blue);font-size:14px}
+.tasks details pre{background:var(--bg);border-radius:8px;padding:8px 10px;margin:6px 0 0;font:13px/1.5 "JetBrains Mono",monospace;overflow-x:auto}
+.diag{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--bg)}
+.diag h4{margin:0 0 4px;font-size:15px}
+.diag p{margin:6px 0 0;font-size:15px}
+.chip{display:inline-block;padding:1px 10px;border-radius:999px;font-size:13px;font-weight:700;color:#fff;margin-right:6px}
+.chip.y{background:var(--ok)}
+.chip.n{background:var(--red)}
+.win{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--ok);color:#fff;font-weight:600}
+.pbtn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600;margin-top:14px}
+.lpm input{min-height:44px;font:16px "JetBrains Mono",monospace;padding:0 10px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);width:12em}
+.lpm table td.w{background:var(--zA);font-weight:700}
+.lpm table td.x{color:var(--mute)}
+.lpm .res{margin-top:10px;padding:10px 14px;border-radius:10px;background:var(--bg)}
+</style>
+</head>
+<body data-root="../" data-page="labs/static-route.html">
+<main class="doc">
+  <p class="crumb">CCNA 情境實作 · 實作 9</p>
+  <h1>靜態路由</h1>
+  <p class="lead">公司在台北有總部，台中和高雄各有一間分公司，三地的路由器已經用專線接好、介面 IP 也都設定了，可是誰都連不到誰。路由器只認識「自己身上接的網段」，其他網段要靠你一條一條告訴它。這就是<b>靜態路由</b>。</p>
+
+  <div class="goal"><b>這個實作會練到</b>
+    <ul>
+      <li>看懂 <code>show ip route</code>：C、L、S、S* 代表什麼</li>
+      <li><code>ip route 網段 遮罩 下一跳</code>，以及為什麼「去得了、回不來」</li>
+      <li>預設路由 <code>0.0.0.0 0.0.0.0</code>：分公司和上網都靠它</li>
+      <li>最長前綴比對、管理距離（AD）</li>
+      <li>浮動靜態路由：主線路斷掉時自動改走備援線路；用 <code>tracert</code> 看出路由迴圈</li>
+    </ul>
+  </div>
+
+  <h2>路由器怎麼決定往哪送</h2>
+  <p>每台路由器都有一張<b>路由表</b>。封包進來時，路由器看目的 IP，在路由表裡找「最符合」的那一筆，照那一筆的指示送給下一台路由器（<b>下一跳</b>，next hop）。路由表的來源有三種：</p>
+  <div class="scroll"><table>
+    <thead><tr><th>代碼</th><th>來源</th><th>說明</th></tr></thead>
+    <tbody>
+      <tr><td><code>C</code> / <code>L</code></td><td>直連（connected / local）</td><td>介面設了 IP 而且是 up，路由器自動知道這個網段。L 是介面自己的 IP（/32）。</td></tr>
+      <tr><td><code>S</code></td><td>靜態（static）</td><td>管理員用 <code>ip route</code> 手動寫的。</td></tr>
+      <tr><td><code>O</code>、<code>D</code>、<code>R</code>…</td><td>動態路由協定</td><td>OSPF、EIGRP、RIP，路由器之間自動交換（下一個實作）。</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>最長前綴比對</h3>
+  <p>一個目的 IP 可能同時符合好幾筆路由，路由器選<b>遮罩最長</b>（最精確）的那一筆。<code>0.0.0.0/0</code> 符合所有 IP，但它最短，所以只有在別的都不符合時才會用到，這就是「預設路由」。輸入一個 IP 試試：</p>
+  <div class="try lpm">
+    <label>目的 IP <input id="lpmIn" value="10.3.3.10" inputmode="decimal" autocomplete="off"></label>
+    <div class="scroll"><table id="lpmT"></table></div>
+    <div class="res" id="lpmR" aria-live="polite"></div>
+  </div>
+
+  <h3>管理距離（AD）：兩個來源都說知道路，聽誰的？</h3>
+  <p>同一個網段如果有好幾個來源，路由器看<b>管理距離</b>，越小越可信，只有最小的那一個會放進路由表：</p>
+  <div class="scroll"><table>
+    <thead><tr><th>來源</th><th>直連</th><th>靜態</th><th>EIGRP</th><th>OSPF</th><th>RIP</th><th>浮動靜態（自己指定）</th></tr></thead>
+    <tbody><tr><td>AD</td><td>0</td><td>1</td><td>90</td><td>110</td><td>120</td><td>例如 200</td></tr></tbody>
+  </table></div>
+  <p><b>浮動靜態路由</b>就是故意把 AD 設大的靜態路由：平常被 AD 1 的主路由蓋過去，不會出現在路由表；主線路斷掉、主路由消失時，它才「浮」上來接手。</p>
+  <div class="note"><b>注意順序：</b>路由器先比<b>遮罩長度</b>，遮罩一樣長才比 AD。所以一條 /24 的路由，就算 AD 是 200，還是會贏過 AD 1 的預設路由 /0。</div>
+
+  <h3>ip route 的兩種寫法</h3>
+  <pre class="cmd">ip route 10.2.2.0 255.255.255.0 172.16.12.2        ← 下一跳 IP（最常用）
+ip route 10.2.2.0 255.255.255.0 g0/1               ← 出口介面（點對點線路才建議）
+ip route 10.3.3.0 255.255.255.0 172.16.12.2 200    ← 最後加數字 = AD，變成浮動靜態路由
+ip route 0.0.0.0 0.0.0.0 203.0.113.1               ← 預設路由</pre>
+
+  <h2>動手實作</h2>
+  <p>三台路由器的介面都設好了，你只需要加路由。PC 也都設好 IP 和閘道（各地 LAN 的 .1）。下面的按鈕可以<b>模擬線路斷掉</b>，備援任務會用到。</p>
+
+  <div class="tool">
+    <div class="fig"><svg id="net" viewBox="0 0 780 370" role="img" aria-label="拓樸：台北 R1 接台北電腦、ISP、台中 R2、高雄 R3；台中 R2 和高雄 R3 之間也有線路；R2、R3 各接一台電腦"></svg></div>
+    <div class="cuts" id="cuts"><b>模擬斷線：</b></div>
+    <div class="labgrid">
+      <div>
+        <div class="dev" role="tablist" aria-label="選擇裝置" id="devs"></div>
+        <div class="term" id="term">
+          <pre id="out"></pre>
+          <form class="inl" id="cli"><span id="pr"></span><input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="輸入指令"></form>
+        </div>
+        <p class="keys" id="keys"></p>
+      </div>
+      <div class="card">
+        <div class="prog"><h3>任務</h3><span id="cnt"></span></div>
+        <div class="bar"><i id="barI"></i></div>
+        <div class="win" id="win" hidden>全部完成！三地互通、可以上網，台北—高雄專線斷掉時也會自動改走台中。這就是靜態路由能做到的全部了，下一個實作改用 OSPF，讓路由器自己學。</div>
+        <ul class="tasks" id="tasks"></ul>
+        <div class="diag"><h4>說明</h4><div id="diagB"></div></div>
+        <button class="pbtn" id="reset">重設實驗</button>
+      </div>
+    </div>
+  </div>
+
+  <h2>常用指令整理</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>目的</th><th>指令</th></tr></thead>
+    <tbody>
+      <tr><td>靜態路由</td><td><code>ip route 網段 遮罩 下一跳IP</code></td></tr>
+      <tr><td>預設路由</td><td><code>ip route 0.0.0.0 0.0.0.0 下一跳IP</code></td></tr>
+      <tr><td>浮動靜態路由</td><td><code>ip route 網段 遮罩 下一跳IP 200</code></td></tr>
+      <tr><td>刪除</td><td><code>no ip route 網段 遮罩 下一跳IP</code></td></tr>
+      <tr><td>檢查</td><td><code>show ip route</code>、<code>show ip route static</code>、<code>ping</code>、<code>traceroute</code>（路由器）/ <code>tracert</code>（Windows）</td></tr>
+    </tbody>
+  </table></div>
+  <h3>常見問題排除</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>症狀</th><th>可能原因</th></tr></thead>
+    <tbody>
+      <tr><td>打 ip route 出現 Inconsistent address and mask</td><td>網段寫成主機 IP 了，例如 10.2.2.10 255.255.255.0，要寫 10.2.2.0</td></tr>
+      <tr><td>設了路由，show ip route 卻看不到</td><td>下一跳不在任何直連網段，或那個介面 down 了</td></tr>
+      <tr><td>ping 不通，但目的地的路由器收得到</td><td>回程沒有路由。路由是<b>單向</b>的，兩邊都要設</td></tr>
+      <tr><td>tracert 在兩個 IP 之間一直重複</td><td>路由迴圈：A 以為往 B，B 又以為往 A</td></tr>
+      <tr><td>浮動路由沒有接手</td><td>對方回程也要有備援路由；或主路由的下一跳其實還在（例如線路斷在更遠的地方，靜態路由不會知道）</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>路由器只認識直連網段，其他的要靠靜態路由或動態路由協定。</li>
+      <li>路由是單向的：A 到 B 有路，不代表 B 回得了 A。</li>
+      <li>選路先比遮罩長度（最長前綴），一樣長再比 AD。預設路由 /0 永遠最後才用。</li>
+      <li>只有一個出口的分公司（stub network），一條預設路由就搞定。</li>
+      <li>浮動靜態路由 = AD 比較大的靜態路由，主路由消失才上場。靜態路由只知道「自己的介面斷了」，偵測不到更遠的故障，這是它的極限。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="2" data-e="10.3.3.0/24 是最長的符合前綴，所以選它；0.0.0.0/0 和 10.0.0.0/8 雖然也符合，但比較短。"><p>1. 路由表有 0.0.0.0/0、10.0.0.0/8、10.3.3.0/24，目的地 10.3.3.10 會走哪一筆？</p><button>0.0.0.0/0</button><button>10.0.0.0/8</button><button>10.3.3.0/24</button></div>
+    <div class="q" data-a="1" data-e="AD 越小越優先。靜態路由 AD 1，OSPF 110。"><p>2. 同一個網段，靜態路由（AD 1）和 OSPF（AD 110）都有，路由表會放哪一個？</p><button>OSPF</button><button>靜態路由</button><button>兩個都放，輪流使用</button></div>
+    <div class="q" data-a="0" data-e="浮動靜態路由的 AD 設得比主路由大，平常不會被放進路由表。"><p>3. ip route 10.3.3.0 255.255.255.0 172.16.12.2 200 的 200 是什麼？</p><button>管理距離，讓它變成備援用的浮動路由</button><button>跳數上限</button><button>頻寬</button></div>
+    <div class="q" data-a="1" data-e="封包到了，但對方的路由器沒有回來的路由，回應封包被丟掉，ping 一樣失敗。"><p>4. 台北路由器設好了到台中的路由，台中路由器什麼都沒設，台北 ping 台中電腦會？</p><button>成功，因為去得了</button><button>失敗，因為回不來</button><button>一半成功</button></div>
+    <div class="q" data-a="2" data-e="0.0.0.0 0.0.0.0 代表任何目的地，只要沒有更精確的路由就走這條。"><p>5. ip route 0.0.0.0 0.0.0.0 203.0.113.1 的意思是？</p><button>封鎖所有流量</button><button>只有 0.0.0.0 這個位址走 203.0.113.1</button><button>不知道怎麼走的都送給 203.0.113.1</button></div>
+  </div>
+</main>
+<script src="../assets/ios.js"></script>
+<script>
+(()=>{
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait=ms=>new Promise(r=>setTimeout(r,reduce?Math.min(ms,50):ms));
+const ip2n=s=>{const p=String(s).trim().split('.');if(p.length!==4)return null;let n=0;for(const x of p){if(!/^\d{1,3}$/.test(x)||+x>255)return null;n=n*256+(+x)}return n};
+const n2ip=n=>[24,16,8,0].map(b=>(n>>>b)&255).join('.');
+const maskOk=m=>{const n=ip2n(m);if(n===null)return false;const inv=(~n)>>>0;return ((inv+1)&inv)===0};
+const plen=m=>{const n=ip2n(m);let c=0;for(let i=31;i>=0;i--){if((n>>>i)&1)c++;else break}return c};
+const inNet=(ip,net,mask)=>((ip2n(ip)&ip2n(mask))>>>0)===(ip2n(net)>>>0);
+const netOf=(ip,mask)=>n2ip((ip2n(ip)&ip2n(mask))>>>0);
+const clone=o=>JSON.parse(JSON.stringify(o));
+
+/* ---------- 最長前綴比對小工具 ---------- */
+const LT=[['0.0.0.0','0.0.0.0','ISP（預設路由）'],['10.0.0.0','255.0.0.0','台中 R2'],['10.3.0.0','255.255.0.0','高雄 R3'],['10.3.3.0','255.255.255.0','高雄 R3 的 LAN'],['172.16.12.0','255.255.255.252','台中 R2（專線）']];
+function lpm(){
+ const v=$('#lpmIn').value.trim(),ok=ip2n(v)!==null;
+ let best=-1;if(ok)LT.forEach((r,i)=>{if(inNet(v,r[0],r[1])&&(best<0||plen(r[1])>plen(LT[best][1])))best=i});
+ $('#lpmT').innerHTML='<thead><tr><th>路由</th><th>遮罩長度</th><th>送給</th><th>符合？</th></tr></thead><tbody>'+LT.map((r,i)=>{const m=ok&&inNet(v,r[0],r[1]),c=i===best?'w':m?'':'x';return `<tr><td class="${c}">${r[0]}/${plen(r[1])}</td><td class="${c}">${plen(r[1])}</td><td class="${c}">${r[2]}</td><td class="${c}">${!ok?'':i===best?'✓ 選這筆':m?'符合，但比較短':'不符合'}</td></tr>`}).join('')+'</tbody>';
+ $('#lpmR').innerHTML=!ok?'請輸入正確的 IPv4 位址。':`${esc(v)} 符合 ${LT.filter(r=>inNet(v,r[0],r[1])).length} 筆，遮罩最長的是 <b>${LT[best][0]}/${plen(LT[best][1])}</b>，所以送給<b>${LT[best][2]}</b>。`;
+}
+$('#lpmIn').oninput=lpm;lpm();
+
+/* ---------- 環境 ---------- */
+const RT=['R1','R2','R3'];
+const RN={R1:'台北 R1',R2:'台中 R2',R3:'高雄 R3',ISP:'ISP'};
+const PCS={P1:{n:'台北電腦',r:'R1',ip:'10.1.1.10',gw:'10.1.1.1'},P2:{n:'台中電腦',r:'R2',ip:'10.2.2.10',gw:'10.2.2.1'},P3:{n:'高雄電腦',r:'R3',ip:'10.3.3.10',gw:'10.3.3.1'}};
+const PCIDS=Object.keys(PCS);
+const INET='8.8.8.8';
+const M30='255.255.255.252',M24='255.255.255.0';
+const LINKS={
+ L12:{a:['R1','gi0/1'],b:['R2','gi0/1'],n:'台北—台中'},
+ L13:{a:['R1','gi0/2'],b:['R3','gi0/1'],n:'台北—高雄'},
+ L23:{a:['R2','gi0/2'],b:['R3','gi0/2'],n:'台中—高雄'},
+ LI:{a:['R1','se0/1/0'],b:['ISP','se0/0/0'],n:'台北—ISP',fixed:true}
+};
+const freshR=()=>({
+ R1:{hn:'R1',ifs:{'gi0/0':{ip:'10.1.1.1',mask:M24,shut:false,desc:'TPE-LAN'},'gi0/1':{ip:'172.16.12.1',mask:M30,shut:false,desc:'to-R2-TXG'},'gi0/2':{ip:'172.16.13.1',mask:M30,shut:false,desc:'to-R3-KHH'},'se0/1/0':{ip:'203.0.113.2',mask:M30,shut:false,desc:'to-ISP'}},routes:[]},
+ R2:{hn:'R2',ifs:{'gi0/0':{ip:'10.2.2.1',mask:M24,shut:false,desc:'TXG-LAN'},'gi0/1':{ip:'172.16.12.2',mask:M30,shut:false,desc:'to-R1-TPE'},'gi0/2':{ip:'172.16.23.1',mask:M30,shut:false,desc:'to-R3-KHH'}},routes:[]},
+ R3:{hn:'R3',ifs:{'gi0/0':{ip:'10.3.3.1',mask:M24,shut:false,desc:'KHH-LAN'},'gi0/1':{ip:'172.16.13.2',mask:M30,shut:false,desc:'to-R1-TPE'},'gi0/2':{ip:'172.16.23.2',mask:M30,shut:false,desc:'to-R2-TXG'}},routes:[]}
+});
+const ISPCFG={ifs:{'se0/0/0':{ip:'203.0.113.1',mask:M30,shut:false}},routes:[{net:'10.0.0.0',mask:'255.0.0.0',nh:'203.0.113.2',ad:1},{net:'172.16.0.0',mask:'255.255.0.0',nh:'203.0.113.2',ad:1}]};
+const KEY='ccna-l9-static-v1';
+const fresh=()=>{const r=freshR(),o={dev:{},cut:{L12:false,L13:false,L23:false},done:{},last:null};for(const k of RT)o.dev[k]={run:r[k],start:null};return o};
+const load=()=>{try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.dev&&j.dev.R1&&j.cut)return j}catch(e){}return null};
+let S=load()||fresh();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const CFG=r=>r==='ISP'?ISPCFG:S.dev[r].run;
+const pName=k=>(k.startsWith('gi')?'GigabitEthernet':'Serial')+k.replace(/^(gi|se)/,'');
+const sh=k=>(k.startsWith('gi')?'G':'S')+k.replace(/^(gi|se)/,'');
+const last=(title,ok,why)=>{S.last={title,ok,why}};
+
+/* ---------- 路由模型 ---------- */
+function peer(r,k){
+ for(const [id,L] of Object.entries(LINKS)){
+  if(L.a[0]===r&&L.a[1]===k)return{id,node:L.b[0],k:L.b[1]};
+  if(L.b[0]===r&&L.b[1]===k)return{id,node:L.a[0],k:L.a[1]};
+ }
+ if(k==='gi0/0'){const p=PCIDS.find(x=>PCS[x].r===r);return p?{host:p}:null}
+ return null;
+}
+function ifUp(r,k){
+ const I=CFG(r).ifs[k];if(!I||I.shut)return false;
+ const p=peer(r,k);if(!p)return false;if(p.host)return true;
+ if(S.cut[p.id])return false;
+ return !CFG(p.node).ifs[p.k].shut;
+}
+function ifWhy(r,k){
+ const I=CFG(r).ifs[k];if(I.shut)return `${RN[r]} 的 ${pName(k)} 被 shutdown 了。`;
+ const p=peer(r,k);if(p&&S.cut[p.id])return `${LINKS[p.id].n} 的線路斷了。`;
+ if(p&&p.node&&CFG(p.node).ifs[p.k].shut)return `對面 ${RN[p.node]} 的 ${pName(p.k)} 被 shutdown 了。`;
+ return '';
+}
+function conn(r){
+ const L=[];
+ for(const [k,I] of Object.entries(CFG(r).ifs))if(I.ip&&ifUp(r,k))L.push({type:'C',net:netOf(I.ip,I.mask),mask:I.mask,ad:0,out:k},{type:'L',net:I.ip,mask:'255.255.255.255',ad:0,out:k});
+ return L;
+}
+/* 路由表：直連 + 可以解析的靜態路由，同一網段取 AD 最小 */
+function table(r){
+ const C=conn(r),cand=[...C];
+ for(const s of CFG(r).routes){
+  let out=null,nh=s.nh||null;
+  if(s.ifc){if(ifUp(r,s.ifc))out=s.ifc}
+  else{const c=C.find(x=>x.type==='C'&&inNet(s.nh,x.net,x.mask));if(c)out=c.out}
+  if(out)cand.push({type:'S',net:s.net,mask:s.mask,ad:s.ad,nh,out,ifc:s.ifc});
+ }
+ const best={};
+ for(const e of cand){const k=e.net+'/'+e.mask;if(!best[k]||e.ad<best[k][0].ad)best[k]=[e];else if(e.ad===best[k][0].ad&&e.type==='S'&&!best[k].some(x=>x.nh===e.nh&&x.out===e.out))best[k].push(e)}
+ return Object.values(best).flat();
+}
+function lookup(r,dst){
+ const T=table(r).filter(e=>e.type!=='L'&&inNet(dst,e.net,e.mask));
+ if(!T.length)return null;
+ T.sort((a,b)=>plen(b.mask)-plen(a.mask));return T[0];
+}
+const owns=(r,ip)=>{if(r==='ISP'&&ip===INET)return true;return Object.entries(CFG(r).ifs).some(([k,I])=>I.ip===ip&&ifUp(r,k))};
+const anyOwner=ip=>[...RT,'ISP'].find(r=>Object.values(CFG(r).ifs).some(I=>I.ip===ip))||(ip===INET?'ISP':null);
+/* 從某台路由器開始，一跳一跳往 dst 送 */
+function walk(start,dst,inIp){
+ let node=start;const hops=[];if(inIp)hops.push(inIp);
+ const seen=[];
+ for(let ttl=0;ttl<12;ttl++){
+  if(owns(node,dst)){const lh=hops[hops.length-1];if(node==='ISP'&&dst===INET)hops.push(dst);else if(lh&&anyOwner(lh)===node)hops[hops.length-1]=dst;else hops.push(dst);return{ok:true,hops,end:node}}
+  const e=node==='ISP'?ispLookup(dst):lookup(node,dst);
+  if(!e)return{ok:false,hops,at:node,why:`${RN[node]} 的路由表裡沒有往 ${dst} 的路由，封包被丟掉。`,noRoute:true};
+  const p=peer(node,e.out);
+  if(p&&p.host){
+   if(PCS[p.host].ip===dst)return{ok:true,hops:[...hops,dst],end:p.host};
+   return{ok:false,hops,at:node,why:`${dst} 在 ${RN[node]} 的直連網段，但那裡沒有這台設備。`};
+  }
+  if(!p)return{ok:false,hops,at:node,why:`${RN[node]} 的 ${pName(e.out)} 沒有接任何東西。`};
+  seen.push(node);
+  hops.push(CFG(p.node).ifs[p.k].ip);
+  node=p.node;
+ }
+ const a=seen[seen.length-1],b=seen[seen.length-2];
+ return{ok:false,hops,loop:true,at:node,why:`路由迴圈！${RN[b]} 把封包送給 ${RN[a]}，${RN[a]} 又送回 ${RN[b]}，兩台來回丟，直到 TTL 用完才被丟掉。檢查這兩台往 ${dst} 的路由，下一跳是不是互相指著對方。`};
+}
+function ispLookup(dst){
+ if(inNet(dst,'203.0.113.0',M30))return{type:'C',out:'se0/0/0'};
+ const r=ISPCFG.routes.find(x=>inNet(dst,x.net,x.mask));return r?{type:'S',out:'se0/0/0',nh:r.nh}:null;
+}
+/* 從電腦送出 */
+function fromHost(h,dst){
+ const P=PCS[h];
+ if(dst===P.ip)return{ok:true,hops:[]};
+ if(inNet(dst,netOf(P.ip,M24),M24)){if(dst===P.gw)return ifUp(P.r,'gi0/0')?{ok:true,hops:[],end:P.r}:{ok:false,hops:[],why:ifWhy(P.r,'gi0/0')};return{ok:false,hops:[],why:`同網段沒有 ${dst}。`}}
+ if(!ifUp(P.r,'gi0/0'))return{ok:false,hops:[],why:`${P.n} 到不了閘道：${ifWhy(P.r,'gi0/0')}`};
+ return walk(P.r,dst,P.gw);
+}
+/* 回程起點：目的地是電腦就從電腦出發，是路由器就從路由器出發 */
+function back(endNode,src){
+ if(PCS[endNode])return fromHost(endNode,src);
+ return walk(endNode,src,null);
+}
+function srcOf(r,dst){const e=lookup(r,dst);return e?CFG(r).ifs[e.out].ip:null}
+function pingCheck(from,dst){
+ const isHost=!!PCS[from];
+ const f=isHost?fromHost(from,dst):walk(from,dst,null);
+ if(!f.ok)return{ok:false,f,why:f.why};
+ const src=isHost?PCS[from].ip:srcOf(from,dst);
+ const b=back(f.end,src);
+ if(!b.ok)return{ok:false,f,b,ret:true,why:`去程到了 ${dst}，可是回應封包回不來：${b.why}${b.noRoute?'路由是單向的，回程也要有路。':''}`};
+ return{ok:true,f,b};
+}
+const whoIs=ip=>{const p=PCIDS.find(x=>PCS[x].ip===ip);if(p)return PCS[p].n;if(ip===INET)return '網際網路（8.8.8.8）';const r=anyOwner(ip);return r?RN[r]:ip};
+
+/* ---------- running-config ---------- */
+function runText(c){
+ const L=['!','version 15.4','service timestamps log datetime msec','no service password-encryption','!',`hostname ${c.hn}`,'!','no ip domain lookup','!'];
+ for(const [k,I] of Object.entries(c.ifs)){L.push(`interface ${pName(k)}`);if(I.desc)L.push(` description ${I.desc}`);L.push(I.ip?` ip address ${I.ip} ${I.mask}`:' no ip address');if(I.shut)L.push(' shutdown');L.push('!')}
+ L.push('ip forward-protocol nd','no ip http server','!');
+ for(const s of c.routes)L.push(`ip route ${s.net} ${s.mask} ${s.ifc?pName(s.ifc):s.nh}${s.ad!==1?' '+s.ad:''}`);
+ L.push('!','line con 0','line vty 0 4',' login','!','end');
+ return L.join('\n');
+}
+function showRoute(r,o,onlyS){
+ const T=table(r);
+ o('Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP');
+ o('       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area');
+ o('       * - candidate default, U - per-user static route, o - ODR');o('');
+ const dft=T.find(e=>e.net==='0.0.0.0'&&e.mask==='0.0.0.0');
+ o(dft?`Gateway of last resort is ${dft.nh||'0.0.0.0'} to network 0.0.0.0`:'Gateway of last resort is not set');o('');
+ const line=e=>{const pre=e.type+(e.net==='0.0.0.0'&&e.mask==='0.0.0.0'?'*':'');const pf=`${e.net}/${plen(e.mask)}`;
+  if(e.type==='S')return e.ifc?`is directly connected, ${pName(e.ifc)}`:`[${e.ad}/0] via ${e.nh}`;return `is directly connected, ${pName(e.out)}`};
+ const list=T.filter(e=>!onlyS||e.type==='S');
+ if(dft&&list.includes(dft))for(const d of list.filter(e=>e.net==='0.0.0.0'&&e.mask==='0.0.0.0'))o(`S*    0.0.0.0/0 ${line(d)}`);
+ const rest=list.filter(e=>!(e.net==='0.0.0.0'&&e.mask==='0.0.0.0'));
+ const major=ip=>{const a=+ip.split('.')[0];return a<128?[ip.split('.')[0]+'.0.0.0',8]:a<192?[ip.split('.').slice(0,2).join('.')+'.0.0',16]:[ip.split('.').slice(0,3).join('.')+'.0',24]};
+ const G={};for(const e of rest){const [m,l]=major(e.net);(G[m+'/'+l]=G[m+'/'+l]||[]).push(e)}
+ for(const g of Object.keys(G).sort((a,b)=>ip2n(a.split('/')[0])-ip2n(b.split('/')[0]))){
+  const E=G[g].sort((a,b)=>ip2n(a.net)-ip2n(b.net)||plen(a.mask)-plen(b.mask)),ms=new Set(E.map(e=>e.mask)),nets=new Set(E.map(e=>e.net+'/'+e.mask));
+  o(ms.size>1?`      ${g} is variably subnetted, ${nets.size} subnets, ${ms.size} masks`:`      ${g.split('/')[0]}/${plen([...ms][0])} is subnetted, ${nets.size} subnets`);
+  for(const e of E)o(`${(e.type).padEnd(9)}${e.net}/${plen(e.mask)} ${line(e)}`);
+ }
+ o('');
+}
+
+/* ---------- 指令表 ---------- */
+const C=[];const add=(m,p,f)=>C.push({m:m.split(','),p,f});
+const DESC={'enable':'進入特權模式','disable':'回到使用者模式','exit':'離開 / 回到上一層','end':'回到特權模式','configure':'進入設定模式','configure terminal':'從終端機設定',
+ 'ping':'測試連線','traceroute':'追蹤封包路徑','show':'顯示資訊','show running-config':'目前執行中的設定','show startup-config':'NVRAM 裡的開機設定','show ip':'IP 相關資訊','show ip route':'路由表','static':'只看靜態路由','show ip interface':'介面 IP 狀態','show ip interface brief':'精簡列表',
+ 'copy':'複製檔案','copy running-config':'目前的設定','startup-config':'開機設定（NVRAM）','write':'寫入 NVRAM','write memory':'寫入 NVRAM',
+ 'ip':'IP 設定','ip route':'新增靜態路由','interface':'選擇介面','ip address':'設定 IP 位址與遮罩','shutdown':'關閉介面','description':'介面描述','no':'取消某項設定','do':'在設定模式執行特權指令'};
+const ARGD={'ip route A.B.C.D':'目的網段，例如 10.2.2.0','ip route A.B.C.D A.B.C.D':'目的網段的遮罩','ip route A.B.C.D A.B.C.D A.B.C.D':'下一跳 IP（隔壁路由器的介面）','ip route A.B.C.D A.B.C.D INTF':'出口介面',
+ 'ip route A.B.C.D A.B.C.D A.B.C.D <1-255>':'管理距離（AD），浮動路由用','ip route A.B.C.D A.B.C.D INTF <1-255>':'管理距離（AD）','ping A.B.C.D':'目的 IP','traceroute A.B.C.D':'目的 IP'};
+function ifKey(w){const m=String(w).toLowerCase().match(/^([a-z]+)(\d+\/\d+(?:\/\d+)?)$/);if(!m)return null;if('gigabitethernet'.startsWith(m[1]))return 'gi'+m[2];if('serial'.startsWith(m[1]))return 'se'+m[2];return null}
+const P=IOSParser({C,DESC,ARGD,ARG:{INTF:{ok:w=>!!ifKey(w),d:'介面，例如 g0/1、s0/1/0'}},doModes:['config','if'],ifTypes:['gigabitethernet','serial']});
+const PROMPT={user:'>',priv:'#',config:'(config)#',if:'(config-if)#'};
+const R=ctx=>CFG(ctx.id);
+const rp=ctx=>R(ctx).hn+PROMPT[ctx.mode];
+const o2=(ctx,...l)=>l.forEach(x=>ctx.out(x));
+
+add('user','enable',(a,ctx)=>{ctx.mode='priv'});
+add('priv','enable',()=>{});
+add('priv','disable',(a,ctx)=>{ctx.mode='user'});
+add('user,priv','exit',(a,ctx)=>{o2(ctx,'',`${R(ctx).hn} con0 is now available`,'','Press RETURN to get started.','');ctx.mode='user'});
+add('priv','configure terminal',(a,ctx)=>{ctx.out('Enter configuration commands, one per line.  End with CNTL/Z.');ctx.mode='config'});
+add('config,if','end',(a,ctx)=>{ctx.mode='priv';o2(ctx,'','%SYS-5-CONFIG_I: Configured from console by console','')});
+add('config','exit',(a,ctx)=>{ctx.mode='priv'});
+add('if','exit',(a,ctx)=>{ctx.mode='config'});
+add('user,priv','show ip route',(a,ctx)=>{
+ showRoute(ctx.id,ctx.out);
+ const T=table(ctx.id),S1=T.filter(e=>e.type==='S'),cfgN=R(ctx).routes.length;
+ if(ctx.id==='R1')S.done.sr=1;
+ if(S.done.fail13&&!S.cut.L13&&ctx.id==='R1'&&T.some(e=>e.net==='10.3.3.0'&&e.nh==='172.16.13.2'))S.done.restore=1;
+ let why=`${RN[ctx.id]} 的路由表有 ${T.filter(e=>e.type==='C').length} 個直連網段（C）${S1.length?`、${S1.length} 條靜態路由（S）`:''}。`;
+ if(!S1.length)why+='沒有任何靜態路由，所以它只知道自己身上接的這幾個網段，其他地方一概不知道。';
+ if(cfgN>S1.length)why+=`你設定了 ${cfgN} 條 ip route，但只有 ${S1.length} 條在路由表裡：其他的可能是浮動路由（AD 比較大，被主路由蓋過），或是下一跳目前連不到。`;
+ last('show ip route',true,why);
+});
+add('user,priv','show ip route static',(a,ctx)=>showRoute(ctx.id,ctx.out,true));
+add('user,priv','show ip interface brief',(a,ctx)=>{
+ ctx.out('Interface              IP-Address      OK? Method Status                Protocol');
+ for(const [k,I] of Object.entries(R(ctx).ifs)){const up=ifUp(ctx.id,k);ctx.out(pName(k).padEnd(23)+(I.ip||'unassigned').padEnd(16)+'YES '+(I.ip?'manual':'unset ').padEnd(7)+(I.shut?'administratively down':up?'up':'down').padEnd(22)+(up?'up':'down'))}
+ ctx.out('');
+});
+add('priv','show running-config',(a,ctx)=>{const t=runText(R(ctx));o2(ctx,'Building configuration...','',`Current configuration : ${t.length} bytes`,t,'')});
+add('priv','show startup-config',(a,ctx)=>{const st=S.dev[ctx.id].start;if(st){const t=runText(st);o2(ctx,`Using ${t.length} out of 262136 bytes`,t,'')}else o2(ctx,'startup-config is not present','')});
+const doSave=ctx=>{o2(ctx,'Building configuration...','[OK]','');S.dev[ctx.id].start=clone(R(ctx))};
+add('priv','copy running-config startup-config',(a,ctx)=>{ctx.ask={prompt:'Destination filename [startup-config]? ',cb:()=>doSave(ctx)}});
+add('priv','write',(a,ctx)=>doSave(ctx));add('priv','write memory',(a,ctx)=>doSave(ctx));
+add('user,priv','ping A.B.C.D',(a,ctx)=>rPing(ctx,a[0]));
+add('user,priv','traceroute A.B.C.D',(a,ctx)=>rTrace(ctx,a[0]));
+function addRoute(ctx,net,mask,nh,ifc,ad){
+ if(!maskOk(mask)){o2(ctx,'%Inconsistent address and mask','');return}
+ if(netOf(net,mask)!==net){o2(ctx,'%Inconsistent address and mask','');last('ip route',false,`${net} ${mask} 不是網段位址。遮罩 /${plen(mask)} 的網段應該寫 ${netOf(net,mask)}（主機位元全部是 0）。`);return}
+ const c=R(ctx);
+ if(nh&&Object.values(c.ifs).some(I=>I.ip===nh)){o2(ctx,'%Invalid next hop address (it\'s this router)','');last('ip route',false,`${nh} 是 ${RN[ctx.id]} 自己的 IP。下一跳要寫「隔壁路由器」的介面 IP。`);return}
+ if(ifc&&!c.ifs[ifc]){o2(ctx,'%Invalid interface type and number','');return}
+ const ex=c.routes.find(s=>s.net===net&&s.mask===mask&&s.nh===nh&&s.ifc===ifc);
+ if(ex)ex.ad=ad;else c.routes.push({net,mask,nh,ifc,ad});
+ const reach=ifc||conn(ctx.id).some(x=>x.type==='C'&&inNet(nh,x.net,x.mask));
+ const anyC=nh&&Object.entries(c.ifs).some(([k,I])=>I.ip&&inNet(nh,netOf(I.ip,I.mask),I.mask));
+ const where=nh?whoIs(nh):pName(ifc);
+ if(nh&&!anyC)last('ip route',false,`下一跳 ${nh} 不在 ${RN[ctx.id]} 任何一個直連網段裡，路由器不知道怎麼把封包交給它，這條路由不會出現在路由表。下一跳要寫「直接接在隔壁」的路由器介面 IP。`);
+ else if(!reach)last('ip route',false,`路由加進設定了，但通往下一跳 ${nh} 的介面現在不通，所以暫時不會出現在路由表。`);
+ else if(ad>1){const main=table(ctx.id).find(e=>e.net===net&&e.mask===mask);last('浮動靜態路由',true,main&&main.ad<ad?`AD ${ad} 比現在的路由（AD ${main.ad}）大，所以先躲在設定裡，不會出現在路由表。主路由消失時它才會接手。`:`這條 AD ${ad} 的路由現在是唯一的選擇，已經在路由表裡了。`)}
+ else last('ip route',true,`往 ${net}/${plen(mask)} 的封包，交給 ${where}${nh?`（${nh}）`:''}。${net==='0.0.0.0'&&mask==='0.0.0.0'?'這是預設路由：不知道往哪走的封包都送這裡。':''}`);
+}
+add('config','ip route A.B.C.D A.B.C.D A.B.C.D',(a,ctx)=>addRoute(ctx,a[0],a[1],a[2],null,1));
+add('config','ip route A.B.C.D A.B.C.D A.B.C.D <1-255>',(a,ctx)=>addRoute(ctx,a[0],a[1],a[2],null,+a[3]));
+add('config','ip route A.B.C.D A.B.C.D INTF',(a,ctx)=>addRoute(ctx,a[0],a[1],null,ifKey(a[2]),1));
+add('config','ip route A.B.C.D A.B.C.D INTF <1-255>',(a,ctx)=>addRoute(ctx,a[0],a[1],null,ifKey(a[2]),+a[3]));
+const delRoute=(ctx,net,mask,nh,ifc)=>{const c=R(ctx),n=c.routes.length;c.routes=c.routes.filter(s=>!(s.net===net&&s.mask===mask&&(nh===undefined||s.nh===nh)&&(ifc===undefined||s.ifc===ifc)));if(c.routes.length===n){o2(ctx,'%No matching route to delete','')}};
+add('config','no ip route A.B.C.D A.B.C.D',(a,ctx)=>delRoute(ctx,a[0],a[1]));
+add('config','no ip route A.B.C.D A.B.C.D A.B.C.D',(a,ctx)=>delRoute(ctx,a[0],a[1],a[2]));
+add('config','no ip route A.B.C.D A.B.C.D A.B.C.D <1-255>',(a,ctx)=>delRoute(ctx,a[0],a[1],a[2]));
+add('config','no ip route A.B.C.D A.B.C.D INTF',(a,ctx)=>delRoute(ctx,a[0],a[1],undefined,ifKey(a[2])));
+add('config,if','interface INTF',(a,ctx)=>{const k=ifKey(a[0]);if(!R(ctx).ifs[k]){o2(ctx,'%Invalid interface type and number','');return}ctx.cur=k;ctx.mode='if'});
+add('if','shutdown',(a,ctx)=>{const I=R(ctx).ifs[ctx.cur];if(I.shut)return;I.shut=true;o2(ctx,`%LINK-5-CHANGED: Interface ${pName(ctx.cur)}, changed state to administratively down`,`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(ctx.cur)}, changed state to down`)});
+add('if','no shutdown',(a,ctx)=>{const I=R(ctx).ifs[ctx.cur];if(!I.shut)return;I.shut=false;const up=ifUp(ctx.id,ctx.cur);o2(ctx,`%LINK-5-CHANGED: Interface ${pName(ctx.cur)}, changed state to ${up?'up':'down'}`);if(up)o2(ctx,`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(ctx.cur)}, changed state to up`)});
+add('if','ip address A.B.C.D A.B.C.D',(a,ctx)=>{o2(ctx,'% 這個實作的介面 IP 已經設好了，請不要修改（改了會跟對面不同網段）。','')});
+add('if','description LINE',(a,ctx)=>{R(ctx).ifs[ctx.cur].desc=a[0]});
+
+/* ---------- ping / traceroute ---------- */
+const BUF={},HIST={},CT={};
+let dev='R1',hi=-1,busy=false,PATH=null,pathT=0;
+function showPath(f){PATH=f&&f.ok||f&&f.hops.length?f:null;clearTimeout(pathT);pathT=setTimeout(()=>{PATH=null;draw()},7000)}
+function note(from,dst,r){
+ const fromN=PCS[from]?PCS[from].n:RN[from],to=whoIs(dst);
+ if(r.ok){
+  const fp=PCS[from]?PCS[from]:null,tp=PCIDS.find(x=>PCS[x].ip===dst);
+  if(fp&&tp){const k=[from,tp].sort().join('');S.done['pr'+k]=1}
+  if(fp&&dst===INET&&from!=='P1')S.done.inet=1;
+  if(from==='P1'&&dst==='10.3.3.10'&&S.cut.L13)S.done.fail13=1;
+  const path=r.f.hops.filter(h=>h!==dst).map(whoIs);
+  last(`${fromN} → ${to}`,true,`成功！去程經過：${path.length?path.join(' → '):'（直接到達）'}。${from==='P1'&&dst==='10.3.3.10'&&S.cut.L13?'台北—高雄專線斷了，台北 R1 的浮動路由（AD 200）浮上來，改走台中；高雄 R3 回程也改走台中。':''}`);
+ }else{
+  if(r.ret&&r.b&&r.b.noRoute)S.done.noReturn=1;
+  if(!r.ret&&r.f.noRoute&&PCS[from])S.done.firstFail=1;
+  last(`${fromN} → ${to}`,false,r.why);
+ }
+}
+async function rPing(ctx,dst){
+ const o=t=>ctx.out(t),r=pingCheck(ctx.id,dst);
+ o('Type escape sequence to abort.');o(`Sending 5, 100-byte ICMP Echos to ${dst}, timeout is 2 seconds:`);
+ busy=true;sync();await wait(600);
+ const u=!r.ok&&!r.ret&&r.f.noRoute&&r.f.at!==ctx.id;
+ o(r.ok?'!!!!!':u?'U.U.U':'.....');o(`Success rate is ${r.ok?100:0} percent (${r.ok?5:0}/5)${r.ok?', round-trip min/avg/max = 1/2/4 ms':''}`);o('');
+ note(ctx.id,dst,r);showPath(r.f);busy=false;refresh();
+}
+async function rTrace(ctx,dst){
+ const o=t=>ctx.out(t),f=walk(ctx.id,dst,null);
+ o('Type escape sequence to abort.');o(`Tracing the route to ${dst}`);o('VRF info: (vrf in name/id, vrf out name/id)');
+ busy=true;sync();
+ const H=f.hops.slice(0,10);
+ for(let i=0;i<H.length;i++){await wait(250);o(`  ${String(i+1).padStart(2)} ${H[i]} ${1+i} msec ${i} msec ${1+i} msec`)}
+ if(!f.ok&&!f.loop){await wait(250);o(`  ${String(H.length+1).padStart(2)}  *  *  *`)}
+ if(f.loop)o('  ...（一直重複，按 Ctrl+Shift+6 中斷）');
+ o('');
+ last(`${RN[ctx.id]} traceroute ${dst}`,f.ok,f.ok?`路徑：${f.hops.map(whoIs).join(' → ')}。`:f.why);
+ showPath(f);busy=false;refresh();
+}
+const pcOut=(id,t)=>{for(const l of String(t).split('\n'))BUF[id].push(l)};
+async function pcPing(id,dst){
+ const o=t=>pcOut(id,t),r=pingCheck(id,dst);
+ o(`Pinging ${dst} with 32 bytes of data:`);o('');
+ busy=true;sync();
+ const un=!r.ok&&!r.ret&&r.f.noRoute&&r.f.at;
+ for(let i=0;i<4;i++){await wait(220);o(r.ok?`Reply from ${dst}: bytes=32 time=${2+r.f.hops.length}ms TTL=${128-r.f.hops.length}`:un?`Reply from ${r.f.hops[r.f.hops.length-1]||PCS[id].gw}: Destination net unreachable.`:r.f&&r.f.loop?`Reply from ${r.f.hops[r.f.hops.length-1]}: TTL expired in transit.`:'Request timed out.')}
+ const rec=r.ok||un||(r.f&&r.f.loop);
+ o('');o(`Ping statistics for ${dst}:`);o(`    Packets: Sent = 4, Received = ${rec?4:0}, Lost = ${rec?0:4} (${rec?0:100}% loss),`);o('');
+ note(id,dst,r);showPath(r.f);busy=false;refresh();
+}
+async function pcTrace(id,dst){
+ const o=t=>pcOut(id,t),f=fromHost(id,dst);
+ o('');o(`Tracing route to ${dst} over a maximum of 30 hops`);o('');
+ busy=true;sync();
+ const H=f.hops.slice(0,10);
+ for(let i=0;i<H.length;i++){await wait(250);o(`  ${String(i+1).padStart(2)}    ${1+i} ms    ${1+i} ms    ${1+i} ms  ${H[i]}`)}
+ if(f.noRoute){await wait(250);o(`  ${String(H.length+1).padStart(2)}  ${H[H.length-1]||PCS[id].gw}  reports: Destination net unreachable.`)}
+ else if(!f.ok&&!f.loop){await wait(250);o(`  ${String(H.length+1).padStart(2)}     *        *        *     Request timed out.`)}
+ if(f.loop)o('  ...（同樣兩個 IP 一直重複，到第 30 跳才停）');
+ o('');o('Trace complete.');o('');
+ if(f.ok&&id==='P1'&&dst==='10.3.3.10'&&S.cut.L13&&f.hops.includes('172.16.12.2'))S.done.trace13=1;
+ last(`${PCS[id].n} tracert ${dst}`,f.ok,f.ok?`路徑：${f.hops.map(whoIs).join(' → ')}。注意 tracert 只看去程，回程可能走不一樣的路。`:f.why);
+ showPath(f);busy=false;refresh();
+}
+function execPC(id,line){
+ const o=t=>pcOut(id,t),X=PCS[id];
+ o('C:\\>'+line);
+ const w=line.trim().split(/\s+/).filter(Boolean);if(!w.length)return;
+ const c=w[0].toLowerCase();
+ if(c==='ipconfig'){o('');o('Ethernet adapter 乙太網路:');o('');o(`   IPv4 Address. . . . . . . . . . . : ${X.ip}`);o(`   Subnet Mask . . . . . . . . . . . : ${M24}`);o(`   Default Gateway . . . . . . . . . : ${X.gw}`);o('');return}
+ if(c==='ping'||c==='tracert'){if(!w[1]||ip2n(w[1])===null){o(`用法：${c} IP位址`);o('');return}const d=w[1].split('.').map(Number).join('.');if(c==='ping')pcPing(id,d);else pcTrace(id,d);return}
+ if(c==='cls'){BUF[id]=[];return}
+ if(c==='help'||c==='?'){['ipconfig              顯示 IP 設定','ping IP               測試連線','tracert IP            看封包經過哪些路由器','cls                   清除畫面','','三地電腦：台北 10.1.1.10、台中 10.2.2.10、高雄 10.3.3.10','網際網路：8.8.8.8',''].forEach(o);return}
+ o(`'${w[0]}' 不是內部或外部命令、可執行的程式或批次檔。`);o('');
+}
+
+/* ---------- 終端機 ---------- */
+function initTerms(){
+ for(const id of RT){BUF[id]=[];HIST[id]=[];CT[id]={id,mode:'user',cur:null,ask:null,out:t=>{for(const l of String(t).split('\n'))BUF[id].push(l)}};o2(CT[id],'',`${id} con0 is now available`,'','Press RETURN to get started.','')}
+ for(const id of PCIDS){BUF[id]=[`${PCS[id].n}（模擬的命令提示字元）`,'輸入 help 查看可用指令。',''];HIST[id]=[]}
+}
+initTerms();
+function execCtx(ctx,line){
+ if(ctx.ask){const a=ctx.ask;ctx.ask=null;ctx.out(a.prompt+line);a.cb(line);return}
+ const p0=rp(ctx);ctx.out(p0+line);
+ if(!line.trim())return;
+ if(/\?\s*$/.test(line)){$('#cmd').value=P.help(ctx.mode,line,ctx.out);return}
+ const r=P.exec(ctx.mode,line,p0.length,ctx.out,ctx);
+ if(r.bad!==undefined){r.caret();if(/^\s*ip\s+route/i.test(line))last('ip route 的格式',false,'格式是 ip route 目的網段 遮罩 下一跳IP [AD]，例如 ip route 10.2.2.0 255.255.255.0 172.16.12.2。要在 (config)# 模式打。')}
+}
+
+/* ---------- 拓樸圖 ---------- */
+const POS={R1:[390,80],P1:[150,80],ISP:[640,80],R2:[220,235],R3:[560,235],P2:[220,330],P3:[560,330]};
+const NS='http://www.w3.org/2000/svg';
+function el(t,a,txt){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e}
+function draw(){
+ const svg=$('#net');svg.innerHTML='';
+ const seg=(a,b,cls)=>svg.append(el('line',{x1:POS[a][0],y1:POS[a][1],x2:POS[b][0],y2:POS[b][1],class:cls||''}));
+ const lk=(id,a,b,label,lx,ly)=>{const L=LINKS[id],up=ifUp(L.a[0],L.a[1]);seg(a,b,up?'':'off');svg.append(el('text',{x:lx,y:ly,'text-anchor':'middle',class:up?'m':'cut'},up?label:'✂ '+L.n+' 斷線'))};
+ seg('P1','R1');seg('R2','P2');seg('R3','P3');
+ lk('L12','R1','R2','172.16.12.0/30',260,150);lk('L13','R1','R3','172.16.13.0/30',520,150);lk('L23','R2','R3','172.16.23.0/30',390,226);
+ seg('R1','ISP');svg.append(el('text',{x:515,y:70,'text-anchor':'middle',class:'m'},'203.0.113.0/30'));
+ /* 路徑高亮 */
+ if(PATH){
+  const nodeOf=ip=>{const p=PCIDS.find(x=>PCS[x].ip===ip);if(p)return p;return anyOwner(ip)};
+  const pts=[];
+  const first=PCIDS.find(x=>PCS[x].gw===PATH.hops[0]);if(first)pts.push(first);
+  for(const h of PATH.hops){const n=nodeOf(h);if(n&&POS[n]&&pts[pts.length-1]!==n)pts.push(n)}
+  for(let i=0;i<pts.length-1;i++)svg.append(el('line',{x1:POS[pts[i]][0],y1:POS[pts[i]][1],x2:POS[pts[i+1]][0],y2:POS[pts[i+1]][1],class:'path'}));
+ }
+ const box=(id,label,sub,cls,w=124,h=48)=>{const [x,y]=POS[id],g=el('g',{class:'nd '+cls+(dev===id?' sel':''),'data-n':id});g.append(el('rect',{x:x-w/2,y:y-h/2,width:w,height:h,rx:10}),el('text',{x,y:y+(sub?-3:6),'text-anchor':'middle'},label));if(sub)g.append(el('text',{x,y:y+15,'text-anchor':'middle',class:'m'},sub));svg.append(g)};
+ box('R1','台北 R1',`${CFG('R1').routes.length} 條 ip route`,'');box('R2','台中 R2',`${CFG('R2').routes.length} 條 ip route`,'');box('R3','高雄 R3',`${CFG('R3').routes.length} 條 ip route`,'');
+ box('ISP','ISP / 網際網路','8.8.8.8','isp np',150);
+ for(const id of PCIDS)box(id,PCS[id].n,PCS[id].ip,'pc');
+ svg.append(el('text',{x:POS.P1[0],y:POS.P1[1]+42,'text-anchor':'middle',class:'m'},'10.1.1.0/24'),el('text',{x:POS.R2[0]-70,y:290,'text-anchor':'end',class:'m'},'10.2.2.0/24'),el('text',{x:POS.R3[0]+70,y:290,class:'m'},'10.3.3.0/24'));
+ $$('#net .nd:not(.np)').forEach(g=>g.onclick=()=>selectDev(g.dataset.n));
+}
+
+/* ---------- 任務 ---------- */
+const has=(r,net,mask,nh,ad=1)=>CFG(r).routes.some(s=>s.net===net&&s.mask===mask&&s.nh===nh&&s.ad===ad);
+const saved=id=>{const d=S.dev[id];return !!d.start&&runText(d.start)===runText(d.run)};
+const TASKS=[
+ ['① 先看看現在的狀況'],
+ ['在台北 R1 看路由表','切到台北 R1：\nenable\nshow ip route\n只有 C 和 L，沒有其他網段',()=>!!S.done.sr],
+ ['台北電腦 ping 台中電腦，看封包死在哪','切到台北電腦：\nping 10.2.2.10\n然後看右邊的說明',()=>!!S.done.firstFail],
+ ['② 總部到分公司'],
+ ['R1 加兩條靜態路由：往台中 LAN、往高雄 LAN','R1：\nconfigure terminal\nip route 10.2.2.0 255.255.255.0 172.16.12.2\nip route 10.3.3.0 255.255.255.0 172.16.13.2',()=>has('R1','10.2.2.0',M24,'172.16.12.2')&&has('R1','10.3.3.0',M24,'172.16.13.2')],
+ ['再 ping 一次：去得了，回不來','台北電腦：ping 10.2.2.10\n看說明：這次是哪裡出問題？',()=>!!S.done.noReturn],
+ ['台中、高雄各設一條預設路由指回台北','R2：\nip route 0.0.0.0 0.0.0.0 172.16.12.1\nR3：\nip route 0.0.0.0 0.0.0.0 172.16.13.1\n（分公司只有一個出口，一條預設路由就夠了）',()=>has('R2','0.0.0.0','0.0.0.0','172.16.12.1')&&has('R3','0.0.0.0','0.0.0.0','172.16.13.1')],
+ ['三地電腦互 ping 都成功','台北 → 台中、台北 → 高雄、台中 → 高雄\n（台中到高雄會經過哪裡？用 tracert 看看）',()=>S.done.prP1P2&&S.done.prP1P3&&S.done.prP2P3],
+ ['③ 上網'],
+ ['R1 加預設路由到 ISP，台中電腦 ping 8.8.8.8','R1：\nip route 0.0.0.0 0.0.0.0 203.0.113.1\n台中電腦：ping 8.8.8.8\n（ISP 已經設好回程。實務上還要做 NAT，見實作 2）',()=>!!S.done.inet],
+ ['④ 備援：台北—高雄專線斷了怎麼辦'],
+ ['設定浮動靜態路由，讓台北和高雄可以繞台中','R1（備援，AD 200）：\nip route 10.3.3.0 255.255.255.0 172.16.12.2 200\nR2（台中要知道高雄在哪）：\nip route 10.3.3.0 255.255.255.0 172.16.23.2\nR3（回程備援，AD 200）：\nip route 0.0.0.0 0.0.0.0 172.16.23.1 200\n設完在 R1 看 show ip route：備援那條在嗎？',()=>has('R1','10.3.3.0',M24,'172.16.12.2',200)&&has('R2','10.3.3.0',M24,'172.16.23.2')&&has('R3','0.0.0.0','0.0.0.0','172.16.23.1',200)],
+ ['按「台北—高雄」斷線，台北電腦 ping 高雄電腦仍然成功','按上面的「台北—高雄」按鈕\n台北電腦：ping 10.3.3.10\n（如果只設了 R1 的備援，會發生什麼？）',()=>!!S.done.fail13],
+ ['斷線時用 tracert 確認改走台中','台北電腦：tracert 10.3.3.10\n應該會看到經過 172.16.12.2',()=>!!S.done.trace13],
+ ['接回線路，在 R1 看路由切回專線','再按一次「台北—高雄」接回\nR1：show ip route',()=>!!S.done.restore],
+ ['三台路由器都存檔','end\ncopy running-config startup-config\n（三台都要）',()=>RT.every(saved)]
+];
+$('#tasks').innerHTML=TASKS.map(t=>t.length===1?`<li class="grp">${t[0]}</li>`:`<li class="t"><span class="chk"></span><div><div class="tt">${t[0]}</div><details><summary>提示</summary><pre>${esc(t[1])}</pre></details></div></li>`).join('');
+function renderTasks(){
+ const real=TASKS.filter(t=>t.length>1),ok=real.map(t=>!!t[2]()),n=ok.filter(Boolean).length;
+ $$('#tasks li.t').forEach((li,i)=>li.classList.toggle('ok',ok[i]));
+ $('#cnt').textContent=`${n} / ${real.length} 完成`;$('#barI').style.width=n/real.length*100+'%';
+ $('#win').hidden=n<real.length;
+ const L=S.last;
+ $('#diagB').innerHTML=L?`<p><span class="chip ${L.ok?'y':'n'}">${L.ok?'結果':'注意'}</span><b>${esc(L.title)}</b></p><p>${esc(L.why)}</p>`:'<p style="color:var(--mute)">測試結果和原因會顯示在這裡。</p>';
+}
+
+/* ---------- 介面 ---------- */
+const isR=d=>RT.includes(d);
+$('#devs').innerHTML=RT.map(r=>`<button role="tab" data-d="${r}">${RN[r]}</button>`).join('')+PCIDS.map(id=>`<button role="tab" class="pc" data-d="${id}">${PCS[id].n}</button>`).join('');
+$('#cuts').innerHTML+=['L12','L13','L23'].map(id=>`<button data-l="${id}" aria-pressed="false">${LINKS[id].n}</button>`).join('');
+$$('#cuts button').forEach(b=>b.onclick=()=>{
+ if(busy)return;const id=b.dataset.l;S.cut[id]=!S.cut[id];
+ const L=LINKS[id],st=S.cut[id]?'down':'up';
+ for(const [r,k] of [L.a,L.b]){const I=CFG(r).ifs[k];if(I.shut)continue;CT[r].out('');CT[r].out(`%LINK-3-UPDOWN: Interface ${pName(k)}, changed state to ${st}`);CT[r].out(`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(k)}, changed state to ${st}`)}
+ last(`${L.n} ${S.cut[id]?'斷線':'接回'}`,!S.cut[id],S.cut[id]?`兩端介面變成 down/down，用這條線當下一跳的靜態路由會從路由表消失。有設浮動路由的話，它會自動浮上來接手。`:`線路恢復，主路由（AD 1）回到路由表，浮動路由（AD 200）又退回幕後。`);
+ refresh();
+});
+function curPrompt(){if(isR(dev)){const c=CT[dev];return c.ask?c.ask.prompt:rp(c)}return 'C:\\>'}
+function sync(){
+ $('#out').textContent=BUF[dev].slice(-700).join('\n');
+ $('#pr').textContent=curPrompt();
+ $('#cmd').disabled=busy;
+ $$('#cuts button').forEach(b=>{const on=S.cut[b.dataset.l];b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.textContent=(on?'接回 ':'')+LINKS[b.dataset.l].n;b.disabled=busy});
+ const t=$('#term');t.scrollTop=t.scrollHeight;
+}
+function refresh(){save();draw();renderTasks();sync()}
+function selectDev(d){
+ dev=d;hi=-1;
+ $$('#devs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.d===d));
+ $('#keys').textContent=isR(d)?'Tab 補完 · ↑↓ 歷史指令 · 輸入 ? 看可用指令 · 可以縮寫，例如 conf t、sh ip ro、do sh ip ro':`${PCS[d].n}：${PCS[d].ip}，閘道 ${PCS[d].gw}。可用指令：ipconfig、ping、tracert、cls、help`;
+ draw();sync();if(!busy)$('#cmd').focus({preventScroll:true});
+}
+$$('#devs button').forEach(b=>b.onclick=()=>selectDev(b.dataset.d));
+$('#term').addEventListener('click',()=>{if(!getSelection().toString())$('#cmd').focus()});
+$('#cli').addEventListener('submit',e=>{
+ e.preventDefault();if(busy)return;
+ const inp=$('#cmd'),v=inp.value;inp.value='';hi=-1;
+ if(v.trim())HIST[dev].push(v);
+ if(isR(dev))execCtx(CT[dev],v);else execPC(dev,v);
+ refresh();
+});
+$('#cmd').addEventListener('keydown',e=>{
+ const inp=e.target,H=HIST[dev],ctx=isR(dev)?CT[dev]:null;
+ if(e.key==='Tab'){e.preventDefault();if(ctx&&!ctx.ask){const v=P.tab(ctx.mode,inp.value);if(v)inp.value=v}else if(!ctx){const m=['ipconfig','ping','tracert','help','cls'].filter(x=>x.startsWith(inp.value.trim().toLowerCase()));if(inp.value.trim()&&m.length===1)inp.value=m[0]+' '}}
+ else if(e.key==='ArrowUp'){if(!H.length)return;e.preventDefault();hi=hi<0?H.length-1:Math.max(0,hi-1);inp.value=H[hi]}
+ else if(e.key==='ArrowDown'){if(hi<0)return;e.preventDefault();hi++;if(hi>=H.length){hi=-1;inp.value=''}else inp.value=H[hi]}
+ else if(e.ctrlKey&&(e.key==='z'||e.key==='Z')&&ctx&&['config','if'].includes(ctx.mode)){e.preventDefault();ctx.out(rp(ctx)+'^Z');ctx.mode='priv';ctx.out('%SYS-5-CONFIG_I: Configured from console by console');ctx.out('');refresh()}
+});
+let armed=0;
+$('#reset').onclick=()=>{
+ const b=$('#reset');
+ if(!armed){armed=1;b.textContent='再按一次確認重設';setTimeout(()=>{armed=0;b.textContent='重設實驗'},3000);return}
+ armed=0;b.textContent='重設實驗';S=fresh();PATH=null;initTerms();selectDev('R1');refresh();
+};
+window.__lab={exec:(d,l)=>{selectDev(d);if(isR(d))execCtx(CT[d],l);else execPC(d,l);refresh()},cut:id=>$(`#cuts button[data-l="${id}"]`).click(),S:()=>S,busy:()=>busy,buf:d=>BUF[d],table,walk,pingCheck};
+selectDev('R1');refresh();
+})();
+</script>
+<script src="../assets/nav.js"></script>
+</body>
+</html>
