@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>實作 4：VLAN 與 Trunk</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+.doc{max-width:1180px}
+.fig{overflow-x:auto;margin:6px 0 4px}
+.fig svg{display:block;width:100%;min-width:620px;max-width:900px;height:auto;margin:0 auto}
+.fig text{font:600 15px Figtree,"Noto Sans TC",sans-serif;fill:var(--ink)}
+.fig text.m{font:12.5px "JetBrains Mono",monospace;fill:var(--mute)}
+.fig text.lk{font:700 13px "JetBrains Mono",monospace}
+.fig .nd rect{fill:var(--bg);stroke:var(--ink);stroke-width:2}
+.fig .nd{cursor:pointer;transition:opacity .3s}
+.fig .nd.sel rect{stroke-width:4}
+.fig .nd.v10 rect{stroke:var(--blue);fill:var(--zA)}
+.fig .nd.v20 rect{stroke:var(--amber);fill:var(--zB)}
+.fig .nd.v30 rect{stroke:var(--red)}
+.fig .nd.vx rect{stroke:var(--mute);stroke-dasharray:5 4}
+.fig .nd.rx rect{stroke:var(--ok);stroke-width:5}
+.fig .nd.dim{opacity:.3}
+.fig .nd text.badge{font:700 13px Figtree,"Noto Sans TC",sans-serif;fill:var(--ok)}
+.fig line{stroke:var(--ink);stroke-width:3}
+.fig line.off{stroke:var(--rule);stroke-dasharray:6 6}
+.fig line.tr{stroke:var(--ok);stroke-width:7}
+.fig line.bad{stroke:var(--red);stroke-dasharray:10 6}
+.bcast{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 12px}
+.bcast b{font-size:14px;margin-right:4px}
+.bcast button{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600;font-size:14px}
+.labgrid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:900px){.labgrid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border-radius:14px;padding:16px}
+.dev{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.dev button{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600}
+.dev button.pc{font-size:14px}
+.dev button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.term{background:#0b0e13;color:#d6dde7;border-radius:12px;padding:12px 14px;font:14px/1.5 "JetBrains Mono",monospace;height:440px;overflow:auto;cursor:text}
+.term:focus-within{outline:2px solid var(--blue)}
+.term pre{margin:0;white-space:pre-wrap;word-break:break-all;font:inherit;background:none;padding:0;color:inherit}
+.inl{display:flex;align-items:baseline}
+.inl span{white-space:pre;color:#fff}
+.inl input{flex:1;min-width:0;background:none;border:0;color:#fff;font:16px "JetBrains Mono",monospace;padding:0;outline:none;caret-color:#ffb400}
+.keys{font-size:13px;color:var(--mute);margin:8px 0 0}
+.prog{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.prog h3{margin:0}
+.prog span{color:var(--mute);font-size:14px;white-space:nowrap}
+.bar{height:8px;background:var(--rule);border-radius:4px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .4s}
+.tasks{list-style:none;margin:6px 0 0;padding:0}
+.tasks .grp{font-size:13px;font-weight:800;color:var(--mute);padding:12px 0 2px;display:block}
+.tasks li.t{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--rule)}
+.chk{width:24px;height:24px;border-radius:50%;border:2px solid var(--mute);display:grid;place-items:center;margin-top:2px}
+.tasks li.ok .chk{background:var(--ok);border-color:var(--ok)}
+.tasks li.ok .chk::after{content:"";width:10px;height:6px;border:solid #fff;border-width:0 0 2.5px 2.5px;transform:translateY(-1px) rotate(-45deg)}
+.tasks li.ok .tt{color:var(--mute)}
+.tasks details summary{cursor:pointer;color:var(--blue);font-size:14px}
+.tasks details pre{background:var(--bg);border-radius:8px;padding:8px 10px;margin:6px 0 0;font:13px/1.5 "JetBrains Mono",monospace;overflow-x:auto}
+.diag{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--bg)}
+.diag h4{margin:0 0 4px;font-size:15px}
+.diag p{margin:6px 0 0;font-size:15px}
+.chip{display:inline-block;padding:1px 10px;border-radius:999px;font-size:13px;font-weight:700;color:#fff;margin-right:6px}
+.chip.y{background:var(--ok)}
+.chip.n{background:var(--red)}
+.win{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--ok);color:#fff;font-weight:600}
+.pbtn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600;margin-top:14px}
+.frame{display:flex;flex-wrap:wrap;gap:0;margin:12px 0;font:13px "JetBrains Mono",monospace}
+.frame span{border:2px solid var(--ink);margin-left:-2px;padding:8px 10px;background:var(--bg);text-align:center}
+.frame span small{display:block;color:var(--mute);font-size:11px}
+.frame .tag{background:var(--amber);color:#111;border-color:#111}
+.frame .tag small{color:#3d2a00}
+.dtp{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.dtp select{min-height:44px;font:inherit;padding:0 10px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);color:var(--ink)}
+.dtp .lnk{font-weight:700;color:var(--mute)}
+.dtpR{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--bg)}
+.dtpR b.t{color:var(--ok)}
+.dtpR b.a{color:var(--blue)}
+.dtpR b.x{color:var(--red)}
+</style>
+</head>
+<body data-root="../" data-page="labs/vlan.html">
+<main class="doc">
+  <p class="crumb">CCNA 情境實作 · 實作 4</p>
+  <h1>VLAN 與 Trunk</h1>
+  <p class="lead">公司兩層樓各有一台交換器，業務部、研發部、訪客區的電腦全部插在一起。結果訪客的筆電收得到業務部的廣播，甚至把 IP 改一改就能連進業務網段。你的任務：用 <b>VLAN</b> 把部門隔開，再用 <b>Trunk</b> 讓兩層樓的同部門電腦可以互通。</p>
+
+  <div class="goal"><b>這個實作會練到</b>
+    <ul>
+      <li>VLAN 是什麼：把一台實體交換器切成好幾個「互相看不到」的廣播網域</li>
+      <li>建立 VLAN、命名，用 <code>interface range</code> 一次把很多埠設成 access port</li>
+      <li>Trunk：一條線同時帶好幾個 VLAN，靠 802.1Q 標籤區分</li>
+      <li>DTP 自動協商的陷阱、native VLAN、trunk 允許清單</li>
+      <li>用 <code>show vlan brief</code>、<code>show interfaces trunk</code> 檢查設定</li>
+    </ul>
+  </div>
+
+  <h2>為什麼需要 VLAN</h2>
+  <p>單元 4 學過：交換器收到<b>廣播</b>（例如 ARP「誰是 192.168.10.1？」、DHCP Discover）會送到<b>每一個埠</b>。同一台交換器上的所有電腦就是同一個<b>廣播網域</b>。這會有兩個問題：</p>
+  <ul>
+    <li><b>安全</b>：訪客的電腦看得到公司內部的廣播；只要把 IP 改成業務部的網段，就能直接連業務部的電腦。只靠「不同網段」擋不住人。</li>
+    <li><b>效能</b>：電腦越多，廣播越多，每台電腦都要處理一堆跟自己無關的封包。</li>
+  </ul>
+  <p>最笨的解法是每個部門買一台交換器。VLAN（Virtual LAN）的做法是：在交換器上幫每個埠貼「部門標籤」，<b>不同 VLAN 的埠之間，交換器絕對不轉送</b>，就像是好幾台獨立的交換器。要讓不同 VLAN 互通，一定要經過路由器（下一個實作）。</p>
+
+  <div class="scroll"><table>
+    <thead><tr><th>名詞</th><th>意思</th></tr></thead>
+    <tbody>
+      <tr><td>VLAN ID</td><td>1～4094 的編號。VLAN 1 是預設，所有埠一開始都在 VLAN 1；1002～1005 是保留給舊技術的，不能用。</td></tr>
+      <tr><td>Access port</td><td>接電腦、印表機的埠，只屬於<b>一個</b> VLAN。電腦完全不知道自己在哪個 VLAN。</td></tr>
+      <tr><td>Trunk port</td><td>接另一台交換器（或路由器）的埠，同時帶<b>很多個</b> VLAN 的流量。</td></tr>
+      <tr><td>802.1Q 標籤</td><td>封包走上 trunk 時，交換器在乙太網路標頭裡塞進 4 個位元組，寫著「我是 VLAN 幾」。對面交換器看標籤就知道要送到哪個 VLAN。</td></tr>
+      <tr><td>Native VLAN</td><td>trunk 上<b>唯一不加標籤</b>的 VLAN，預設是 VLAN 1。兩端必須一致，否則流量會「漏」到別的 VLAN。</td></tr>
+      <tr><td>DTP</td><td>Cisco 交換器之間自動協商「要不要變成 trunk」的協定。方便但不可靠，正式環境通常手動設定。</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>802.1Q 標籤長什麼樣子</h3>
+  <p>同一個封包，在 access port 上沒有標籤；走上 trunk 時被插入黃色那一段，出了 trunk 再被拿掉：</p>
+  <div class="frame" aria-label="乙太網路訊框：目的 MAC、來源 MAC、802.1Q 標籤、類型、資料、FCS">
+    <span>目的 MAC<small>6 bytes</small></span><span>來源 MAC<small>6 bytes</small></span><span class="tag">802.1Q 標籤<small>TPID 0x8100 · 優先權 3 bit · VLAN ID 12 bit</small></span><span>類型<small>2 bytes</small></span><span>資料<small>46～1500 bytes</small></span><span>FCS<small>4 bytes</small></span>
+  </div>
+  <p>VLAN ID 只有 12 個位元，2<sup>12</sup> = 4096，扣掉 0 和 4095 兩個保留值，所以 VLAN 編號是 1～4094。</p>
+
+  <h3>DTP：兩台交換器會不會自己變成 trunk？</h3>
+  <p>2960 交換器的埠預設是 <code>dynamic auto</code>：「對方想當 trunk 的話我就配合」。問題是<b>兩邊都是 auto，就沒人先開口</b>，結果還是 access。選選看兩端的設定：</p>
+  <div class="try">
+    <div class="dtp">
+      <label>SW1 Gi0/1 <select id="dA"><option value="auto">dynamic auto（預設）</option><option value="desirable">dynamic desirable</option><option value="trunk">trunk</option><option value="access">access</option></select></label>
+      <span class="lnk">⇄</span>
+      <label>SW2 Gi0/1 <select id="dB"><option value="auto">dynamic auto（預設）</option><option value="desirable">dynamic desirable</option><option value="trunk">trunk</option><option value="access">access</option></select></label>
+    </div>
+    <div class="dtpR" id="dR" aria-live="polite"></div>
+  </div>
+  <div class="note"><b>實務建議：</b>交換器之間的線兩端都寫死 <code>switchport mode trunk</code>，接電腦的埠都寫死 <code>switchport mode access</code>。別讓 DTP 幫你決定，也避免有人拿筆電假裝成交換器跟你協商出 trunk（VLAN hopping 攻擊）。</div>
+
+  <h2>動手實作</h2>
+  <p>兩台交換器的 hostname 已經設好，所有埠都還是出廠的 VLAN 1。電腦的 IP 也設好了：業務部 192.168.10.0/24、研發部 192.168.20.0/24、訪客 192.168.30.0/24。先用下面的<b>廣播測試</b>看看現在的問題，再照右邊的任務設定。</p>
+
+  <div class="tool">
+    <div class="fig"><svg id="net" viewBox="0 0 780 330" role="img" aria-label="拓樸：SW1 和 SW2 用 Gi0/1 互接；SW1 接業務-A、研發-A、訪客-A，SW2 接業務-B、研發-B、訪客-B"></svg></div>
+    <div class="bcast" id="bcast"><b>廣播測試：</b></div>
+    <div class="labgrid">
+      <div>
+        <div class="dev" role="tablist" aria-label="選擇裝置" id="devs"></div>
+        <div class="term" id="term">
+          <pre id="out"></pre>
+          <form class="inl" id="cli"><span id="pr"></span><input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="輸入指令"></form>
+        </div>
+        <p class="keys" id="keys"></p>
+      </div>
+      <div class="card">
+        <div class="prog"><h3>任務</h3><span id="cnt"></span></div>
+        <div class="bar"><i id="barI"></i></div>
+        <div class="win" id="win" hidden>全部完成！三個部門各自獨立，兩層樓的同部門電腦透過 trunk 互通，trunk 也照最佳做法設定好了。</div>
+        <ul class="tasks" id="tasks"></ul>
+        <div class="diag"><h4>說明</h4><div id="diagB"></div></div>
+        <button class="pbtn" id="reset">重設實驗</button>
+      </div>
+    </div>
+  </div>
+
+  <h2>常用指令整理</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>目的</th><th>指令</th><th>模式</th></tr></thead>
+    <tbody>
+      <tr><td>建立 VLAN 並命名</td><td><code>vlan 10</code> → <code>name SALES</code></td><td>config</td></tr>
+      <tr><td>一次選很多埠</td><td><code>interface range fa0/1 - 8</code></td><td>config</td></tr>
+      <tr><td>設成 access port</td><td><code>switchport mode access</code> → <code>switchport access vlan 10</code></td><td>config-if</td></tr>
+      <tr><td>設成 trunk</td><td><code>switchport mode trunk</code></td><td>config-if</td></tr>
+      <tr><td>改 native VLAN</td><td><code>switchport trunk native vlan 99</code></td><td>config-if</td></tr>
+      <tr><td>限制 trunk 帶哪些 VLAN</td><td><code>switchport trunk allowed vlan 10,20,30,99</code>；加一個用 <code>… allowed vlan add 40</code></td><td>config-if</td></tr>
+      <tr><td>關掉 DTP</td><td><code>switchport nonegotiate</code>（要先設成 access 或 trunk）</td><td>config-if</td></tr>
+      <tr><td>檢查</td><td><code>show vlan brief</code>、<code>show interfaces trunk</code>、<code>show interfaces fa0/1 switchport</code>、<code>show mac address-table</code></td><td>#</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>常見問題排除</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>症狀</th><th>可能原因</th><th>怎麼查</th></tr></thead>
+    <tbody>
+      <tr><td>同 VLAN、不同交換器的電腦不通</td><td>交換器之間不是 trunk（兩邊都是 dynamic auto）</td><td><code>show interfaces trunk</code> 沒東西</td></tr>
+      <tr><td>同上，trunk 也有起來</td><td>trunk 的 allowed 清單沒有這個 VLAN，或對面交換器沒建這個 VLAN</td><td><code>show interfaces trunk</code> 看「allowed and active」那一段</td></tr>
+      <tr><td>一直跳 NATIVE_VLAN_MISMATCH</td><td>trunk 兩端 native VLAN 不同</td><td>兩邊 <code>show interfaces trunk</code> 比較 Native vlan 欄位</td></tr>
+      <tr><td>某個埠的電腦完全不通</td><td>埠被指派到不存在的 VLAN（例如被 <code>no vlan</code> 刪了），埠變成 inactive</td><td><code>show vlan brief</code> 找不到這個埠</td></tr>
+      <tr><td>不同 VLAN 不通</td><td>這是正常的！需要路由器</td><td>實作 5</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><b>關於 VTP：</b>VLAN 要在每台交換器上各建一次。Cisco 有個叫 VTP 的協定可以自動同步 VLAN 清單，但它出過很有名的事故：一台舊交換器插上網路，用自己的（空的）VLAN 清單蓋掉全公司的設定。所以很多公司把 VTP 設成 transparent 或 off，自己手動建。CCNA 會考 VTP 的三種模式（server、client、transparent），知道觀念就好。</div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>一個 VLAN = 一個廣播網域 = 通常也是一個 IP 網段。不同 VLAN 之間要靠路由器。</li>
+      <li>接電腦用 access port（一個 VLAN），交換器之間用 trunk（多個 VLAN，用 802.1Q 標籤區分）。</li>
+      <li>VLAN 要在每一台會經過的交換器上都建立，trunk 的 allowed 清單也要包含它。</li>
+      <li>兩端都寫死 trunk，不要靠 DTP；native VLAN 兩端一致，最好改成一個沒在用的 VLAN（例如 99）。</li>
+      <li>trunk 埠不會出現在 <code>show vlan brief</code> 裡，要看 <code>show interfaces trunk</code>。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="1" data-e="VLAN 把交換器切成好幾個廣播網域，廣播只會送到同一個 VLAN 的埠。"><p>1. 業務部（VLAN 10）的電腦送出 ARP 廣播，誰會收到？</p><button>同一台交換器上的所有電腦</button><button>所有交換器上 VLAN 10 的電腦</button><button>只有預設閘道</button></div>
+    <div class="q" data-a="2" data-e="dynamic auto 只會被動回應，兩邊都在等對方先提議，所以協商結果是 access。"><p>2. 兩台 2960 之間的線，兩端都沒設定（dynamic auto），這條線會是？</p><button>trunk</button><button>壞掉不能用</button><button>access</button></div>
+    <div class="q" data-a="0" data-e="native VLAN 的流量不加標籤，兩端不一致時，從 SW1 VLAN 1 送出的封包會被 SW2 當成 VLAN 99，兩個 VLAN 互相漏過去，CDP 會一直警告。"><p>3. trunk 兩端的 native VLAN 一邊是 1、一邊是 99，會發生什麼事？</p><button>沒有標籤的流量會跑到錯的 VLAN，而且會出現 native VLAN mismatch 警告</button><button>trunk 會自動改成一樣</button><button>完全沒影響</button></div>
+    <div class="q" data-a="1" data-e="trunk 會帶多個 VLAN，所以不屬於任何一個 VLAN，show vlan brief 只列 access port。"><p>4. 在 show vlan brief 裡找不到 Gi0/1，最可能的原因是？</p><button>Gi0/1 壞了</button><button>Gi0/1 是 trunk</button><button>Gi0/1 在 VLAN 1</button></div>
+    <div class="q" data-a="2" data-e="802.1Q 的 VLAN ID 欄位是 12 位元，0 和 4095 保留，所以可用 1～4094。"><p>5. 802.1Q 最多可以有幾個 VLAN？</p><button>256</button><button>1024</button><button>4094</button></div>
+  </div>
+</main>
+<script src="../assets/ios.js"></script>
+<script>
+(()=>{
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait=ms=>new Promise(r=>setTimeout(r,reduce?Math.min(ms,50):ms));
+
+/* ---------- DTP 小工具 ---------- */
+function dtpOp(x,y,yNo){
+ if(x==='access')return 'access';if(x==='trunk')return 'trunk';
+ const yAsk=y==='desirable'||(y==='trunk'&&!yNo);
+ if(x==='desirable')return (yAsk||y==='auto')?'trunk':'access';
+ return yAsk?'trunk':'access';
+}
+function dtpShow(){
+ const a=$('#dA').value,b=$('#dB').value,oa=dtpOp(a,b),ob=dtpOp(b,a);
+ let h;
+ if(oa!==ob)h=`<b class="x">⚠ 兩端不一致：SW1 是 ${oa}，SW2 是 ${ob}</b><br>一邊硬設 trunk、一邊硬設 access，線路會通但只有 native VLAN 的流量過得去，其他 VLAN 全部不通。這是常見的設定錯誤。`;
+ else if(oa==='trunk'){
+  const why=a==='trunk'&&b==='trunk'?'兩端都寫死 trunk，最穩定的設定。':(a==='trunk'||b==='trunk')?'寫死 trunk 的那一端會送出 DTP 訊息提議，dynamic 那一端就配合了。':(a==='desirable'||b==='desirable')?'desirable 會主動提議當 trunk，對方同意就成了。':'';
+  h=`<b class="t">✓ 結果：trunk</b><br>${why}`;
+ }else{
+  const why=a==='access'||b==='access'?'有一端寫死 access，就不會變成 trunk。':'兩端都是 dynamic auto：都在等對方先提議，沒人開口，結果是 access。這就是很多人「VLAN 都建好了，跨交換器還是不通」的原因。';
+  h=`<b class="a">結果：access（只能帶一個 VLAN）</b><br>${why}`;
+ }
+ $('#dR').innerHTML=h;
+}
+$('#dA').onchange=$('#dB').onchange=dtpShow;dtpShow();
+
+/* ---------- 環境 ---------- */
+const PORTS=[...Array.from({length:24},(_,i)=>'fa0/'+(i+1)),'gi0/1','gi0/2'];
+const UP='gi0/1';
+const PCS={
+ P1:{n:'業務-A',sw:'SW1',port:'fa0/1',ip:'192.168.10.11',dept:10,mac:'0050.7966.6801'},
+ P2:{n:'研發-A',sw:'SW1',port:'fa0/9',ip:'192.168.20.11',dept:20,mac:'0050.7966.6802'},
+ P3:{n:'訪客-A',sw:'SW1',port:'fa0/17',ip:'192.168.30.11',dept:30,mac:'0050.7966.6803'},
+ P4:{n:'業務-B',sw:'SW2',port:'fa0/1',ip:'192.168.10.12',dept:10,mac:'0050.7966.6804'},
+ P5:{n:'研發-B',sw:'SW2',port:'fa0/9',ip:'192.168.20.12',dept:20,mac:'0050.7966.6805'},
+ P6:{n:'訪客-B',sw:'SW2',port:'fa0/17',ip:'192.168.30.12',dept:30,mac:'0050.7966.6806'}
+};
+const PCIDS=Object.keys(PCS);
+const CABLED={SW1:new Set(['fa0/1','fa0/9','fa0/17',UP]),SW2:new Set(['fa0/1','fa0/9','fa0/17',UP])};
+const DEPT={10:'業務',20:'研發',30:'訪客'};
+const pName=k=>(k.startsWith('fa')?'FastEthernet':'GigabitEthernet')+k.slice(2);
+const sh=k=>(k.startsWith('fa')?'Fa':'Gi')+k.slice(2);
+const ip2n=s=>{const p=String(s).trim().split('.');if(p.length!==4)return null;let n=0;for(const x of p){if(!/^\d{1,3}$/.test(x)||+x>255)return null;n=n*256+(+x)}return n};
+const net24=ip=>ip.split('.').slice(0,3).join('.');
+
+/* ---------- 狀態 ---------- */
+const KEY='ccna-l4-vlan-v1';
+const freshIf=()=>({mode:'auto',acc:1,native:1,allowed:null,nonego:false,shut:false,desc:''});
+const freshSw=hn=>({hn,vlans:{},ifs:{}});
+const fresh=()=>({sw:{SW1:{run:freshSw('SW1'),start:null},SW2:{run:freshSw('SW2'),start:null}},ip:{},mac:{SW1:{},SW2:{}},done:{},last:null});
+const load=()=>{try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.sw&&j.sw.SW1&&j.mac)return j}catch(e){}return null};
+let S=load()||fresh();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const SW=s=>S.sw[s].run;
+const IF=(c,k)=>c.ifs[k]||freshIf();
+const IFW=(c,k)=>(c.ifs[k]=c.ifs[k]||freshIf());
+const pcIp=id=>S.ip[id]||PCS[id].ip;
+const vExists=(c,v)=>v===1||(v>=1002&&v<=1005)||c.vlans[v]!==undefined;
+const vName=(c,v)=>v===1?'default':({1002:'fddi-default',1003:'token-ring-default',1004:'fddinet-default',1005:'trnet-default'})[v]||c.vlans[v];
+const allowedHas=(I,v)=>I.allowed===null||I.allowed.includes(v);
+const ALLV=()=>Array.from({length:4094},(_,i)=>i+1);
+function parseList(s){
+ const out=new Set();
+ for(const seg of String(s).split(',')){const m=seg.match(/^(\d+)(?:-(\d+))?$/);if(!m)return null;const a=+m[1],b=m[2]?+m[2]:a;if(a<1||b>4094||b<a)return null;for(let i=a;i<=b;i++)out.add(i)}
+ return [...out].sort((a,b)=>a-b);
+}
+function fmtList(L){
+ if(L===null)return 'ALL';if(!L.length)return 'none';
+ const r=[];let i=0;
+ while(i<L.length){let j=i;while(j+1<L.length&&L[j+1]===L[j]+1)j++;r.push(j>i?`${L[i]}-${L[j]}`:`${L[i]}`);i=j+1}
+ return r.join(',');
+}
+
+/* ---------- 連線模型 ---------- */
+function linkOp(){
+ const A=IF(SW('SW1'),UP),B=IF(SW('SW2'),UP);
+ if(A.shut||B.shut)return{down:true,A,B};
+ return{a:dtpOp(A.mode,B.mode,B.nonego),b:dtpOp(B.mode,A.mode,A.nonego),A,B};
+}
+function opOf(s,k){
+ const I=IF(SW(s),k);
+ if(k===UP){const L=linkOp();return L.down?'down':(s==='SW1'?L.a:L.b)}
+ if(I.shut||!CABLED[s].has(k))return 'down';
+ return I.mode==='trunk'?'trunk':'access';
+}
+const pv=id=>{const X=PCS[id],I=IF(SW(X.sw),X.port);return I.mode==='trunk'?I.native:I.acc};
+/* 從一台電腦送出廣播，看會到哪些電腦 */
+function flood(src){
+ const P=PCS[src],c=SW(P.sw),I=IF(c,P.port),res={recv:{},hops:[]};
+ if(I.shut)return res;
+ const v0=pv(src);if(!vExists(c,v0))return res;
+ const q=[[P.sw,v0,P.port]],seen=new Set();
+ while(q.length){
+  const [s,v,inp]=q.shift(),key=s+':'+v;if(seen.has(key))continue;seen.add(key);
+  res.hops.push({s,v,inp});
+  const c=SW(s);
+  for(const id of PCIDS){const X=PCS[id];if(X.sw!==s||id===src||X.port===inp)continue;
+   const J=IF(c,X.port);if(J.shut)continue;
+   if(J.mode==='trunk'){if(v===J.native&&allowedHas(J,v))res.recv[id]=v}
+   else if(J.acc===v)res.recv[id]=v;
+  }
+  if(inp===UP)continue;
+  const L=linkOp();if(L.down)continue;
+  const me=s==='SW1'?'a':'b',ot=me==='a'?'b':'a',I1=me==='a'?L.A:L.B,I2=me==='a'?L.B:L.A,t=s==='SW1'?'SW2':'SW1';
+  let tagged,ok;
+  if(L[me]==='access'){ok=I1.acc===v;tagged=false}else{ok=allowedHas(I1,v);tagged=v!==I1.native}
+  if(!ok)continue;
+  let rv=null;
+  if(L[ot]==='access'){if(!tagged)rv=I2.acc}
+  else{rv=tagged?v:I2.native;if(!allowedHas(I2,rv))rv=null}
+  if(rv!==null&&vExists(SW(t),rv))q.push([t,rv,UP]);
+ }
+ return res;
+}
+function learn(src,hops){for(const h of hops)S.mac[h.s][h.v+'|'+PCS[src].mac]={v:h.v,mac:PCS[src].mac,port:h.inp}}
+/* 為什麼不通 */
+function why(a,b){
+ const A=PCS[a],B=PCS[b];
+ for(const X of [A,B]){
+  const c=SW(X.sw),J=IF(c,X.port),v=J.mode==='trunk'?J.native:J.acc;
+  if(J.shut)return `${X.n} 接的 ${X.sw} ${sh(X.port)} 被 shutdown 了。`;
+  if(!vExists(c,v))return `${X.sw} ${sh(X.port)} 被指派到 VLAN ${v}，但 ${X.sw} 上沒有 VLAN ${v}，這個埠變成 inactive，什麼都不轉送。用 vlan ${v} 把它建回來。`;
+ }
+ const va=pv(a),vb=pv(b);
+ if(va!==vb)return `${A.n} 在 VLAN ${va}，${B.n} 在 VLAN ${vb}。不同 VLAN 就是不同的廣播網域，ARP 廣播送不過去，交換器不會讓它們直接通訊。${a==='P3'&&S.ip.P3?'訪客就算把 IP 改成業務部的網段也沒用了，VLAN 是在交換器上隔開的，電腦自己改不了。':''}`;
+ const L=linkOp();
+ if(L.down)return 'SW1 和 SW2 之間的 Gi0/1 被 shutdown 了。';
+ if(L.a==='access'&&L.b==='access'){
+  const both=L.A.mode==='auto'&&L.B.mode==='auto';
+  return `SW1 和 SW2 之間的 Gi0/1 現在是 access 埠，只能帶一個 VLAN（SW1 那端 VLAN ${L.A.acc}、SW2 那端 VLAN ${L.B.acc}），VLAN ${va} 的流量過不去。${both?'兩端都是預設的 dynamic auto：都在等對方先提議，所以談不成 trunk。':''}把兩台的 Gi0/1 都設成 switchport mode trunk。`;
+ }
+ if(L.a!==L.b){
+  const tr=L.a==='trunk'?'SW1':'SW2',ac=tr==='SW1'?'SW2':'SW1',X=ac==='SW1'?L.A:L.B,T=tr==='SW1'?L.A:L.B;
+  const nn=T.nonego&&X.mode!=='access'?`${tr} 那端設了 switchport nonegotiate，不送 DTP，${ac} 那端（dynamic）收不到提議，就停在 access。`:'';
+  return `兩端不一致：${tr} 的 Gi0/1 是 trunk，${ac} 的是 access。${nn}只有 native VLAN 的流量勉強過得去。把兩端都設成 switchport mode trunk。`;
+ }
+ for(const [s,I] of [['SW1',L.A],['SW2',L.B]]){
+  if(va!==I.native&&!allowedHas(I,va))return `${s} Gi0/1 的 trunk 沒有允許 VLAN ${va}（目前允許 ${fmtList(I.allowed)}）。用 switchport trunk allowed vlan add ${va} 加進去。`;
+ }
+ for(const s of ['SW1','SW2'])if(!vExists(SW(s),va))return `${s} 上沒有 VLAN ${va}。就算 ${s} 沒有電腦在這個 VLAN，封包要經過它，它也得認識這個 VLAN。`;
+ if(L.A.native!==L.B.native)return `native VLAN 兩端不一致（SW1 是 ${L.A.native}、SW2 是 ${L.B.native}），沒標籤的流量被送進錯的 VLAN。兩端改成一樣。`;
+ return '封包沒有送達。';
+}
+
+/* ---------- running-config ---------- */
+function runText(c){
+ const L=['!','version 15.0','no service pad','service timestamps log datetime msec','no service password-encryption','!',`hostname ${c.hn}`,'!','no ip domain-lookup','!','spanning-tree mode pvst','spanning-tree extend system-id','!'];
+ for(const k of PORTS){const I=IF(c,k);L.push(`interface ${pName(k)}`);
+  if(I.desc)L.push(` description ${I.desc}`);
+  if(I.acc!==1)L.push(` switchport access vlan ${I.acc}`);
+  if(I.native!==1)L.push(` switchport trunk native vlan ${I.native}`);
+  if(I.allowed!==null)L.push(` switchport trunk allowed vlan ${fmtList(I.allowed)}`);
+  if(I.mode!=='auto')L.push(` switchport mode ${I.mode==='desirable'?'dynamic desirable':I.mode}`);
+  if(I.nonego)L.push(' switchport nonegotiate');
+  if(I.shut)L.push(' shutdown');
+  L.push('!');}
+ L.push('interface Vlan1',' no ip address',' shutdown','!','line con 0','line vty 0 4',' login','line vty 5 15',' login','!','end');
+ return L.join('\n');
+}
+const sig=s=>runText(SW(s))+JSON.stringify(SW(s).vlans);
+
+/* ---------- 指令表 ---------- */
+const C=[];const add=(m,p,f)=>C.push({m:m.split(','),p,f});
+const DESC={
+ 'enable':'進入特權模式','disable':'回到使用者模式','exit':'離開 / 回到上一層','end':'回到特權模式',
+ 'configure':'進入設定模式','configure terminal':'從終端機設定',
+ 'show':'顯示資訊','show running-config':'目前執行中的設定','show startup-config':'NVRAM 裡的開機設定',
+ 'show vlan':'VLAN 資訊','show vlan brief':'VLAN 和所屬的埠（精簡）','show interfaces':'介面資訊','show interfaces trunk':'trunk 埠的狀態',
+ 'show interfaces status':'所有埠的連線狀態和 VLAN','switchport':'這個埠的 VLAN / trunk 設定','show mac':'MAC 相關','show mac address-table':'MAC 位址表',
+ 'clear':'清除','clear mac':'MAC 相關','clear mac address-table':'MAC 位址表','clear mac address-table dynamic':'清除動態學到的 MAC',
+ 'copy':'複製檔案','copy running-config':'目前的設定','startup-config':'開機設定（NVRAM）','write':'寫入 NVRAM','write memory':'寫入 NVRAM',
+ 'vlan':'建立 / 設定 VLAN','name':'VLAN 名稱','interface':'選擇介面','range':'一次選很多個埠',
+ 'config:switchport':'設定 VLAN / trunk','if:switchport':'設定 VLAN / trunk','switchport mode':'埠的模式','switchport mode access':'接電腦：只屬於一個 VLAN','switchport mode trunk':'接交換器：帶多個 VLAN',
+ 'switchport mode dynamic':'用 DTP 自動協商','auto':'對方要求才變 trunk（預設）','desirable':'主動要求變 trunk',
+ 'switchport access':'access 埠設定','switchport access vlan':'這個埠屬於哪個 VLAN','switchport trunk':'trunk 設定','switchport trunk native':'native VLAN','switchport trunk native vlan':'不加標籤的 VLAN',
+ 'switchport trunk allowed':'允許清單','switchport trunk allowed vlan':'trunk 可以帶哪些 VLAN','add':'加進清單','remove':'從清單拿掉','all':'全部 VLAN','none':'都不允許','except':'除了這些以外全部',
+ 'switchport nonegotiate':'不送 DTP 協商訊息','shutdown':'關閉介面','description':'介面描述','no':'取消某項設定','do':'在設定模式執行特權指令'
+};
+const ARGD={'vlan <1-4094>':'VLAN 編號','name WORD':'VLAN 名稱，例如 SALES','interface range LINE':'例如 fa0/1 - 8 或 fa0/1-8, fa0/20',
+ 'switchport access vlan <1-4094>':'VLAN 編號','switchport trunk native vlan <1-4094>':'VLAN 編號','switchport trunk allowed vlan VL':'VLAN 清單，例如 10,20,30-35'};
+function ifKey(w){
+ const m=String(w).toLowerCase().match(/^([a-z]+)(\d+\/\d+)$/);if(!m)return null;
+ if('fastethernet'.startsWith(m[1]))return 'fa'+m[2];
+ if('gigabitethernet'.startsWith(m[1]))return 'gi'+m[2];
+ return null;
+}
+const P=IOSParser({C,DESC,ARGD,ARG:{INTF:{ok:w=>!!ifKey(w),d:'介面，例如 fa0/1、g0/1'},VL:{ok:w=>!!parseList(w),d:'VLAN 清單，例如 10,20,30-35'}},doModes:['config','if','vlan']});
+const PROMPT={user:'>',priv:'#',config:'(config)#',vlan:'(config-vlan)#'};
+const rp=ctx=>SW(ctx.sw).hn+(ctx.mode==='if'?(ctx.cur.length>1?'(config-if-range)#':'(config-if)#'):PROMPT[ctx.mode]);
+const o2=(ctx,...l)=>l.forEach(x=>ctx.out(x));
+const last=(title,ok,why)=>{S.last={title,ok,why}};
+const R=ctx=>SW(ctx.sw);
+
+add('user','enable',(a,ctx)=>{ctx.mode='priv'});
+add('priv','enable',()=>{});
+add('priv','disable',(a,ctx)=>{ctx.mode='user'});
+add('user,priv','exit',(a,ctx)=>{o2(ctx,'',`${R(ctx).hn} con0 is now available`,'','Press RETURN to get started.','');ctx.mode='user'});
+add('priv','configure terminal',(a,ctx)=>{ctx.out('Enter configuration commands, one per line.  End with CNTL/Z.');ctx.mode='config'});
+
+function showVlan(ctx){
+ const c=R(ctx),o=t=>ctx.out(t);
+ o('');o('VLAN Name                             Status    Ports');o('---- -------------------------------- --------- -------------------------------');
+ const ids=[1,...Object.keys(c.vlans).map(Number).sort((a,b)=>a-b),1002,1003,1004,1005];
+ for(const v of ids){
+  const ports=PORTS.filter(k=>{const I=IF(c,k);return I.mode!=='trunk'&&opOf(ctx.sw,k)!=='trunk'&&I.acc===v}).map(sh);
+  const head=String(v).padEnd(5)+vName(c,v).slice(0,32).padEnd(33)+(v>=1002?'act/unsup':'active   ')+' ';
+  if(!ports.length){o(head.trimEnd());continue}
+  for(let i=0;i<ports.length;i+=4)o((i?' '.repeat(48):head)+ports.slice(i,i+4).join(', ')+(i+4<ports.length?',':''));
+ }
+ o('');
+}
+add('user,priv','show vlan brief',(a,ctx)=>showVlan(ctx));
+add('user,priv','show vlan',(a,ctx)=>showVlan(ctx));
+add('user,priv','show interfaces trunk',(a,ctx)=>{
+ const c=R(ctx),T=PORTS.filter(k=>opOf(ctx.sw,k)==='trunk');
+ if(!T.length){ctx.out('');last('show interfaces trunk',false,`${c.hn} 目前沒有任何 trunk 埠，所以什麼都沒顯示。`);return}
+ const act=I=>{const L=(I.allowed===null?[1,...Object.keys(c.vlans).map(Number)]:I.allowed).filter(v=>v<1002&&vExists(c,v));return fmtList([...new Set(L)].sort((a,b)=>a-b))};
+ const o=t=>ctx.out(t);o('');
+ o('Port        Mode             Encapsulation  Status        Native vlan');
+ for(const k of T){const I=IF(c,k);o(sh(k).padEnd(12)+(I.mode==='trunk'?'on':I.mode).padEnd(17)+'802.1q'.padEnd(15)+'trunking'.padEnd(14)+I.native)}
+ o('');o('Port        Vlans allowed on trunk');for(const k of T)o(sh(k).padEnd(12)+(IF(c,k).allowed===null?'1-4094':fmtList(IF(c,k).allowed)));
+ o('');o('Port        Vlans allowed and active in management domain');for(const k of T)o(sh(k).padEnd(12)+act(IF(c,k)));
+ o('');o('Port        Vlans in spanning tree forwarding state and not pruned');for(const k of T)o(sh(k).padEnd(12)+act(IF(c,k)));
+ o('');
+ S.done.shtr=1;
+ const L=linkOp();
+ last('show interfaces trunk',true,`看四個重點：Mode（on 代表寫死 trunk）、Native vlan（兩端要一樣）、allowed（允許清單）、allowed and active（允許而且這台交換器上真的有建的 VLAN）。${!L.down&&L.a==='trunk'&&L.b==='trunk'&&L.A.native!==L.B.native?'注意：現在兩端 native VLAN 不一樣！':''}`);
+});
+add('user,priv','show interfaces status',(a,ctx)=>{
+ const c=R(ctx),o=t=>ctx.out(t);o('');o('Port      Name               Status       Vlan       Duplex  Speed Type');
+ for(const k of PORTS){const I=IF(c,k),op=opOf(ctx.sw,k);
+  const st=I.shut?'disabled':!CABLED[ctx.sw].has(k)?'notconnect':(I.mode!=='trunk'&&!vExists(c,I.acc))?'inactive':'connected';
+  const vl=op==='trunk'?'trunk':String(I.acc);
+  o(sh(k).padEnd(10)+(I.desc||'').slice(0,18).padEnd(19)+st.padEnd(13)+vl.padEnd(11)+(st==='connected'?'a-full':'  auto').padEnd(8)+(st==='connected'?(k.startsWith('gi')?'a-1000':' a-100'):'  auto').padEnd(7)+(k.startsWith('gi')?'10/100/1000BaseTX':'10/100BaseTX'))}
+ o('');
+});
+add('user,priv','show interfaces INTF switchport',(a,ctx)=>{
+ const k=ifKey(a[0]);if(!PORTS.includes(k)){o2(ctx,'%Invalid interface type and number','');return}
+ const c=R(ctx),I=IF(c,k),op=opOf(ctx.sw,k),o=t=>ctx.out(t);
+ const adm={access:'static access',trunk:'trunk',auto:'dynamic auto',desirable:'dynamic desirable'}[I.mode];
+ const vl=v=>`${v} (${vExists(c,v)?vName(c,v):'Inactive'})`;
+ o(`Name: ${sh(k)}`);o('Switchport: Enabled');o(`Administrative Mode: ${adm}`);o(`Operational Mode: ${op==='trunk'?'trunk':op==='down'?'down':'static access'}`);
+ o('Administrative Trunking Encapsulation: dot1q');o(`Operational Trunking Encapsulation: ${op==='trunk'?'dot1q':'native'}`);
+ o(`Negotiation of Trunking: ${I.mode==='access'||I.nonego?'Off':'On'}`);o(`Access Mode VLAN: ${vl(I.acc)}`);o(`Trunking Native Mode VLAN: ${vl(I.native)}`);
+ o('Administrative Native VLAN tagging: enabled');o('Voice VLAN: none');o(`Trunking VLANs Enabled: ${fmtList(I.allowed)}`);o('Pruning VLANs Enabled: 2-1001');o('');
+});
+add('user,priv','show mac address-table',(a,ctx)=>{
+ const o=t=>ctx.out(t),E=Object.values(S.mac[ctx.sw]).sort((x,y)=>x.v-y.v||x.mac.localeCompare(y.mac));
+ o('          Mac Address Table');o('-------------------------------------------');o('');o('Vlan    Mac Address       Type        Ports');o('----    -----------       --------    -----');
+ for(const e of E)o(String(e.v).padStart(4)+'    '+e.mac+'    DYNAMIC     '+sh(e.port));
+ o(`Total Mac Addresses for this criterion: ${E.length}`);o('');
+ if(E.length)last('MAC 位址表',true,'每一筆都有 VLAN 欄位：交換器其實是幫每個 VLAN 各維護一張表。看 Gi0/1 那幾筆，就是從另一台交換器學來的。');
+});
+add('priv','clear mac address-table dynamic',(a,ctx)=>{S.mac[ctx.sw]={}});
+add('priv','show running-config',(a,ctx)=>{const t=runText(R(ctx));o2(ctx,'Building configuration...','',`Current configuration : ${t.length} bytes`,t,'');last('show running-config',true,'VLAN 本身（vlan 10、name SALES）不會出現在 running-config，它們存在 flash 的 vlan.dat 裡，用 show vlan brief 看。running-config 只有各個埠的 switchport 設定。')});
+add('priv','show startup-config',(a,ctx)=>{const st=S.sw[ctx.sw].start;if(st){const t=runText(st);o2(ctx,`Using ${t.length} out of 65536 bytes`,t,'')}else o2(ctx,'startup-config is not present','')});
+const doSave=ctx=>{o2(ctx,'Building configuration...','[OK]','');S.sw[ctx.sw].start=JSON.parse(JSON.stringify(R(ctx)))};
+add('priv','copy running-config startup-config',(a,ctx)=>{ctx.ask={prompt:'Destination filename [startup-config]? ',cb:()=>doSave(ctx)}});
+add('priv','write',(a,ctx)=>doSave(ctx));add('priv','write memory',(a,ctx)=>doSave(ctx));
+
+/* VLAN */
+const RES=v=>v>=1002&&v<=1005;
+add('config,if,vlan','vlan <1-4094>',(a,ctx)=>{const v=+a[0],c=R(ctx);if(!vExists(c,v))c.vlans[v]='VLAN'+String(v).padStart(4,'0');ctx.vlan=v;ctx.mode='vlan'});
+add('config,if,vlan','no vlan <1-4094>',(a,ctx)=>{const v=+a[0],c=R(ctx);
+ if(v===1||RES(v)){o2(ctx,`%Default VLAN ${v} may not be deleted.`,'');return}
+ if(c.vlans[v]===undefined)return;delete c.vlans[v];
+ const used=PORTS.filter(k=>IF(c,k).acc===v&&IF(c,k).mode!=='trunk');
+ if(used.length)last(`no vlan ${v}`,false,`VLAN ${v} 刪掉了，但 ${used.map(sh).join('、')} 還被指派在 VLAN ${v}，這些埠變成 inactive，接在上面的電腦全部斷線。show vlan brief 會找不到這些埠。`);
+});
+add('vlan','name WORD',(a,ctx)=>{const v=ctx.vlan;if(v===1||RES(v)){o2(ctx,`%Default VLAN ${v} may not have its name changed.`,'');return}R(ctx).vlans[v]=a[0].slice(0,32)});
+add('vlan','no name',(a,ctx)=>{const v=ctx.vlan;if(v!==1&&!RES(v))R(ctx).vlans[v]='VLAN'+String(v).padStart(4,'0')});
+
+/* 介面 */
+add('config,if,vlan','interface INTF',(a,ctx)=>{const k=ifKey(a[0]);if(!PORTS.includes(k)){o2(ctx,'%Invalid interface type and number','');return}ctx.cur=[k];ctx.mode='if'});
+function parseRange(s){
+ const out=[];
+ for(const seg of s.split(',')){
+  const m=seg.trim().match(/^([a-z]+)\s*(\d+)\/(\d+)(?:\s*-\s*(\d+))?$/i);if(!m)return null;
+  const w=m[1].toLowerCase(),t='fastethernet'.startsWith(w)?'fa':'gigabitethernet'.startsWith(w)?'gi':null;
+  if(!t||m[2]!=='0')return null;
+  const a=+m[3],b=m[4]?+m[4]:a;if(b<a)return null;
+  for(let i=a;i<=b;i++){const k=`${t}0/${i}`;if(!PORTS.includes(k))return null;if(!out.includes(k))out.push(k)}
+ }
+ return out.length?out:null;
+}
+add('config,if,vlan','interface range LINE',(a,ctx)=>{const L=parseRange(a[0]);if(!L){o2(ctx,'% Command rejected: Bad interface range.','');last('interface range',false,'範圍的寫法：interface range fa0/1 - 8（同一種介面、同一個模組），多段用逗號分開：fa0/1 - 8 , fa0/20。');return}ctx.cur=L;ctx.mode='if'});
+const each=(ctx,f)=>ctx.cur.forEach(k=>f(IFW(R(ctx),k),k));
+add('if','switchport mode access',(a,ctx)=>each(ctx,I=>{I.mode='access'}));
+add('if','switchport mode trunk',(a,ctx)=>each(ctx,I=>{I.mode='trunk'}));
+for(const d of ['auto','desirable'])add('if',`switchport mode dynamic ${d}`,(a,ctx)=>{if(ctx.cur.some(k=>IF(R(ctx),k).nonego)){o2(ctx,"Command rejected: Conflict between 'nonegotiate' and 'dynamic' status.",'');return}each(ctx,I=>{I.mode=d})});
+add('if','no switchport mode',(a,ctx)=>each(ctx,I=>{I.mode='auto';I.nonego=false}));
+add('if','switchport access vlan <1-4094>',(a,ctx)=>{const v=+a[0],c=R(ctx);
+ if(RES(v)){o2(ctx,`Command rejected: VLAN ${v} 是保留的 VLAN，不能指派給 access 埠。`,'');return}
+ if(!vExists(c,v)){o2(ctx,'% Access VLAN does not exist. Creating vlan '+v);c.vlans[v]='VLAN'+String(v).padStart(4,'0');last(`switchport access vlan ${v}`,true,`VLAN ${v} 本來不存在，交換器自動幫你建了一個，名字是 VLAN${String(v).padStart(4,'0')}。方便，但最好還是先用 vlan ${v} + name 建好、取個看得懂的名字。`)}
+ each(ctx,I=>{I.acc=v});
+});
+add('if','no switchport access vlan',(a,ctx)=>each(ctx,I=>{I.acc=1}));
+add('if','switchport trunk native vlan <1-4094>',(a,ctx)=>each(ctx,I=>{I.native=+a[0]}));
+add('if','no switchport trunk native vlan',(a,ctx)=>each(ctx,I=>{I.native=1}));
+add('if','switchport trunk allowed vlan VL',(a,ctx)=>each(ctx,I=>{I.allowed=parseList(a[0])}));
+add('if','switchport trunk allowed vlan add VL',(a,ctx)=>each(ctx,I=>{if(I.allowed!==null)I.allowed=[...new Set([...I.allowed,...parseList(a[0])])].sort((x,y)=>x-y)}));
+add('if','switchport trunk allowed vlan remove VL',(a,ctx)=>each(ctx,I=>{const r=parseList(a[0]);I.allowed=(I.allowed===null?ALLV():I.allowed).filter(v=>!r.includes(v))}));
+add('if','switchport trunk allowed vlan except VL',(a,ctx)=>each(ctx,I=>{const r=parseList(a[0]);I.allowed=ALLV().filter(v=>!r.includes(v))}));
+add('if','switchport trunk allowed vlan all',(a,ctx)=>each(ctx,I=>{I.allowed=null}));
+add('if','switchport trunk allowed vlan none',(a,ctx)=>each(ctx,I=>{I.allowed=[]}));
+add('if','no switchport trunk allowed vlan',(a,ctx)=>each(ctx,I=>{I.allowed=null}));
+add('if','switchport nonegotiate',(a,ctx)=>{if(ctx.cur.some(k=>['auto','desirable'].includes(IF(R(ctx),k).mode))){o2(ctx,"Command rejected: Conflict between 'nonegotiate' and 'dynamic' status.",'');last('switchport nonegotiate',false,'埠還是 dynamic 模式（預設），要先設成 switchport mode trunk 或 access，才能關掉 DTP。');return}each(ctx,I=>{I.nonego=true})});
+add('if','no switchport nonegotiate',(a,ctx)=>each(ctx,I=>{I.nonego=false}));
+add('if','description LINE',(a,ctx)=>each(ctx,I=>{I.desc=a[0]}));
+add('if','no description',(a,ctx)=>each(ctx,I=>{I.desc=''}));
+add('if','shutdown',(a,ctx)=>each(ctx,(I,k)=>{if(I.shut)return;I.shut=true;o2(ctx,`%LINK-5-CHANGED: Interface ${pName(k)}, changed state to administratively down`)}));
+add('if','no shutdown',(a,ctx)=>each(ctx,(I,k)=>{if(!I.shut)return;I.shut=false;const up=CABLED[ctx.sw].has(k);o2(ctx,`%LINK-5-CHANGED: Interface ${pName(k)}, changed state to ${up?'up':'down'}`);if(up)o2(ctx,`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(k)}, changed state to up`)}));
+add('config,if,vlan','end',(a,ctx)=>{ctx.mode='priv';o2(ctx,'',`%SYS-5-CONFIG_I: Configured from console by console`,'')});
+add('config','exit',(a,ctx)=>{ctx.mode='priv'});
+add('if,vlan','exit',(a,ctx)=>{ctx.mode='config'});
+
+/* ---------- 終端機 ---------- */
+const BUF={},HIST={},CT={};
+for(const s of ['SW1','SW2']){BUF[s]=[];HIST[s]=[];CT[s]={kind:'con',sw:s,mode:'user',cur:null,ask:null,vlan:null,out:t=>{for(const l of String(t).split('\n'))BUF[s].push(l)}}}
+for(const id of PCIDS){BUF[id]=[`${PCS[id].n}（模擬的命令提示字元）`,'輸入 help 查看可用指令。',''];HIST[id]=[]}
+const conMsg=s=>{CT[s].out('');CT[s].out(`${s} con0 is now available`);CT[s].out('');CT[s].out('Press RETURN to get started.');CT[s].out('')};
+conMsg('SW1');conMsg('SW2');
+let dev='SW1',hi=-1,busy=false,BC=null,bcT=0;
+
+function execCtx(ctx,line){
+ if(ctx.ask){const a=ctx.ask;ctx.ask=null;ctx.out(a.prompt+line);a.cb(line);return}
+ const p0=rp(ctx);ctx.out(p0+line);
+ if(!line.trim())return;
+ if(/\?\s*$/.test(line)){$('#cmd').value=P.help(ctx.mode,line,ctx.out);return}
+ const r=P.exec(ctx.mode,line,p0.length,ctx.out,ctx);
+ if(r.bad!==undefined){
+  r.caret();
+  if(/encap/i.test(line))last('switchport trunk encapsulation',false,'2960 只支援 802.1Q，所以沒有這個指令，直接 switchport mode trunk 就好。在 3560、3650 這類也支援舊式 ISL 的交換器上，才要先打 switchport trunk encapsulation dot1q。');
+  else if(ctx.mode==='if'&&/^\s*(sw\w*\s+)?acc/i.test(line)&&!/mode|vlan/i.test(line))last('指令不完整',false,'access 埠的寫法是 switchport mode access 和 switchport access vlan 10，兩行。');
+ }
+}
+
+/* ---------- 電腦 ---------- */
+const pcOut=(id,t)=>{for(const l of String(t).split('\n'))BUF[id].push(l)};
+async function pcPing(id,dst){
+ const o=t=>pcOut(id,t),src=PCS[id],sip=pcIp(id);
+ o(`Pinging ${dst} with 32 bytes of data:`);o('');
+ const tgt=PCIDS.find(x=>pcIp(x)===dst);
+ let ok=false,reason,unreach=false;
+ if(dst===sip){ok=true;reason='這是自己的 IP。'}
+ else if(net24(dst)!==net24(sip)){reason=`${dst} 跟 ${src.n}（${sip}）不在同一個網段，要送給預設閘道 ${net24(sip)}.1，但這個網路還沒有路由器。不同 VLAN（不同網段）之間互通是下一個實作的內容。`}
+ else{
+  const f=flood(id);learn(id,f.hops);
+  if(!tgt){unreach=true;reason=`${net24(sip)}.0/24 裡沒有 ${dst} 這台電腦。`}
+  else if(f.recv[tgt]===undefined){unreach=true;reason=why(id,tgt)}
+  else{const g=flood(tgt);learn(tgt,g.hops);if(g.recv[id]===undefined){unreach=true;reason='去程到了，回程卻回不來：'+why(tgt,id)}else ok=true}
+ }
+ busy=true;sync();
+ for(let i=0;i<4;i++){await wait(220);o(ok?`Reply from ${dst}: bytes=32 time<1ms TTL=128`:unreach?`Reply from ${sip}: Destination host unreachable.`:'Request timed out.')}
+ o('');o(`Ping statistics for ${dst}:`);o(`    Packets: Sent = 4, Received = ${ok||unreach?4:0}, Lost = ${ok||unreach?0:4} (${ok||unreach?0:100}% loss),`);o('');
+ const T=tgt&&PCS[tgt];
+ if(ok&&tgt&&tgt!==id){
+  if(id==='P3'&&S.ip.P3&&T.dept===10){S.done.spoof=1;reason=`訪客-A 只是把自己的 IP 改成 ${S.ip.P3}，就連上業務部的電腦了！因為現在所有埠都在 VLAN 1，交換器根本分不出誰是誰。這就是只靠「不同網段」不夠安全的原因。`}
+  else{
+   const va=pv(id);
+   if(T.dept===src.dept&&T.sw!==src.sw&&va===src.dept&&pv(tgt)===src.dept)S.done['p'+src.dept]=1;
+   reason=`${src.n} → ${T.n}：同一個 VLAN ${va}${T.sw!==src.sw?'，封包經過 SW1 和 SW2 之間的 '+(linkOp().a==='trunk'?'trunk（走上 trunk 時被加上 802.1Q 標籤）':'Gi0/1'):''}。`;
+  }
+ }
+ if(id==='P3'&&pv('P3')===30&&!ok&&tgt&&PCS[tgt].dept!==30)S.done.iso=1;
+ last(`${src.n} ping ${dst}`,ok,reason);
+ busy=false;refresh();
+}
+function execPC(id,line){
+ const o=t=>pcOut(id,t);
+ o('C:\\>'+line);
+ const w=line.trim().split(/\s+/).filter(Boolean);if(!w.length)return;
+ const c=w[0].toLowerCase(),X=PCS[id],ip=pcIp(id);
+ if(c==='ipconfig'){o('');o('Ethernet adapter 乙太網路:');o('');o(`   Physical Address. . . . . . . . : ${X.mac.replace(/\./g,'').replace(/(..)(?!$)/g,'$1-').toUpperCase()}`);o(`   IPv4 Address. . . . . . . . . . : ${ip}`);o('   Subnet Mask . . . . . . . . . . : 255.255.255.0');o(`   Default Gateway . . . . . . . . : ${net24(ip)}.1`);o('');return}
+ if(c==='ping'){if(!w[1]||ip2n(w[1])===null){o('用法：ping IP位址');o('');return}pcPing(id,w[1].split('.').map(Number).join('.'));return}
+ if(c==='setip'){
+  if(w[1]==='reset'){delete S.ip[id];o(`IP 已還原成 ${X.ip}`);o('');last(`${X.n} 還原 IP`,true,`IP 改回 ${X.ip}。`);return}
+  const n=w[1]&&ip2n(w[1]);
+  if(!w[1]||n===null||/\.(0|255)$/.test(w[1])||/\.1$/.test(w[1])){o('用法：setip IP位址（例如 setip 192.168.10.66），setip reset 還原');o('');return}
+  if(PCIDS.some(x=>x!==id&&pcIp(x)===w[1])){o(`這個 IP 已經有別人在用了。`);o('');return}
+  S.ip[id]=w[1];o(`IP 已改成 ${w[1]} / 255.255.255.0（模擬在網路設定裡手動改 IP）`);o('');
+  last(`${X.n} 改 IP`,true,`電腦的 IP 是使用者自己可以改的。現在 ${X.n} 是 ${w[1]}。試試看 ping ${net24(w[1])}.11。`);return;
+ }
+ if(c==='cls'){BUF[id]=[];return}
+ if(c==='help'||c==='?'){['ipconfig              顯示這台電腦的 IP 和 MAC','ping IP               測試連線','setip IP              手動改這台電腦的 IP（模擬）','setip reset           還原原本的 IP','cls                   清除畫面',''].forEach(o);return}
+ o(`'${w[0]}' 不是內部或外部命令、可執行的程式或批次檔。`);o('');
+}
+
+/* ---------- 廣播測試 ---------- */
+function bcast(id){
+ if(busy)return;
+ const f=flood(id);learn(id,f.hops);
+ const got=Object.keys(f.recv),X=PCS[id];
+ BC={src:id,recv:f.recv};clearTimeout(bcT);bcT=setTimeout(()=>{BC=null;draw()},6000);
+ S.done.bc=1;
+ if(id==='P3'&&pv('P3')===30&&!got.some(g=>PCS[g].dept!==30))S.done.iso=1;
+ const names=got.map(g=>PCS[g].n),miss=PCIDS.filter(g=>g!==id&&!f.recv[g]).map(g=>PCS[g].n);
+ const leak=got.filter(g=>PCS[g].dept!==X.dept).map(g=>PCS[g].n);
+ let msg=`${X.n} 送出一個廣播（例如 ARP「誰是 ${net24(pcIp(id))}.1？」）。收到的有：${names.join('、')||'沒有人'}。${miss.length?'沒收到：'+miss.join('、')+'。':''}`;
+ if(leak.length)msg+=`其中 ${leak.join('、')} 不是同一個部門，卻也收到了，表示它們在同一個廣播網域。`;
+ else if(got.length)msg+='只有同部門的電腦收到，廣播網域隔開了。';
+ last(`${X.n} 廣播測試`,!leak.length,msg);
+ refresh();
+}
+
+/* ---------- 交換器之間的狀態變化 ---------- */
+let prevLink=null,prevMis=false,prevSig={SW1:sig('SW1'),SW2:sig('SW2')};
+const linkSig=()=>{const L=linkOp();return L.down?'down':L.a+'/'+L.b};
+prevLink=linkSig();{const L=linkOp();prevMis=!L.down&&L.a==='trunk'&&L.b==='trunk'&&L.A.native!==L.B.native}
+function watch(){
+ for(const s of ['SW1','SW2']){const g=sig(s);if(g!==prevSig[s]){S.mac[s]={};prevSig[s]=g}}
+ const ls=linkSig();
+ if(ls!==prevLink){
+  const was=prevLink;prevLink=ls;
+  if(ls!=='down'&&was!=='down'){for(const s of ['SW1','SW2']){const o=CT[s].out;o('');o(`%LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down`);o(`%LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up`)}}
+  const L=linkOp();
+  if(!L.down&&L.a==='trunk'&&L.b==='trunk')last('SW1 ⇄ SW2 變成 trunk',true,`Gi0/1 現在是 trunk 了（線路會短暫斷一下再起來，這是正常的）。${L.A.mode!=='trunk'||L.B.mode!=='trunk'?'有一端是 dynamic，是靠 DTP 協商出來的。建議兩端都寫死 switchport mode trunk。':'兩端都寫死 trunk。'}`);
+  else if(!L.down&&L.a!==L.b)last('SW1 ⇄ SW2 兩端不一致',false,why('P1','P4'));
+ }
+ const L=linkOp(),mis=!L.down&&L.a==='trunk'&&L.b==='trunk'&&L.A.native!==L.B.native;
+ if(mis&&!prevMis){
+  for(const [s,t,a,b] of [['SW1','SW2',L.A,L.B],['SW2','SW1',L.B,L.A]]){const o=CT[s].out;o('');o(`%CDP-4-NATIVE_VLAN_MISMATCH: Native VLAN mismatch discovered on GigabitEthernet0/1 (${a.native}), with ${t} GigabitEthernet0/1 (${b.native}).`)}
+  last('Native VLAN 不一致',false,`SW1 的 native VLAN 是 ${L.A.native}、SW2 是 ${L.B.native}。兩台交換器透過 CDP 發現了這件事，會一直跳警告。另一端也改成一樣就好。`);
+ }
+ if(!mis&&prevMis&&!L.down&&L.A.native===L.B.native)last('Native VLAN 一致了',true,`兩端 native VLAN 都是 ${L.A.native}，警告停止了。`);
+ prevMis=mis;
+}
+
+/* ---------- 拓樸圖 ---------- */
+const POS={SW1:[230,80],SW2:[550,80],P1:[90,250],P2:[230,250],P3:[350,250],P4:[430,250],P5:[550,250],P6:[690,250]};
+const NS='http://www.w3.org/2000/svg';
+function el(t,a,txt){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e}
+function vcls(v){return v===10||v===20||v===30?'v'+v:'vx'}
+function draw(){
+ const svg=$('#net');svg.innerHTML='';
+ const L=linkOp();
+ const lc=L.down?'off':(L.a!==L.b?'bad':L.a==='trunk'?'tr':'');
+ svg.append(el('line',{x1:POS.SW1[0]+60,y1:80,x2:POS.SW2[0]-60,y2:80,class:lc}));
+ const lt=L.down?'Gi0/1 關閉':L.a!==L.b?'⚠ 兩端不一致':L.a==='trunk'?`trunk · native ${L.A.native===L.B.native?L.A.native:L.A.native+'≠'+L.B.native}`:`access · VLAN ${L.A.acc===L.B.acc?L.A.acc:L.A.acc+'/'+L.B.acc}`;
+ svg.append(el('text',{x:390,y:66,'text-anchor':'middle',class:'lk',style:`fill:${L.down?'var(--mute)':L.a!==L.b?'var(--red)':L.a==='trunk'?'var(--ok)':'var(--ink)'}`},lt));
+ if(!L.down&&L.a==='trunk'&&L.b==='trunk')svg.append(el('text',{x:390,y:104,'text-anchor':'middle',class:'m'},L.A.allowed===null&&L.B.allowed===null?'允許：全部 VLAN':`允許：${fmtList(L.A.allowed)}${fmtList(L.A.allowed)!==fmtList(L.B.allowed)?' / '+fmtList(L.B.allowed):''}`));
+ svg.append(el('text',{x:POS.SW1[0]+64,y:96,class:'m'},'Gi0/1'),el('text',{x:POS.SW2[0]-64,y:96,'text-anchor':'end',class:'m'},'Gi0/1'));
+ for(const id of PCIDS){const X=PCS[id],I=IF(SW(X.sw),X.port);svg.append(el('line',{x1:POS[X.sw][0],y1:102,x2:POS[id][0],y2:218,class:I.shut?'off':''}))}
+ const box=(id,label,sub,cls,w,h=44)=>{const [x,y]=POS[id],g=el('g',{class:'nd '+cls+(dev===id?' sel':''),'data-n':id});
+  g.append(el('rect',{x:x-w/2,y:y-h/2,width:w,height:h,rx:10}),el('text',{x,y:y+(sub?-2:6),'text-anchor':'middle'},label));
+  if(sub)g.append(el('text',{x,y:y+15,'text-anchor':'middle',class:'m'},sub));svg.append(g);return g};
+ for(const s of ['SW1','SW2'])box(s,SW(s).hn,'2960','',120,44);
+ for(const id of PCIDS){
+  const X=PCS[id],v=pv(id),c=SW(X.sw),ok=vExists(c,v)&&!IF(c,X.port).shut;
+  let cls=ok?vcls(v):'vx';
+  if(BC){if(id===BC.src)cls+=' src';else if(BC.recv[id]!==undefined)cls+=' rx';else cls+=' dim'}
+  const g=box(id,X.n,pcIp(id),cls,118,50);
+  g.append(el('text',{x:POS[id][0],y:POS[id][1]+44,'text-anchor':'middle',class:'m'},`${sh(X.port)} · ${ok?'VLAN '+v:'inactive'}`));
+  if(BC&&BC.recv[id]!==undefined)g.append(el('text',{x:POS[id][0],y:POS[id][1]-34,'text-anchor':'middle',class:'badge'},'✓ 收到'));
+  if(BC&&id===BC.src)g.append(el('text',{x:POS[id][0],y:POS[id][1]-34,'text-anchor':'middle',class:'badge',style:'fill:var(--red)'},'📢 廣播'));
+ }
+ $$('#net .nd').forEach(g=>g.onclick=()=>selectDev(g.dataset.n));
+}
+
+/* ---------- 任務 ---------- */
+const vlOk=s=>{const v=SW(s).vlans;return (v[10]||'').toUpperCase()==='SALES'&&(v[20]||'').toUpperCase()==='RD'&&(v[30]||'').toUpperCase()==='GUEST'};
+const accOk=s=>{const c=SW(s);for(let i=1;i<=20;i++){const I=IF(c,'fa0/'+i),want=i<=8?10:i<=16?20:30;if(I.mode!=='access'||I.acc!==want)return false}return true};
+const trOk=()=>IF(SW('SW1'),UP).mode==='trunk'&&IF(SW('SW2'),UP).mode==='trunk';
+const savedOk=s=>!!S.sw[s].start&&runText(S.sw[s].start)===runText(SW(s));
+const WANT='10,20,30,99';
+const TASKS=[
+ ['① 先看問題'],
+ ['從「訪客-A」做廣播測試，看看誰收到','按上面的「訪客-A」廣播按鈕。\n所有電腦都在 VLAN 1，訪客的廣播連業務部、研發部都收得到。',()=>!!S.done.bc],
+ ['訪客-A 偷改 IP，連上業務部的電腦','切到「訪客-A」，輸入\nsetip 192.168.10.66\nping 192.168.10.11',()=>!!S.done.spoof],
+ ['② 建立 VLAN'],
+ ['SW1 建立 VLAN 10 SALES、20 RD、30 GUEST','切到 SW1：\nenable\nconfigure terminal\nvlan 10\nname SALES\nvlan 20\nname RD\nvlan 30\nname GUEST\nexit\n然後 do show vlan brief 檢查',()=>vlOk('SW1')],
+ ['SW2 也建立同樣的三個 VLAN','VLAN 不會自己跑到別台交換器，SW2 要再建一次（指令同上）。',()=>vlOk('SW2')],
+ ['③ 把埠分給各部門'],
+ ['SW1：Fa0/1-8 業務、Fa0/9-16 研發、Fa0/17-20 訪客','interface range fa0/1 - 8\nswitchport mode access\nswitchport access vlan 10\ninterface range fa0/9 - 16\nswitchport mode access\nswitchport access vlan 20\ninterface range fa0/17 - 20\nswitchport mode access\nswitchport access vlan 30',()=>accOk('SW1')],
+ ['SW2：同樣的埠分配','指令同上，在 SW2 再做一次。',()=>accOk('SW2')],
+ ['確認訪客-A 再也連不到別的部門','訪客-A 再 ping 192.168.10.11 一次（或按廣播測試）。\n順便試試業務-A ping 業務-B（192.168.10.12）：\n也不通了！看說明找原因。',()=>!!S.done.iso],
+ ['④ 跨交換器：Trunk'],
+ ['SW1 和 SW2 的 Gi0/1 都設成 trunk','兩台都要：\ninterface g0/1\nswitchport mode trunk\n（設完一台時看看 show interfaces trunk，\n對面還是 dynamic auto，為什麼也變 trunk 了？）',()=>trOk()],
+ ['業務-A ping 業務-B、研發-A ping 研發-B 都成功','業務-A：ping 192.168.10.12\n研發-A：ping 192.168.20.12',()=>!!S.done.p10&&!!S.done.p20],
+ ['兩端 native VLAN 都改成 99','兩台都要：\nvlan 99\nname NATIVE\ninterface g0/1\nswitchport trunk native vlan 99\n（只改一台時，看看兩台的主控台跳出什麼訊息）',()=>['SW1','SW2'].every(s=>IF(SW(s),UP).native===99&&vExists(SW(s),99))],
+ ['trunk 只允許 10、20、30、99','兩台都要：\ninterface g0/1\nswitchport trunk allowed vlan 10,20,30,99',()=>['SW1','SW2'].every(s=>fmtList(IF(SW(s),UP).allowed)===WANT)],
+ ['用 show interfaces trunk 檢查','show interfaces trunk\n（在設定模式可以用 do show interfaces trunk）',()=>!!S.done.shtr],
+ ['兩台交換器都存檔','end\ncopy running-config startup-config\n（兩台都要）',()=>savedOk('SW1')&&savedOk('SW2')]
+];
+$('#tasks').innerHTML=TASKS.map(t=>t.length===1?`<li class="grp">${t[0]}</li>`:`<li class="t"><span class="chk"></span><div><div class="tt">${t[0]}</div><details><summary>提示</summary><pre>${esc(t[1])}</pre></details></div></li>`).join('');
+function renderTasks(){
+ const real=TASKS.filter(t=>t.length>1),ok=real.map(t=>!!t[2]()),n=ok.filter(Boolean).length;
+ $$('#tasks li.t').forEach((li,i)=>li.classList.toggle('ok',ok[i]));
+ $('#cnt').textContent=`${n} / ${real.length} 完成`;$('#barI').style.width=n/real.length*100+'%';
+ $('#win').hidden=n<real.length;
+ const L=S.last;
+ $('#diagB').innerHTML=L?`<p><span class="chip ${L.ok?'y':'n'}">${L.ok?'結果':'注意'}</span><b>${esc(L.title)}</b></p><p>${esc(L.why)}</p>`:'<p style="color:var(--mute)">測試結果和原因會顯示在這裡。</p>';
+}
+
+/* ---------- 介面 ---------- */
+const isSw=d=>d==='SW1'||d==='SW2';
+$('#devs').innerHTML=['SW1','SW2'].map(s=>`<button role="tab" data-d="${s}">${s} 主控台</button>`).join('')+PCIDS.map(id=>`<button role="tab" class="pc" data-d="${id}">${PCS[id].n}</button>`).join('');
+$('#bcast').innerHTML+=PCIDS.map(id=>`<button data-b="${id}">${PCS[id].n}</button>`).join('');
+$$('#bcast button').forEach(b=>b.onclick=()=>bcast(b.dataset.b));
+function curPrompt(){if(isSw(dev)){const c=CT[dev];return c.ask?c.ask.prompt:rp(c)}return 'C:\\>'}
+function sync(){
+ $('#out').textContent=BUF[dev].slice(-700).join('\n');
+ $('#pr').textContent=curPrompt();
+ $('#cmd').disabled=busy;$$('#bcast button').forEach(b=>b.disabled=busy);
+ const t=$('#term');t.scrollTop=t.scrollHeight;
+}
+function refresh(){watch();save();draw();renderTasks();sync()}
+const KEYS_SW='Tab 補完 · ↑↓ 歷史指令 · 輸入 ? 看可用指令 · 可以縮寫，例如 conf t、int g0/1、int ra fa0/1 - 8、sh vl br';
+function selectDev(d){
+ dev=d;hi=-1;
+ $$('#devs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.d===d));
+ $('#keys').textContent=isSw(d)?KEYS_SW:`${PCS[d].n}：${pcIp(d)}，接在 ${PCS[d].sw} ${sh(PCS[d].port)}。可用指令：ipconfig、ping IP、setip IP、setip reset、cls、help`;
+ draw();sync();if(!busy)$('#cmd').focus({preventScroll:true});
+}
+$$('#devs button').forEach(b=>b.onclick=()=>selectDev(b.dataset.d));
+$('#term').addEventListener('click',()=>{if(!getSelection().toString())$('#cmd').focus()});
+$('#cli').addEventListener('submit',e=>{
+ e.preventDefault();if(busy)return;
+ const inp=$('#cmd'),v=inp.value;inp.value='';hi=-1;
+ if(v.trim())HIST[dev].push(v);
+ if(isSw(dev))execCtx(CT[dev],v);else execPC(dev,v);
+ if(!isSw(dev))selectDev(dev);
+ refresh();
+});
+$('#cmd').addEventListener('keydown',e=>{
+ const inp=e.target,H=HIST[dev],ctx=isSw(dev)?CT[dev]:null;
+ if(e.key==='Tab'){e.preventDefault();if(ctx&&!ctx.ask){const v=P.tab(ctx.mode,inp.value);if(v)inp.value=v}else if(!ctx){const m=['ipconfig','ping','setip','help','cls'].filter(x=>x.startsWith(inp.value.trim().toLowerCase()));if(inp.value.trim()&&m.length===1)inp.value=m[0]+' '}}
+ else if(e.key==='ArrowUp'){if(!H.length)return;e.preventDefault();hi=hi<0?H.length-1:Math.max(0,hi-1);inp.value=H[hi]}
+ else if(e.key==='ArrowDown'){if(hi<0)return;e.preventDefault();hi++;if(hi>=H.length){hi=-1;inp.value=''}else inp.value=H[hi]}
+ else if(e.ctrlKey&&(e.key==='z'||e.key==='Z')&&ctx&&['config','if','vlan'].includes(ctx.mode)){e.preventDefault();ctx.out(rp(ctx)+'^Z');ctx.mode='priv';ctx.out('%SYS-5-CONFIG_I: Configured from console by console');ctx.out('');refresh()}
+});
+let armed=0;
+$('#reset').onclick=()=>{
+ const b=$('#reset');
+ if(!armed){armed=1;b.textContent='再按一次確認重設';setTimeout(()=>{armed=0;b.textContent='重設實驗'},3000);return}
+ armed=0;b.textContent='重設實驗';
+ S=fresh();BC=null;
+ for(const s of ['SW1','SW2']){BUF[s]=[];Object.assign(CT[s],{mode:'user',cur:null,ask:null,vlan:null});conMsg(s)}
+ for(const id of PCIDS)BUF[id]=['（已重設）',''];
+ prevLink=linkSig();prevMis=false;prevSig={SW1:sig('SW1'),SW2:sig('SW2')};
+ selectDev('SW1');refresh();
+};
+window.__lab={exec:(d,l)=>{selectDev(d);if(isSw(d))execCtx(CT[d],l);else execPC(d,l);refresh()},S:()=>S,busy:()=>busy,buf:d=>BUF[d],bcast,flood,linkOp,mode:d=>CT[d].mode};
+selectDev('SW1');refresh();
+})();
+</script>
+<script src="../assets/nav.js"></script>
+</body>
+</html>
