@@ -17,7 +17,7 @@ const MENU=[
   ['intro/a8.html','11. 網路安全基礎'],
   ['intro/ipv6.html','12. IPv6 入門']
  ]],
- ['動手實作',[['prototype/index.html','實作 1：封包的旅程'],['labs/soho.html','實作 2：小型辦公室上網'],['labs/switch-setup.html','實作 3：新交換器開箱設定'],['labs/vlan.html','實作 4：VLAN 與 Trunk']]]
+ ['動手實作',[['prototype/index.html','實作 1：封包的旅程'],['labs/soho.html','實作 2：小型辦公室上網'],['labs/switch-setup.html','實作 3：新交換器開箱設定'],['labs/vlan.html','實作 4：VLAN 與 Trunk'],['labs/intervlan.html','實作 5：VLAN 間路由與 DHCP Relay']]]
 ];
 const body=document.body,root=body.dataset.root||'',page=body.dataset.page||'index.html';
 const flat=MENU.flatMap(g=>g[1]);
