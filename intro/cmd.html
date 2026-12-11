@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>11. 網路指令：Windows 與 Linux</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+.doc{max-width:1060px}
+.pbtn{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600}
+.pbtn.go{background:var(--red);border-color:var(--red);color:#fff}
+.pbtn[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pbtn.y{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 16%,var(--bg))}
+.pbtn.n{border-color:var(--red);background:color-mix(in srgb,var(--red) 12%,var(--bg))}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row .lbl{font-size:14px;color:var(--mute)}
+.row select{font:inherit;font-size:15px;padding:6px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);min-height:40px}
+.term{background:#0b0e13;color:#d6dde7;border-radius:12px;padding:12px 14px;font:14px/1.5 "JetBrains Mono",monospace;height:400px;overflow:auto;cursor:text;margin-top:10px}
+.term.lx{background:#1b0f1f}
+.term:focus-within{outline:2px solid var(--blue)}
+.term pre{margin:0;white-space:pre-wrap;word-break:break-all;font:inherit;background:none;padding:0;color:inherit}
+.inl{display:flex;align-items:baseline}
+.inl span{white-space:pre;color:#7ee2a8}
+.term:not(.lx) .inl span{color:#fff}
+.inl input{flex:1;min-width:0;background:none;border:0;color:#fff;font:16px "JetBrains Mono",monospace;padding:0;outline:none;caret-color:#ffb400}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chips button{min-height:34px;padding:0 10px;border-radius:999px;border:1px solid var(--rule);background:var(--bg);font:13px "JetBrains Mono",monospace}
+.chal{margin-top:14px;padding:14px;border-radius:12px;background:var(--panel)}
+.chal h3{margin:0 0 6px}
+.ans{display:grid;grid-template-columns:repeat(auto-fit,minmax(14em,1fr));gap:8px;margin-top:10px}
+.ans button{text-align:left;min-height:44px;line-height:1.35;padding:8px 12px}
+.fb{margin-top:10px}
+.used{font:12px "JetBrains Mono",monospace;color:var(--mute);margin-top:6px}
+td code{white-space:nowrap}
+</style>
+</head>
+<body data-root="../" data-page="intro/cmd.html">
+<main class="doc">
+  <p class="crumb">網際網路概論 · 單元 11</p>
+  <h1>網路指令：Windows 與 Linux</h1>
+  <p class="lead">前面每個單元的「動手試試」都用過幾個指令了。這一單元把網管最常用的指令整理在一起，Windows 和 Linux 對照著學。伺服器、網路設備、雲端主機多半是 Linux，使用者的電腦多半是 Windows，兩邊都要會。</p>
+
+  <div class="goal"><b>學習目標</b>
+    <ul>
+      <li>知道「想問什麼問題，該下哪個指令」，Windows 和 Linux 各一套</li>
+      <li>看得懂指令輸出的重點欄位</li>
+      <li>會用「由近到遠」的順序，靠指令找出網路是哪一段壞掉</li>
+    </ul>
+  </div>
+
+  <h2>用問題來記指令</h2>
+  <p>不要死背指令，記住「我想知道什麼」就好：</p>
+  <div class="scroll"><table>
+    <thead><tr><th>我想知道</th><th>Windows</th><th>Linux</th><th>看什麼</th></tr></thead>
+    <tbody>
+      <tr><td>我的 IP、遮罩、閘道</td><td><code>ipconfig</code><br><code>ipconfig /all</code></td><td><code>ip addr</code>（簡寫 <code>ip a</code>）<br><code>ip route</code></td><td>IP 是不是 169.254 開頭；有沒有閘道</td></tr>
+      <tr><td>我的 DNS 伺服器</td><td><code>ipconfig /all</code></td><td><code>cat /etc/resolv.conf</code><br><code>resolvectl status</code></td><td>DNS 伺服器的 IP</td></tr>
+      <tr><td>對方通不通</td><td><code>ping 目標</code></td><td><code>ping -c 4 目標</code></td><td>有沒有 Reply、延遲多少（Linux 不加 <code>-c</code> 會一直 ping，按 Ctrl+C 停）</td></tr>
+      <tr><td>封包走哪條路、卡在哪</td><td><code>tracert 目標</code></td><td><code>traceroute 目標</code></td><td>從第幾站開始出現 <code>*</code></td></tr>
+      <tr><td>網址查得到 IP 嗎</td><td><code>nslookup 網址</code></td><td><code>dig 網址</code><br><code>nslookup 網址</code></td><td>有沒有回 IP、用的是哪台 DNS</td></tr>
+      <tr><td>現在有哪些連線、開了哪些 Port</td><td><code>netstat -an</code></td><td><code>ss -tuln</code>（舊的是 <code>netstat</code>）</td><td>LISTENING / LISTEN、ESTABLISHED</td></tr>
+      <tr><td>對方的某個 Port 有沒有開</td><td><code>Test-NetConnection 目標 -Port 443</code>（PowerShell）</td><td><code>nc -zv 目標 443</code></td><td>TcpTestSucceeded / succeeded</td></tr>
+      <tr><td>網頁伺服器回什麼</td><td><code>curl -I 網址</code></td><td><code>curl -I 網址</code></td><td>HTTP 狀態碼</td></tr>
+      <tr><td>同網段鄰居的 MAC（ARP 表）</td><td><code>arp -a</code></td><td><code>ip neigh</code></td><td>閘道的 MAC 有沒有出現</td></tr>
+      <tr><td>路由表</td><td><code>route print</code></td><td><code>ip route</code></td><td>預設路由 0.0.0.0 / default 往哪</td></tr>
+      <tr><td>重新拿 IP</td><td><code>ipconfig /release</code>、<code>/renew</code></td><td><code>sudo dhclient -r</code>、<code>sudo dhclient</code></td><td>拿到的新 IP</td></tr>
+      <tr><td>清除 DNS 快取</td><td><code>ipconfig /flushdns</code></td><td><code>resolvectl flush-caches</code></td><td>網站換 IP 後還連到舊的時候用</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><b>Linux 的新舊指令：</b>很多教學還在用 <code>ifconfig</code>、<code>netstat</code>、<code>route</code>，它們屬於舊的 net-tools 套件，新版 Linux 預設不一定有裝。新的是 <code>ip</code> 和 <code>ss</code>，建議直接學新的。另外 Linux 的網卡名稱常常不是 eth0，而是 <code>enp0s3</code>、<code>ens33</code> 這種，看到不要緊張。</div>
+
+  <h2>除錯的順序：由近到遠</h2>
+  <p>網路不通時，從自己這台電腦開始，一段一段往外測。哪一段開始不通，問題就在那一段：</p>
+  <div class="chain">
+    <span class="nd">① 自己<small>ipconfig / ip a</small></span><span class="ln"></span>
+    <span class="nd">② 閘道<small>ping 192.168.1.1</small></span><span class="ln"></span>
+    <span class="nd">③ 外面的 IP<small>ping 8.8.8.8</small></span><span class="ln"></span>
+    <span class="nd">④ DNS<small>nslookup / dig</small></span><span class="ln"></span>
+    <span class="nd hot">⑤ 服務<small>Port、curl</small></span>
+  </div>
+  <div class="scroll"><table>
+    <thead><tr><th>症狀</th><th>可能的原因</th></tr></thead>
+    <tbody>
+      <tr><td>ipconfig 顯示「Media disconnected」或沒有 IP</td><td>網路線沒插、Wi‑Fi 沒連</td></tr>
+      <tr><td>IP 是 169.254.x.x</td><td>拿不到 DHCP</td></tr>
+      <tr><td>ping 不到閘道</td><td>閘道設錯、本地網路有問題</td></tr>
+      <tr><td>ping 得到閘道，ping 不到 8.8.8.8</td><td>路由器之後的問題：ISP 斷線、路由器的 WAN 有問題</td></tr>
+      <tr><td>ping 得到 8.8.8.8，網址卻查不到</td><td>DNS 的問題</td></tr>
+      <tr><td>網址查得到、ping 得到，網頁還是打不開</td><td>對方的服務或 Port 有問題（或防火牆擋 Port）</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>模擬終端機</h2>
+  <p>這台模擬的筆電 IP 是 192.168.1.23，閘道是 192.168.1.1。切換 Windows 或 Linux，打上面表格裡的指令試試看。可以先選一個「故障情境」，看看同樣的指令在網路壞掉時輸出長什麼樣子。</p>
+  <div class="tool">
+    <div class="row">
+      <span class="lbl">作業系統</span>
+      <button class="pbtn" data-os="win" aria-pressed="true">Windows</button>
+      <button class="pbtn" data-os="lx" aria-pressed="false">Linux</button>
+      <span style="flex:1"></span>
+      <span class="lbl">故障情境</span>
+      <select id="fault" aria-label="故障情境">
+        <option value="none">一切正常</option>
+        <option value="cable">網路線沒插</option>
+        <option value="dhcp">拿不到 DHCP</option>
+        <option value="gw">閘道設錯</option>
+        <option value="isp">ISP 斷線</option>
+        <option value="dns">DNS 伺服器壞了</option>
+        <option value="web">網站的 443 沒開</option>
+      </select>
+    </div>
+    <div class="term" id="term"><pre id="out"></pre><form class="inl" id="cli"><span id="pr"></span><input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="輸入指令"></form></div>
+    <div class="chips" id="chips"></div>
+
+    <div class="chal">
+      <h3>挑戰：找出故障</h3>
+      <p style="margin:0">按「出題」，系統會偷偷弄壞網路的某一段（上面的故障情境會被藏起來）。用終端機下指令調查，再選出你的答案。</p>
+      <div class="row" style="margin-top:10px"><button class="pbtn go" id="newq">出題</button><span id="score" class="lbl"></span></div>
+      <div class="ans" id="ans" hidden></div>
+      <div class="used" id="used"></div>
+      <div class="fb" id="fb"></div>
+    </div>
+  </div>
+
+  <div class="try">
+    <h3>動手試試：在自己的電腦上跑一輪</h3>
+    <p>Windows 開「命令提示字元」，依序輸入下面的指令，把每一段的結果記下來。這就是網管到現場時第一件會做的事：</p>
+<pre class="cmd"><b>C:\&gt; ipconfig</b>                     ← ① 我有沒有 IP、閘道是誰
+<b>C:\&gt; ping 你的閘道</b>               ← ② 家裡或公司的路由器通不通
+<b>C:\&gt; ping 8.8.8.8</b>                ← ③ 出得去嗎
+<b>C:\&gt; nslookup www.google.com</b>     ← ④ DNS 正常嗎
+<b>C:\&gt; tracert www.google.com</b>      ← 走了幾站、哪一站比較慢</pre>
+    <p>有 Linux 環境的話（例如 Windows 的 WSL、雲端主機、樹莓派），換成 <code>ip a</code>、<code>ip route</code>、<code>ping -c 4</code>、<code>dig</code>、<code>traceroute</code> 再做一次。</p>
+  </div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>Windows：<code>ipconfig</code>、<code>ping</code>、<code>tracert</code>、<code>nslookup</code>、<code>netstat</code>、<code>arp -a</code>、<code>Test-NetConnection</code>。</li>
+      <li>Linux：<code>ip a</code>、<code>ip route</code>、<code>ping -c</code>、<code>traceroute</code>、<code>dig</code>、<code>ss</code>、<code>ip neigh</code>、<code>nc -zv</code>。</li>
+      <li>除錯由近到遠：自己 → 閘道 → 外面的 IP → DNS → 服務的 Port。</li>
+      <li>ping 只證明 IP 層通；Port 有沒有開要用 Test-NetConnection 或 nc。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="2" data-e="Linux 預設的 ping 會一直送下去，用 -c 指定次數，或按 Ctrl+C 停止。"><p>1. 在 Linux 輸入 ping 8.8.8.8 後一直跑不停，正常嗎？</p><button>不正常，網路壞了</button><button>不正常，要改用 tracert</button><button>正常，Linux 的 ping 預設不會停，可以加 -c 4</button></div>
+    <div class="q" data-a="1" data-e="ping 8.8.8.8 通代表路由和出口都沒問題；網址查不到就是 DNS 的問題。"><p>2. ping 8.8.8.8 成功，ping www.google.com 卻說找不到主機。問題最可能在？</p><button>網路線</button><button>DNS</button><button>預設閘道</button></div>
+    <div class="q" data-a="0" data-e="ss 是 Linux 上取代 netstat 的新指令，-tuln 列出正在聽的 TCP、UDP Port。"><p>3. 在 Linux 想看「這台伺服器開了哪些 Port 在等連線」，用哪個？</p><button>ss -tuln</button><button>ip route</button><button>dig</button></div>
+    <div class="q" data-a="1" data-e="tracert 會列出每一站，哪一站開始變成 * 就代表封包在那附近出不去或被丟掉。"><p>4. 想知道封包在第幾站被擋住，用哪個指令？</p><button>nslookup</button><button>tracert / traceroute</button><button>arp -a</button></div>
+  </div>
+</main>
+<script>
+(()=>{
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait=ms=>new Promise(r=>setTimeout(r,reduce?0:ms));
+const ip2n=s=>{const p=String(s).trim().split('.');if(p.length!==4)return null;let n=0;for(const x of p){if(!/^\d{1,3}$/.test(x)||+x>255)return null;n=n*256+(+x)}return n};
+
+/* ---------- 環境 ---------- */
+const ME={ip:'192.168.1.23',mask:'255.255.255.0',gw:'192.168.1.1',dns:'8.8.8.8',mac:'3C-52-82-1A-2B-3C'};
+const GWMAC='A4-91-B1-0C-22-01';
+const NAMES={'www.example.com':'203.0.113.80','example.com':'203.0.113.80','www.google.com':'142.250.66.68','google.com':'142.250.66.68','dns.google':'8.8.8.8'};
+const NET={'8.8.8.8':{hops:['10.10.0.1','172.16.5.1','8.8.8.8'],ttl:117,ms:9},'203.0.113.80':{hops:['10.10.0.1','172.16.5.1','203.0.113.80'],ttl:54,ms:15,web:true},'142.250.66.68':{hops:['10.10.0.1','172.16.5.1','72.14.209.1','142.250.66.68'],ttl:116,ms:8,web:true},'1.1.1.1':{hops:['10.10.0.1','172.16.5.1','1.1.1.1'],ttl:58,ms:7}};
+let fault='none',os='win',hidden=null;
+const F=()=>hidden||fault;
+const cfg=()=>{const f=F();return{
+ link:f!=='cable',
+ ip:f==='cable'?'':f==='dhcp'?'169.254.112.7':ME.ip,
+ mask:f==='dhcp'?'255.255.0.0':ME.mask,
+ gw:f==='dhcp'||f==='cable'?'':f==='gw'?'192.168.1.254':ME.gw,
+ dns:f==='dns'?'192.168.1.53':f==='dhcp'||f==='cable'?'':ME.dns}};
+
+/* 路徑判斷：回傳 {ok, hops(到哪站還有回應), why} */
+function path(dst){
+ const c=cfg(),f=F();
+ if(!c.link)return{ok:false,kind:'nolink',hops:[]};
+ if(!c.ip||c.ip.startsWith('169.254')){if(dst.startsWith('169.254'))return{ok:false,kind:'timeout',hops:[]};return{ok:false,kind:'noroute',hops:[]}}
+ if(dst===c.ip||dst.startsWith('127.'))return{ok:true,hops:[dst],ttl:128,ms:0};
+ if(dst.startsWith('192.168.1.')){
+  if(dst==='192.168.1.1')return{ok:true,hops:[dst],ttl:64,ms:1};
+  return{ok:false,kind:'arp',hops:[]};
+ }
+ if(c.gw!==ME.gw)return{ok:false,kind:'arp',hops:[]};
+ if(f==='isp')return{ok:false,kind:'timeout',hops:[ME.gw]};
+ const n=NET[dst];
+ if(!n)return{ok:false,kind:'timeout',hops:[ME.gw,'10.10.0.1','172.16.5.1']};
+ return{ok:true,hops:[ME.gw,...n.hops],ttl:n.ttl,ms:n.ms};
+}
+function resolve(name){
+ name=name.toLowerCase().replace(/^https?:\/\//,'').replace(/\/.*$/,'');
+ if(ip2n(name)!==null)return{ip:name};
+ const c=cfg();
+ if(!c.dns)return{err:'nodns'};
+ const p=path(c.dns);
+ if(!p.ok)return{err:'timeout',server:c.dns};
+ const ip=NAMES[name];
+ return ip?{ip,server:c.dns,name}:{err:'nx',server:c.dns,name};
+}
+function tcp(ip,port){
+ const p=path(ip);if(!p.ok)return 'timeout';
+ const n=NET[ip];
+ if(!n||!n.web)return ip==='192.168.1.1'&&(port==80||port==443)?'open':'refused';
+ if(F()==='web'&&ip==='203.0.113.80'&&port==443)return 'refused';
+ return (port==80||port==443)?'open':'timeout';
+}
+
+/* ---------- 終端機 ---------- */
+const BUF={win:['Microsoft Windows [Version 10.0.22631]','(c) Microsoft Corporation. All rights reserved.',''],lx:['Ubuntu 24.04 LTS（模擬）','輸入 help 看可以用的指令。','']};
+const HIST={win:[],lx:[]};let hi=-1,busy=false;
+const o=t=>{for(const l of String(t).split('\n'))BUF[os].push(l)};
+const PR={win:'C:\\Users\\amin>',lx:'amin@laptop:~$ '};
+let used=new Set();
+
+async function pingCmd(target,count){
+ const r=resolve(target);
+ if(r.err){
+  if(os==='win')o(`Ping request could not find host ${target}. Please check the name and try again.`);
+  else o(`ping: ${target}: ${r.err==='nx'?'Name or service not known':'Temporary failure in name resolution'}`);
+  o('');return;
+ }
+ const ip=r.ip,p=path(ip),c=cfg();
+ if(os==='win'){
+  if(p.kind==='nolink'){o('');o('PING: transmit failed. General failure.');o('');return}
+  o('');o(`Pinging ${r.name?target+' ['+ip+']':ip} with 32 bytes of data:`);
+  for(let i=0;i<4;i++){
+   busy=true;sync();await wait(300);
+   if(p.ok)o(`Reply from ${ip}: bytes=32 time=${p.ms+(i%2)}ms TTL=${p.ttl}`);
+   else if(p.kind==='noroute')o('PING: transmit failed. General failure.');
+   else if(p.kind==='arp')o(`Reply from ${c.ip}: Destination host unreachable.`);
+   else o('Request timed out.');
+  }
+  const n=p.ok?4:0;o('');o(`Ping statistics for ${ip}:`);o(`    Packets: Sent = 4, Received = ${n}, Lost = ${4-n} (${(4-n)*25}% loss),`);
+  if(p.ok){o('Approximate round trip times in milli-seconds:');o(`    Minimum = ${p.ms}ms, Maximum = ${p.ms+1}ms, Average = ${p.ms}ms`)}
+  o('');
+ }else{
+  if(p.kind==='nolink'||p.kind==='noroute'){o('ping: connect: Network is unreachable');o('');return}
+  o(`PING ${r.name?target:ip} (${ip}) 56(84) bytes of data.`);
+  const N=count||4;
+  for(let i=0;i<N;i++){busy=true;sync();await wait(300);
+   if(p.ok)o(`64 bytes from ${ip}: icmp_seq=${i+1} ttl=${p.ttl} time=${(p.ms+0.3+i*0.1).toFixed(1)} ms`);
+   else if(p.kind==='arp')o(`From ${c.ip} icmp_seq=${i+1} Destination Host Unreachable`);
+  }
+  if(!count)o('^C');
+  o('');o(`--- ${r.name?target:ip} ping statistics ---`);
+  o(`${N} packets transmitted, ${p.ok?N:0} received, ${p.ok?'':(p.kind==='arp'?`+${N} errors, `:'')}${p.ok?0:100}% packet loss, time ${N*1000-1}ms`);
+  if(p.ok)o(`rtt min/avg/max/mdev = ${p.ms}.3/${p.ms}.4/${p.ms}.6/0.1 ms`);
+  o('');
+  if(!count){o('（提示：Linux 的 ping 會一直跑，這裡模擬你按了 Ctrl+C。下次可以加 -c 4。）');o('')}
+ }
+ busy=false;
+}
+async function traceCmd(target){
+ const r=resolve(target);
+ if(r.err){o(os==='win'?`Unable to resolve target system name ${target}.`:`${target}: Name or service not known\nCannot handle "host" cmdline arg \`${target}' on position 1 (argc 1)`);o('');return}
+ const ip=r.ip,p=path(ip);
+ if(os==='win'){
+  if(p.kind==='nolink'||p.kind==='noroute'){o('Unable to contact IP driver. General failure.');o('');return}
+  o('');o(`Tracing route to ${r.name?target+' ['+ip+']':ip}`);o('over a maximum of 30 hops:');o('');
+ }else{
+  if(p.kind==='nolink'||p.kind==='noroute'){o('connect: Network is unreachable');o('');return}
+  o(`traceroute to ${r.name?target:ip} (${ip}), 30 hops max, 60 byte packets`);
+ }
+ const total=p.ok?p.hops.length:Math.max(p.hops.length+3,4);
+ for(let i=0;i<total;i++){
+  busy=true;sync();await wait(350);
+  const h=p.hops[i],ms=h?[i?i*4+1:0,i?i*4:0,i?i*4+1:0]:null;
+  if(os==='win')o(h?`${String(i+1).padStart(3)}  ${ms.map(x=>x?String(x).padStart(4)+' ms':'  <1 ms').join('  ')}  ${h}`:`${String(i+1).padStart(3)}     *        *        *     Request timed out.`);
+  else o(h?`${String(i+1).padStart(2)}  ${i===0?'_gateway':h} (${h})  ${ms.map(x=>(x+0.4).toFixed(3)+' ms').join('  ')}`:`${String(i+1).padStart(2)}  * * *`);
+ }
+ if(os==='win'){o('');o(p.ok?'Trace complete.':'（這裡模擬你按了 Ctrl+C，後面全部都是 * 就不用等了）')}
+ o('');busy=false;
+}
+function dnsCmd(name,style){
+ const r=resolve(name),c=cfg();
+ if(style==='dig'){
+  o('');o(`; <<>> DiG 9.18.24-Ubuntu <<>> ${name}`);o(';; global options: +cmd');
+  if(r.err==='timeout'||r.err==='nodns'){o(`;; communications error to ${r.server||'127.0.0.53'}#53: timed out`);o(';; no servers could be reached');o('');return}
+  o(';; Got answer:');o(`;; ->>HEADER<<- opcode: QUERY, status: ${r.err==='nx'?'NXDOMAIN':'NOERROR'}, id: 4242`);o('');o(';; QUESTION SECTION:');o(`;${name}.\t\tIN\tA`);o('');
+  if(!r.err){o(';; ANSWER SECTION:');o(`${name}.\t300\tIN\tA\t${r.ip}`);o('')}
+  o(`;; Query time: 12 msec`);o(`;; SERVER: ${c.dns}#53(${c.dns}) (UDP)`);o('');return;
+ }
+ if(r.err==='nodns'){o(os==='win'?'*** Default servers are not available':';; connection timed out; no servers could be reached');o('');return}
+ o(`${os==='win'?'Server:  ':'Server:\t\t'}${r.server===ME.dns?'dns.google':r.server||'Unknown'}`);o(`Address:  ${r.server}${os==='lx'?'#53':''}`);o('');
+ if(r.err==='timeout'){o(os==='win'?`DNS request timed out.\n    timeout was 2 seconds.\n*** Request to ${r.server} timed-out`:';; connection timed out; no servers could be reached');o('');return}
+ if(r.err==='nx'){o(`*** ${r.server===ME.dns?'dns.google':r.server} can't find ${name}: Non-existent domain`);o('');return}
+ o('Non-authoritative answer:');o(`Name:${os==='win'?'    ':'\t'}${name}`);o(`Address${os==='win'?':  ':': '}${r.ip}`);o('');
+}
+function curlCmd(url){
+ const host=url.replace(/^https?:\/\//,'').replace(/\/.*$/,''),https=!/^http:\/\//.test(url),port=https?443:80;
+ const r=resolve(host);
+ if(r.err){o(`curl: (6) Could not resolve host: ${host}`);o('');return}
+ const t=tcp(r.ip,port);
+ if(t==='refused'){o(`curl: (7) Failed to connect to ${host} port ${port} after 15 ms: Couldn't connect to server`);o('');return}
+ if(t==='timeout'){o(`curl: (28) Failed to connect to ${host} port ${port} after 21000 ms: Timeout was reached`);o('');return}
+ if(!https){o('HTTP/1.1 301 Moved Permanently');o(`Location: https://${host}/`);o('');return}
+ o('HTTP/2 200');o('content-type: text/html; charset=UTF-8');o('server: nginx');o('');
+}
+function portCmd(host,port,style){
+ const r=resolve(host);
+ if(style==='ps'){
+  if(r.err){o(`WARNING: Name resolution of ${host} failed`);o('');o(`ComputerName           : ${host}`);o('RemoteAddress          :');o('PingSucceeded          : False');o('');return}
+  const t=tcp(r.ip,port),p=path(r.ip);
+  if(t!=='open')o(`WARNING: TCP connect to (${r.ip} : ${port}) failed`);
+  o('');o(`ComputerName     : ${host}`);o(`RemoteAddress    : ${r.ip}`);o(`RemotePort       : ${port}`);o('InterfaceAlias   : Wi-Fi');o(`SourceAddress    : ${cfg().ip||'0.0.0.0'}`);
+  if(t!=='open')o(`PingSucceeded    : ${p.ok?'True':'False'}`);
+  o(`TcpTestSucceeded : ${t==='open'?'True':'False'}`);o('');return;
+ }
+ if(r.err){o(`nc: getaddrinfo for host "${host}" port ${port}: Temporary failure in name resolution`);o('');return}
+ const t=tcp(r.ip,port);
+ if(t==='open')o(`Connection to ${host} (${r.ip}) ${port} port [tcp/${port==443?'https':port==80?'http':'*'}] succeeded!`);
+ else if(t==='refused')o(`nc: connect to ${host} (${r.ip}) port ${port} (tcp) failed: Connection refused`);
+ else o(`nc: connect to ${host} (${r.ip}) port ${port} (tcp) timed out: Operation now in progress`);
+ o('');
+}
+
+function winIpconfig(all){
+ const c=cfg();
+ o('');o('Windows IP Configuration');o('');
+ if(all){o('   Host Name . . . . . . . . . . . . : LAPTOP-AMIN');o('');}
+ o('Wireless LAN adapter Wi-Fi:');o('');
+ if(!c.link){o('   Media State . . . . . . . . . . . : Media disconnected');o('   Connection-specific DNS Suffix  . :');o('');return}
+ o('   Connection-specific DNS Suffix  . :');
+ if(all){o(`   Physical Address. . . . . . . . . : ${ME.mac}`);o('   DHCP Enabled. . . . . . . . . . . : Yes')}
+ o(`   ${c.ip.startsWith('169.254')?'Autoconfiguration IPv4 Address':'IPv4 Address. . . . . . . . . . '}. : ${c.ip}`);
+ o(`   Subnet Mask . . . . . . . . . . . : ${c.mask}`);
+ o(`   Default Gateway . . . . . . . . . : ${c.gw}`);
+ if(all){if(!c.ip.startsWith('169.254'))o(`   DHCP Server . . . . . . . . . . . : 192.168.1.1`);o(`   DNS Servers . . . . . . . . . . . : ${c.dns||'(none)'}`)}
+ o('');
+}
+function lxIpA(){
+ const c=cfg();
+ o('1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN');o('    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00');o('    inet 127.0.0.1/8 scope host lo');
+ o(`2: wlp2s0: <BROADCAST,MULTICAST${c.link?',UP,LOWER_UP':',NO-CARRIER'}> mtu 1500 qdisc noqueue state ${c.link?'UP':'DOWN'}`);
+ o(`    link/ether ${ME.mac.replace(/-/g,':').toLowerCase()} brd ff:ff:ff:ff:ff:ff`);
+ if(c.ip)o(`    inet ${c.ip}/${c.mask==='255.255.0.0'?16:24} ${c.ip.startsWith('169.254')?'brd 169.254.255.255 scope link':'brd 192.168.1.255 scope global dynamic'} wlp2s0`);
+ o('');
+}
+function lxRoute(){
+ const c=cfg();
+ if(!c.link){o('');return}
+ if(c.gw)o(`default via ${c.gw} dev wlp2s0 proto dhcp metric 600`);
+ if(c.ip.startsWith('169.254'))o('169.254.0.0/16 dev wlp2s0 scope link metric 1000');
+ else if(c.ip)o(`192.168.1.0/24 dev wlp2s0 proto kernel scope link src ${c.ip} metric 600`);
+ o('');
+}
+function winRoute(){
+ const c=cfg();
+ o('===========================================================================');o('IPv4 Route Table');o('===========================================================================');o('Active Routes:');
+ o('Network Destination        Netmask          Gateway       Interface  Metric');
+ if(c.gw)o(`          0.0.0.0          0.0.0.0      ${c.gw.padEnd(13)} ${c.ip.padEnd(14)} 35`);
+ o('        127.0.0.0        255.0.0.0         On-link         127.0.0.1    331');
+ if(c.ip&&!c.ip.startsWith('169.254'))o(`      192.168.1.0    255.255.255.0         On-link    ${c.ip.padEnd(14)} 291`);
+ o('===========================================================================');o('');
+}
+function arpCmd(){
+ const c=cfg(),gwok=c.gw===ME.gw&&c.link&&!c.ip.startsWith('169.254');
+ if(os==='win'){
+  if(!c.ip){o('No ARP Entries Found.');o('');return}
+  o('');o(`Interface: ${c.ip} --- 0x12`);o('  Internet Address      Physical Address      Type');
+  if(gwok)o(`  192.168.1.1           ${GWMAC.toLowerCase()}     dynamic`);
+  else if(c.gw)o(`  ${c.gw.padEnd(22)}00-00-00-00-00-00     invalid`);
+  o('  224.0.0.22            01-00-5e-00-00-16     static');o('');
+ }else{
+  if(gwok)o(`192.168.1.1 dev wlp2s0 lladdr ${GWMAC.replace(/-/g,':').toLowerCase()} REACHABLE`);
+  else if(c.gw)o(`${c.gw} dev wlp2s0 FAILED`);
+  o('');
+ }
+}
+function netstatCmd(){
+ const c=cfg(),ip=c.ip||'0.0.0.0',on=c.link&&c.gw===ME.gw&&F()!=='isp'&&!c.ip.startsWith('169.254');
+ if(os==='win'){
+  o('');o('Active Connections');o('');o('  Proto  Local Address          Foreign Address        State');
+  o('  TCP    0.0.0.0:135            0.0.0.0:0              LISTENING');o('  TCP    0.0.0.0:445            0.0.0.0:0              LISTENING');
+  if(on){o(`  TCP    ${(ip+':52311').padEnd(23)}142.250.66.68:443      ESTABLISHED`);o(`  TCP    ${(ip+':52320').padEnd(23)}203.0.113.80:443       ${F()==='web'?'SYN_SENT   ':'ESTABLISHED'}`)}
+  o('  UDP    0.0.0.0:5353           *:*');o('');
+ }else{
+  o('Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:Port');
+  o('udp   UNCONN 0      0       127.0.0.53%lo:53         0.0.0.0:*');
+  o('tcp   LISTEN 0      4096    127.0.0.53%lo:53         0.0.0.0:*');
+  o('tcp   LISTEN 0      128           0.0.0.0:22         0.0.0.0:*');
+  o('tcp   LISTEN 0      511           0.0.0.0:80         0.0.0.0:*');
+  o('');o('（Local Address 是 0.0.0.0 代表任何網卡都可以連；127.0.0.x 只有本機自己能連。這台開了 SSH 22 和網頁 80。）');o('');
+ }
+}
+
+const HELP={
+ win:['ipconfig [/all] [/renew] [/flushdns]','ping 目標','tracert 目標','nslookup 網址','netstat -an','arp -a','route print','getmac','hostname','curl -I 網址','Test-NetConnection 目標 -Port 號碼','cls'],
+ lx:['ip a       （或 ip addr）','ip route   （或 ip r）','ping [-c 4] 目標','traceroute 目標','dig 網址 / nslookup 網址 / host 網址','ss -tuln / ss -tan','ip neigh','cat /etc/resolv.conf','hostname -I','curl -I 網址','nc -zv 目標 Port','ifconfig（舊指令）','clear']
+};
+async function run(line){
+ o(PR[os]+line);
+ const w=line.trim().split(/\s+/).filter(Boolean);if(!w.length)return;
+ const c0=w[0].toLowerCase(),args=w.slice(1),a1=(args[0]||'').toLowerCase(),c=cfg();
+ used.add(c0+(['ipconfig','ip'].includes(c0)&&a1?' '+a1:''));
+ if(c0==='help'||c0==='?'){o('可以試試這些指令：');HELP[os].forEach(x=>o('  '+x));o('');return}
+ if(os==='win'){
+  switch(c0){
+   case 'ipconfig':
+    if(a1==='/all')return winIpconfig(true);
+    if(a1==='/flushdns'){o('');o('Windows IP Configuration');o('');o('Successfully flushed the DNS Resolver Cache.');o('');return}
+    if(a1==='/renew'||a1==='/release'){o('');o('Windows IP Configuration');o('');if(F()==='dhcp'&&a1==='/renew'){busy=true;sync();await wait(1500);busy=false;o('An error occurred while renewing interface Wi-Fi : unable to contact your DHCP server. Request has timed out.');o('');return}if(F()==='cable'){o('No operation can be performed on Wi-Fi while it has its media disconnected.');o('');return}return winIpconfig(false)}
+    return winIpconfig(false);
+   case 'ping':if(!args.length){o('用法：ping 目標');o('');return}return pingCmd(args[args.length-1]);
+   case 'tracert':if(!args.length){o('用法：tracert 目標');o('');return}return traceCmd(args[args.length-1]);
+   case 'nslookup':if(!args.length){o('用法：nslookup 網址');o('');return}return dnsCmd(args[0]);
+   case 'netstat':return netstatCmd();
+   case 'arp':return arpCmd();
+   case 'route':return winRoute();
+   case 'getmac':o('');o('Physical Address    Transport Name');o('=================== ==========================================================');o(`${ME.mac}   ${c.link?'\\Device\\Tcpip_{8A1F2C3D-...}':'Media disconnected'}`);o('');return;
+   case 'hostname':o('LAPTOP-AMIN');o('');return;
+   case 'curl':case 'curl.exe':return curlCmd(args.filter(x=>!x.startsWith('-')).pop()||'');
+   case 'test-netconnection':case 'tnc':{const i=args.findIndex(x=>/^-port$/i.test(x));const port=i>=0?+args[i+1]:0;const host=args.find((x,j)=>!x.startsWith('-')&&j!==i+1);if(!host){o('用法：Test-NetConnection 目標 -Port 443');o('');return}if(!port){const p=path(resolve(host).ip||'0.0.0.0');o('');o(`ComputerName           : ${host}`);o(`PingSucceeded          : ${p.ok?'True':'False'}`);o('');return}return portCmd(host,port,'ps')}
+   case 'cls':BUF.win=[];return;
+   case 'ip':case 'ifconfig':case 'dig':case 'ss':case 'traceroute':o(`'${w[0]}' is not recognized as an internal or external command,`);o('operable program or batch file.');o(`（這是 Linux 的指令。Windows 對應的是：${{ip:'ipconfig、route print',ifconfig:'ipconfig',dig:'nslookup',ss:'netstat -an',traceroute:'tracert'}[c0]}）`);o('');return;
+  }
+ }else{
+  switch(c0){
+   case 'ip':{
+    const s=a1;
+    if(['a','addr','address'].includes(s)||!s)return lxIpA();
+    if(['r','route'].includes(s))return lxRoute();
+    if(['n','neigh','neighbor','neighbour'].includes(s))return arpCmd();
+    o(`Object "${s}" is unknown, try "ip help".`);o('');return;
+   }
+   case 'ifconfig':o('（ifconfig 是舊指令，新版 Ubuntu 預設沒有安裝，建議改用 ip a）');o(`Command 'ifconfig' not found, but can be installed with:`);o('sudo apt install net-tools');o('');return;
+   case 'ping':{const i=args.indexOf('-c');const n=i>=0?Math.min(10,Math.max(1,+args[i+1]||4)):0;const t=args.filter((x,j)=>!x.startsWith('-')&&j!==i+1).pop();if(!t){o('ping: usage error: Destination address required');o('');return}return pingCmd(t,n)}
+   case 'traceroute':case 'tracepath':if(!args.length){o('用法：traceroute 目標');o('');return}return traceCmd(args[args.length-1]);
+   case 'dig':if(!args.length){o('用法：dig 網址');o('');return}return dnsCmd(args.filter(x=>!x.startsWith('+')&&!x.startsWith('@'))[0],'dig');
+   case 'nslookup':if(!args.length){o('用法：nslookup 網址');o('');return}return dnsCmd(args[0]);
+   case 'host':{if(!args.length){o('用法：host 網址');o('');return}const r=resolve(args[0]);if(r.ip&&!r.err)o(`${args[0]} has address ${r.ip}`);else if(r.err==='nx')o(`Host ${args[0]} not found: 3(NXDOMAIN)`);else o(';; connection timed out; no servers could be reached');o('');return}
+   case 'ss':case 'netstat':return netstatCmd();
+   case 'arp':return arpCmd();
+   case 'route':o('（route 是舊指令，建議改用 ip route）');return lxRoute();
+   case 'cat':if(args[0]==='/etc/resolv.conf'){o('# This is /run/systemd/resolve/stub-resolv.conf managed by man:systemd-resolved(8).');o('nameserver 127.0.0.53');o('options edns0 trust-ad');o('');o(`（Ubuntu 用 systemd-resolved 在本機 127.0.0.53 轉送查詢，真正的上游 DNS 要用 resolvectl status 看：${c.dns||'沒有'}）`);o('');return}o(`cat: ${args[0]||''}: No such file or directory`);o('');return;
+   case 'resolvectl':o('Link 3 (wlp2s0)');o(`    Current Scopes: DNS`);o(`Current DNS Server: ${c.dns||''}`);o(`       DNS Servers: ${c.dns||''}`);o('');return;
+   case 'hostname':o(a1==='-i'?(c.ip||''):'laptop');o('');return;
+   case 'curl':return curlCmd(args.filter(x=>!x.startsWith('-')).pop()||'');
+   case 'nc':case 'ncat':{const pos=args.filter(x=>!x.startsWith('-'));if(pos.length<2){o('用法：nc -zv 目標 Port');o('');return}return portCmd(pos[0],+pos[1],'nc')}
+   case 'sudo':if(args[0]==='dhclient'){busy=true;sync();await wait(1200);busy=false;if(F()==='dhcp'){o('（等了很久還是沒拿到 IP：附近沒有 DHCP 伺服器回應）')}o('');return}o('[sudo] password for amin: （模擬器不需要密碼）');o('');return;
+   case 'clear':BUF.lx=[];return;
+   case 'ipconfig':case 'tracert':case 'getmac':case 'cls':o(`${w[0]}: command not found`);o(`（這是 Windows 的指令。Linux 對應的是：${{ipconfig:'ip a、ip route',tracert:'traceroute',getmac:'ip link',cls:'clear'}[c0]}）`);o('');return;
+  }
+ }
+ o(os==='win'?`'${w[0]}' is not recognized as an internal or external command,\noperable program or batch file.`:`${w[0]}: command not found`);o('');
+}
+
+function sync(){
+ $('#out').textContent=BUF[os].slice(-600).join('\n');
+ $('#pr').textContent=PR[os];
+ $('#cmd').disabled=busy;
+ $('#term').classList.toggle('lx',os==='lx');
+ const t=$('#term');t.scrollTop=t.scrollHeight;
+}
+const CHIPS={win:['ipconfig','ipconfig /all','ping 192.168.1.1','ping 8.8.8.8','nslookup www.example.com','tracert www.example.com','Test-NetConnection www.example.com -Port 443','arp -a','netstat -an'],
+ lx:['ip a','ip route','ping -c 4 192.168.1.1','ping -c 4 8.8.8.8','dig www.example.com','traceroute www.example.com','nc -zv www.example.com 443','ip neigh','ss -tuln']};
+function chips(){$('#chips').innerHTML=CHIPS[os].map(c=>`<button>${c}</button>`).join('');$$('#chips button').forEach(b=>b.onclick=()=>submit(b.textContent))}
+async function submit(v){if(busy)return;HIST[os].push(v);hi=-1;await run(v);busy=false;sync();$('#used').textContent=hidden?'你用過的指令：'+[...used].join('、'):''}
+$('#cli').onsubmit=e=>{e.preventDefault();const v=$('#cmd').value;$('#cmd').value='';submit(v)};
+$('#cmd').addEventListener('keydown',e=>{
+ const H=HIST[os],inp=e.target;
+ if(e.key==='ArrowUp'){if(!H.length)return;e.preventDefault();hi=hi<0?H.length-1:Math.max(0,hi-1);inp.value=H[hi]}
+ else if(e.key==='ArrowDown'){if(hi<0)return;e.preventDefault();hi++;if(hi>=H.length){hi=-1;inp.value=''}else inp.value=H[hi]}
+ else if(e.key==='Tab'){e.preventDefault();const v=inp.value.trim().toLowerCase();if(!v||/\s/.test(v))return;const all=[...new Set(CHIPS[os].map(x=>x.split(' ')[0]).concat(os==='win'?['tracert','nslookup','netstat','route','getmac','hostname','curl']:['traceroute','dig','nslookup','host','ss','hostname','curl','resolvectl']))];const m=all.filter(x=>x.toLowerCase().startsWith(v));if(m.length===1)inp.value=m[0]+' '}
+});
+$('#term').addEventListener('click',()=>{if(!getSelection().toString())$('#cmd').focus()});
+$$('[data-os]').forEach(b=>b.onclick=()=>{os=b.dataset.os;$$('[data-os]').forEach(x=>x.setAttribute('aria-pressed',x===b));chips();sync()});
+$('#fault').onchange=e=>{fault=e.target.value;o('');o(`（情境切換：${e.target.selectedOptions[0].textContent}）`);o('');sync()};
+
+/* ---------- 挑戰 ---------- */
+const FAULTS={
+ cable:['網路線沒插 / Wi‑Fi 沒連','ipconfig 顯示 Media disconnected（Linux 的 ip a 顯示 NO-CARRIER、state DOWN），連 IP 都沒有。'],
+ dhcp:['拿不到 DHCP','IP 是 169.254.x.x、沒有預設閘道。ipconfig /renew 會說聯絡不到 DHCP 伺服器。'],
+ gw:['預設閘道設錯','IP 看起來正常，但閘道是 192.168.1.254。ping 閘道失敗（Destination host unreachable），arp -a 裡閘道的 MAC 是 invalid；ping 192.168.1.1 卻是通的，代表路由器明明活著。'],
+ isp:['ISP 斷線（路由器之後）','ping 192.168.1.1 通，ping 8.8.8.8 不通；tracert 第 1 站有回應，第 2 站開始全是 *。'],
+ dns:['DNS 伺服器有問題','ping 8.8.8.8 通，但 nslookup / dig 逾時，ping 網址說找不到主機。ipconfig /all 會看到 DNS 是 192.168.1.53。'],
+ web:['網站的服務（Port 443）沒開','網址查得到、ping 得到，但 Test-NetConnection -Port 443 / nc -zv 失敗（Connection refused），curl 也連不上。']
+};
+let score={ok:0,n:0},answered=false;
+function showScore(){$('#score').textContent=score.n?`答對 ${score.ok} / ${score.n} 題`:''}
+$('#newq').onclick=()=>{
+ const keys=Object.keys(FAULTS).filter(k=>k!==hidden);hidden=keys[Math.floor(Math.random()*keys.length)];answered=false;used=new Set();
+ $('#fault').value='none';$('#fault').disabled=true;fault='none';
+ BUF[os].push('','（挑戰開始：網路有一個地方壞了。用指令調查吧！）','');sync();
+ const order=Object.keys(FAULTS).sort(()=>Math.random()-.5);
+ $('#ans').hidden=false;$('#ans').innerHTML=order.map(k=>`<button class="pbtn" data-k="${k}">${FAULTS[k][0]}</button>`).join('');
+ $('#fb').innerHTML='';$('#used').textContent='';$('#newq').textContent='換一題';
+ $$('#ans button').forEach(b=>b.onclick=()=>{
+  if(answered)return;
+  if(!used.size){$('#fb').innerHTML='<p>先下幾個指令調查一下再回答喔！</p>';return}
+  answered=true;score.n++;const ok=b.dataset.k===hidden;if(ok)score.ok++;
+  b.classList.add(ok?'y':'n');if(!ok)$(`#ans [data-k="${hidden}"]`).classList.add('y');
+  $('#fb').innerHTML=`<p><b>${ok?'答對了！':'答案是：'+FAULTS[hidden][0]}</b></p><p>${FAULTS[hidden][1]}</p><p style="color:var(--mute)">你用了 ${used.size} 個指令。熟練的網管通常 3、4 個指令就能找到：ipconfig → ping 閘道 → ping 8.8.8.8 → nslookup → 測 Port。</p>`;
+  $('#fault').disabled=false;hidden=null;showScore();
+ });
+};
+
+window.__t={run:async v=>{await submit(v)},buf:()=>BUF[os],setOs:x=>$(`[data-os=${x}]`).click(),setFault:f=>{fault=f}};
+chips();sync();
+})();
+</script>
+<script src="../assets/nav.js"></script>
+</body>
+</html>
