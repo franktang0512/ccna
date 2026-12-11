@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>實作 12：ACL 存取控制清單</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+.doc{max-width:1180px}
+.fig{overflow-x:auto;margin:6px 0 4px}
+.fig svg{display:block;width:100%;min-width:620px;max-width:900px;height:auto;margin:0 auto}
+.fig text{font:600 15px Figtree,"Noto Sans TC",sans-serif;fill:var(--ink)}
+.fig text.m{font:12.5px "JetBrains Mono",monospace;fill:var(--mute)}
+.fig text.cut{font:700 13px Figtree,"Noto Sans TC",sans-serif;fill:var(--red)}
+.fig .nd rect{fill:var(--bg);stroke:var(--ink);stroke-width:2}
+.fig .nd{cursor:pointer}
+.fig .nd.sel rect{stroke:var(--red);stroke-width:4}
+.fig .nd.pc rect{fill:var(--zA);stroke:var(--blue)}
+.fig .nd.isp rect{fill:var(--panel);stroke:var(--mute);stroke-dasharray:5 4}
+.fig .nd.np{cursor:default}
+.fig line{stroke:var(--ink);stroke-width:3}
+.fig line.off{stroke:var(--red);stroke-dasharray:8 7}
+.fig line.path{stroke:var(--ok);stroke-width:8;opacity:.55}
+.cuts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 12px}
+.cuts b{font-size:14px;margin-right:4px}
+.cuts button{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600;font-size:14px}
+.cuts button.on{background:var(--red);border-color:var(--red);color:#fff}
+.labgrid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:900px){.labgrid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border-radius:14px;padding:16px}
+.dev{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.dev button{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600}
+.dev button.pc{font-size:14px}
+.dev button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.term{background:#0b0e13;color:#d6dde7;border-radius:12px;padding:12px 14px;font:14px/1.5 "JetBrains Mono",monospace;height:440px;overflow:auto;cursor:text}
+.term:focus-within{outline:2px solid var(--blue)}
+.term pre{margin:0;white-space:pre-wrap;word-break:break-all;font:inherit;background:none;padding:0;color:inherit}
+.inl{display:flex;align-items:baseline}
+.inl span{white-space:pre;color:#fff}
+.inl input{flex:1;min-width:0;background:none;border:0;color:#fff;font:16px "JetBrains Mono",monospace;padding:0;outline:none;caret-color:#ffb400}
+.keys{font-size:13px;color:var(--mute);margin:8px 0 0}
+.prog{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.prog h3{margin:0}
+.prog span{color:var(--mute);font-size:14px;white-space:nowrap}
+.bar{height:8px;background:var(--rule);border-radius:4px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .4s}
+.tasks{list-style:none;margin:6px 0 0;padding:0}
+.tasks .grp{font-size:13px;font-weight:800;color:var(--mute);padding:12px 0 2px;display:block}
+.tasks li.t{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--rule)}
+.chk{width:24px;height:24px;border-radius:50%;border:2px solid var(--mute);display:grid;place-items:center;margin-top:2px}
+.tasks li.ok .chk{background:var(--ok);border-color:var(--ok)}
+.tasks li.ok .chk::after{content:"";width:10px;height:6px;border:solid #fff;border-width:0 0 2.5px 2.5px;transform:translateY(-1px) rotate(-45deg)}
+.tasks li.ok .tt{color:var(--mute)}
+.tasks details summary{cursor:pointer;color:var(--blue);font-size:14px}
+.tasks details pre{background:var(--bg);border-radius:8px;padding:8px 10px;margin:6px 0 0;font:13px/1.5 "JetBrains Mono",monospace;overflow-x:auto}
+.diag{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--bg)}
+.diag h4{margin:0 0 4px;font-size:15px}
+.diag p{margin:6px 0 0;font-size:15px}
+.chip{display:inline-block;padding:1px 10px;border-radius:999px;font-size:13px;font-weight:700;color:#fff;margin-right:6px}
+.chip.y{background:var(--ok)}
+.chip.n{background:var(--red)}
+.win{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--ok);color:#fff;font-weight:600}
+.pbtn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600;margin-top:14px}
+.fig .nd.srv rect{fill:var(--zB);stroke:var(--amber)}
+.fig .nd.gst rect{stroke:var(--red)}
+.fig text.acl{font:700 12.5px "JetBrains Mono",monospace;fill:var(--red);paint-order:stroke;stroke:var(--bg);stroke-width:5px}
+.fig line.blk{stroke:var(--red);stroke-width:7;opacity:.5}
+.ev{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--bg)}
+.ev h4{margin:0 0 6px;font-size:15px}
+.ev .pk{font:13px "JetBrains Mono",monospace;color:var(--mute);margin-bottom:6px}
+.ev .blk{margin:8px 0 0}
+.ev .blk b{font-size:14px}
+.ev ol{list-style:none;margin:4px 0 0;padding:0;font:13px/1.6 "JetBrains Mono",monospace}
+.ev li{padding:2px 8px;border-radius:6px;opacity:0;transition:opacity .2s}
+.ev li.show{opacity:1}
+.ev li.no{color:var(--mute)}
+.ev li.hitp{background:var(--ok);color:#fff}
+.ev li.hitd{background:var(--red);color:#fff}
+.ev li.imp{font-style:italic}
+.demo select{min-height:44px;font:inherit;padding:0 10px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);max-width:100%}
+.demo button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600}
+</style>
+</head>
+<body data-root="../" data-page="labs/acl.html">
+<main class="doc">
+  <p class="crumb">CCNA 情境實作 · 實作 12</p>
+  <h1>ACL 存取控制清單</h1>
+  <p class="lead">稽核報告指出兩個問題：<b>訪客 Wi-Fi 可以直接連到公司內部電腦</b>，<b>財務伺服器所有員工都連得到</b>。你要在路由器上寫 ACL（Access Control List），像門口的警衛一樣，照清單一條一條檢查每個封包：符合就放行或擋下，都不符合就擋下。</p>
+
+  <div class="goal"><b>這個實作會練到</b>
+    <ul>
+      <li>ACL 的比對規則：由上往下、第一條符合就停、最後有一條看不見的 <b>deny any</b></li>
+      <li>標準 ACL（只看來源）和延伸 ACL（來源、目的、協定、埠號）</li>
+      <li>編號 ACL 和具名 ACL，用序號在中間插入規則</li>
+      <li><code>ip access-group</code> 套用在介面的 in / out 方向；放置的位置原則</li>
+      <li>用 <code>show access-lists</code> 的計數器確認規則有沒有作用</li>
+    </ul>
+  </div>
+
+  <h2>ACL 怎麼比對</h2>
+  <ol>
+    <li>封包從<b>第一行</b>開始比對。</li>
+    <li>符合某一行，就照那一行的動作（permit 放行 / deny 丟棄），<b>後面的不再看</b>。</li>
+    <li>全部都不符合：最後有一條看不見的 <code>deny any</code>（<b>隱含拒絕</b>），丟棄。所以一個只有 deny 的 ACL 會擋掉所有東西。</li>
+  </ol>
+  <p>位址用的是跟 OSPF 一樣的 <b>wildcard</b>：<code>10.1.10.0 0.0.0.255</code> 是整個網段，<code>host 10.1.10.20</code> 是一台（= wildcard 0.0.0.0），<code>any</code> 是全部（= 0.0.0.0 255.255.255.255）。</p>
+
+  <h3>試試看：逐行比對</h3>
+  <div class="try demo">
+    <pre class="cmd" id="dAcl"></pre>
+    <label>封包 <select id="dPk"></select></label> <button id="dGo">開始比對</button>
+    <div class="ev" id="dEv" aria-live="polite"><div class="pk">選一個封包，按「開始比對」。</div></div>
+  </div>
+
+  <h3>標準 vs 延伸</h3>
+  <div class="scroll"><table>
+    <thead><tr><th></th><th>標準 ACL</th><th>延伸 ACL</th></tr></thead>
+    <tbody>
+      <tr><td>編號</td><td>1～99、1300～1999</td><td>100～199、2000～2699</td></tr>
+      <tr><td>看什麼</td><td><b>只看來源 IP</b></td><td>來源、目的 IP、協定（ip/tcp/udp/icmp）、埠號</td></tr>
+      <tr><td>放在哪</td><td><b>靠近目的地</b>：因為它分不出目的地，放在來源端會把那個來源要去所有地方的流量都擋掉</td><td><b>靠近來源</b>：條件夠精確，早點擋掉，不浪費頻寬</td></tr>
+      <tr><td>寫法</td><td><code>access-list 10 permit host 10.1.10.20</code></td><td><code>access-list 110 permit tcp 10.1.10.0 0.0.0.255 host 10.1.50.10 eq 443</code></td></tr>
+    </tbody>
+  </table></div>
+  <p><b>具名 ACL</b>（<code>ip access-list extended GUEST</code>）用名字代替編號，比較好讀，而且可以用序號在中間插入或刪除單行。實務上幾乎都用具名的。</p>
+
+  <h3>in 還是 out？</h3>
+  <p>方向是站在<b>路由器</b>的角度：<code>in</code> 是封包從這個介面<b>進入</b>路由器時檢查，<code>out</code> 是封包從這個介面<b>離開</b>路由器時檢查。每個介面、每個方向只能套一個 ACL。</p>
+  <div class="note"><b>回程也會被檢查！</b>你 ping 別人，對方回的 echo-reply 也是一個封包，它經過路由器時一樣要通過 ACL。很多「ACL 設了之後什麼都不通」，就是只想到去程、忘了回程。</div>
+
+  <h2>動手實作</h2>
+  <p>R1 的介面和路由都設好了，目前沒有任何 ACL，大家都連得到彼此。財務伺服器 10.1.50.10 有兩個服務：<b>報表網站</b>（HTTPS，TCP 443）和<b>檔案分享</b>（SMB，TCP 445）。在電腦上可以用 <code>ping</code>、<code>curl https://IP</code>、<code>net use \\IP</code>、<code>curl http://example.com</code> 測試。</p>
+
+  <div class="tool">
+    <div class="fig"><svg id="net" viewBox="0 0 780 360" role="img" aria-label="拓樸：R1 的 G0/0 接員工和主管，G0/1 接訪客，G0/2 接財務伺服器，S0/1/0 接網際網路"></svg></div>
+    <div class="labgrid">
+      <div>
+        <div class="dev" role="tablist" aria-label="選擇裝置" id="devs"></div>
+        <div class="term" id="term">
+          <pre id="out"></pre>
+          <form class="inl" id="cli"><span id="pr"></span><input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="輸入指令"></form>
+        </div>
+        <p class="keys" id="keys"></p>
+      </div>
+      <div class="card">
+        <div class="prog"><h3>任務</h3><span id="cnt"></span></div>
+        <div class="bar"><i id="barI"></i></div>
+        <div class="win" id="win" hidden>全部完成！訪客只能上網、財務伺服器依身分開放不同服務，而且你用計數器確認了每條規則真的有作用。</div>
+        <ul class="tasks" id="tasks"></ul>
+        <div class="diag"><h4>說明</h4><div id="diagB"></div></div>
+        <div class="ev" id="ev"><h4>ACL 比對過程</h4><div class="pk">封包經過有套 ACL 的介面時，會在這裡逐行顯示比對結果。</div></div>
+        <button class="pbtn" id="reset">重設實驗</button>
+      </div>
+    </div>
+  </div>
+
+  <h2>常用指令整理</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>目的</th><th>指令</th></tr></thead>
+    <tbody>
+      <tr><td>標準編號 ACL</td><td><code>access-list 10 permit host 10.1.10.20</code></td></tr>
+      <tr><td>延伸具名 ACL</td><td><code>ip access-list extended GUEST</code> → <code>deny ip 10.1.30.0 0.0.0.255 10.0.0.0 0.255.255.255</code> → <code>permit ip 10.1.30.0 0.0.0.255 any</code></td></tr>
+      <tr><td>在中間插一行</td><td>進入具名 ACL 後 <code>15 permit …</code>（序號 15 會排在 10 和 20 之間）</td></tr>
+      <tr><td>刪一行</td><td>具名 ACL 裡 <code>no 15</code></td></tr>
+      <tr><td>套用</td><td><code>interface g0/1</code> → <code>ip access-group GUEST in</code></td></tr>
+      <tr><td>檢查</td><td><code>show access-lists</code>（看 matches 計數）、<code>show ip interface g0/1</code>、<code>clear access-list counters</code></td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><b>危險指令：</b>對編號 ACL 下 <code>no access-list 10 permit host 10.1.10.20</code>，IOS 會<b>刪掉整個 ACL 10</b>，不是只刪那一行。要改單行，用 <code>ip access-list standard 10</code> 進去，再用 <code>no 序號</code>。</div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>由上往下、第一條符合就停、最後隱含 deny any。所以順序很重要：精確的寫前面，範圍大的寫後面。</li>
+      <li>標準 ACL 只看來源，放靠近目的地；延伸 ACL 看來源、目的、協定、埠號，放靠近來源。</li>
+      <li>in / out 是站在路由器的角度；每個介面每個方向一個 ACL。回程流量也會被檢查。</li>
+      <li>套用一個不存在的 ACL，等於沒有 ACL（全部放行）。</li>
+      <li>路由器自己產生的封包（例如從路由器 ping）不受 outbound ACL 檢查。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="2" data-e="第一條 deny host 10.1.10.20 就符合了，比對停止，後面的 permit 不會被看到。"><p>1. ACL 依序是「deny host 10.1.10.20」、「permit 10.1.10.0 0.0.0.255」，10.1.10.20 送來的封包會？</p><button>放行，因為第二條 permit 整個網段</button><button>先擋再放</button><button>丟棄</button></div>
+    <div class="q" data-a="0" data-e="所有 ACL 最後都有隱含的 deny any，只有 deny 沒有 permit 的 ACL 會擋掉一切。"><p>2. 一個 ACL 只有一行「deny 10.1.30.0 0.0.0.255」，套用後其他網段的流量會？</p><button>全部被擋，因為最後有隱含的 deny any</button><button>全部放行</button><button>只放行 10.1.10.0</button></div>
+    <div class="q" data-a="1" data-e="標準 ACL 只看來源，放在靠近目的地才不會誤擋同一來源去其他地方的流量。"><p>3. 標準 ACL 應該放在哪裡？</p><button>靠近來源</button><button>靠近目的地</button><button>哪裡都一樣</button></div>
+    <div class="q" data-a="2" data-e="SMB 是 TCP 445，需要延伸 ACL 才能指定協定和埠號。"><p>4. 要允許員工連伺服器的 HTTPS 但不允許 SMB，要用？</p><button>標準 ACL</button><button>兩個標準 ACL</button><button>延伸 ACL，指定 tcp 和埠號</button></div>
+    <div class="q" data-a="0" data-e="in 是封包從這個介面進入路由器時檢查。訪客的封包從 G0/1 進入 R1。"><p>5. 要擋訪客網段（接在 G0/1）送出的封包，延伸 ACL 應該套在？</p><button>G0/1 in</button><button>G0/1 out</button><button>G0/0 in</button></div>
+  </div>
+</main>
+<script src="../assets/ios.js"></script>
+<script>
+(()=>{
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait=ms=>new Promise(r=>setTimeout(r,reduce?Math.min(ms,50):ms));
+const ip2n=s=>{const p=String(s).trim().split('.');if(p.length!==4)return null;let n=0;for(const x of p){if(!/^\d{1,3}$/.test(x)||+x>255)return null;n=n*256+(+x)}return n};
+const n2ip=n=>[24,16,8,0].map(b=>(n>>>b)&255).join('.');
+const maskOk=m=>{const n=ip2n(m);if(n===null)return false;const inv=(~n)>>>0;return ((inv+1)&inv)===0};
+const clone=o=>JSON.parse(JSON.stringify(o));
+const wcMatch=(ip,net,wc)=>{const keep=(~ip2n(wc))>>>0;return ((ip2n(ip)&keep)>>>0)===((ip2n(net)&keep)>>>0)};
+
+/* ---------- ACE ---------- */
+const PORTN={www:80,domain:53,telnet:23,ftp:21,smtp:25,pop3:110};
+const PORTS2N={80:'www',53:'domain',23:'telnet',21:'ftp',25:'smtp',110:'pop3'};
+function parseAddr(t,i,std){
+ const w=(t[i]||'').toLowerCase();
+ if(w==='any')return{a:{net:'0.0.0.0',wc:'255.255.255.255'},i:i+1};
+ if(w==='host'){if(ip2n(t[i+1])===null)return{err:i+1};return{a:{net:t[i+1],wc:'0.0.0.0'},i:i+2}}
+ if(ip2n(t[i])===null)return{err:i};
+ if(t[i+1]!==undefined&&ip2n(t[i+1])!==null)return{a:{net:t[i],wc:t[i+1]},i:i+2};
+ if(std)return{a:{net:t[i],wc:'0.0.0.0'},i:i+1};
+ return{err:i+1};
+}
+function parsePort(t,i){
+ const w=(t[i]||'').toLowerCase();
+ if(!['eq','gt','lt','neq','range'].includes(w))return{i};
+ const pv=x=>{if(x===undefined)return null;const l=x.toLowerCase();if(PORTN[l])return PORTN[l];return /^\d+$/.test(x)&&+x<=65535?+x:null};
+ if(w==='range'){const a=pv(t[i+1]),b=pv(t[i+2]);if(a===null||b===null)return{err:i+1};return{p:{op:'range',a,b},i:i+3}}
+ const a=pv(t[i+1]);if(a===null)return{err:i+1,bad:t[i+1]};return{p:{op:w,a},i:i+2};
+}
+/* 回傳 {ace} 或 {err:token index, why} */
+function parseAce(toks,std){
+ const t=toks;let i=0;const act=(t[0]||'').toLowerCase();
+ if(act!=='permit'&&act!=='deny')return{err:0};
+ i=1;const ace={act};
+ if(std){const s=parseAddr(t,i,true);if(s.err!==undefined)return{err:s.err};ace.src=s.a;i=s.i;if(t[i]&&t[i].toLowerCase()==='log')i++;if(i<t.length)return{err:i};return{ace}}
+ const pr=(t[i]||'').toLowerCase();if(!['ip','tcp','udp','icmp'].includes(pr))return{err:i};ace.proto=pr;i++;
+ let s=parseAddr(t,i,false);if(s.err!==undefined)return{err:s.err};ace.src=s.a;i=s.i;
+ if(pr==='tcp'||pr==='udp'){const p=parsePort(t,i);if(p.err!==undefined)return{err:p.err,why:p.bad};ace.sp=p.p;i=p.i}
+ s=parseAddr(t,i,false);if(s.err!==undefined)return{err:s.err};ace.dst=s.a;i=s.i;
+ if(pr==='tcp'||pr==='udp'){const p=parsePort(t,i);if(p.err!==undefined)return{err:p.err,why:p.bad};ace.dp=p.p;i=p.i}
+ if(pr==='icmp'&&t[i]&&['echo','echo-reply'].includes(t[i].toLowerCase())){ace.icmp=t[i].toLowerCase();i++}
+ if(t[i]&&t[i].toLowerCase()==='log')i++;
+ if(i<t.length)return{err:i};
+ return{ace};
+}
+const normA=a=>({net:n2ip((ip2n(a.net)&~ip2n(a.wc))>>>0),wc:a.wc});
+const aTxt=(a,std)=>a.wc==='255.255.255.255'?'any':a.wc==='0.0.0.0'?(std?a.net:`host ${a.net}`):`${a.net} ${a.wc}`;
+const pTxt=p=>!p?'':p.op==='range'?` range ${p.a} ${p.b}`:` ${p.op} ${PORTS2N[p.a]||p.a}`;
+const aceTxt=(e,std)=>std?`${e.act} ${aTxt(e.src,true)}`:`${e.act} ${e.proto} ${aTxt(e.src)}${pTxt(e.sp)} ${aTxt(e.dst)}${pTxt(e.dp)}${e.icmp?' '+e.icmp:''}`;
+const portOk=(p,v)=>!p||(p.op==='eq'?v===p.a:p.op==='gt'?v>p.a:p.op==='lt'?v<p.a:p.op==='neq'?v!==p.a:v>=p.a&&v<=p.b);
+function aceMatch(e,pk,std){
+ if(!wcMatch(pk.src,e.src.net,e.src.wc))return false;
+ if(std)return true;
+ if(e.proto!=='ip'&&e.proto!==pk.proto)return false;
+ if(!wcMatch(pk.dst,e.dst.net,e.dst.wc))return false;
+ if(e.proto==='tcp'||e.proto==='udp'){if(!portOk(e.sp,pk.sp)||!portOk(e.dp,pk.dp))return false}
+ if(e.icmp&&pk.icmp!==e.icmp)return false;
+ return true;
+}
+/* 逐行比對：回傳每一行的結果 */
+function evalAcl(acl,pk){
+ const rows=[];
+ for(const e of acl.lines){if(e.remark)continue;const m=aceMatch(e,pk,acl.std);rows.push({e,m});if(m)return{act:e.act,rows,hit:e}}
+ return{act:'deny',rows,implicit:true};
+}
+const pkTxt=pk=>`${pk.proto.toUpperCase()} ${pk.src}${pk.sp?':'+pk.sp:''} → ${pk.dst}${pk.dp?':'+pk.dp:''}${pk.icmp?' ('+pk.icmp+')':''}`;
+function renderEv(box,title,steps){
+ /* steps: [{pk,label,where,acl,res}] */
+ box.innerHTML=`<h4>${esc(title)}</h4>`;
+ const items=[];
+ for(const s of steps){
+  const d=document.createElement('div');d.className='blk';
+  d.innerHTML=`<div class="pk">${esc(s.label)}：${esc(pkTxt(s.pk))}</div><b>${esc(s.where)} · ACL ${esc(s.aclName)}</b>`;
+  const ol=document.createElement('ol');
+  for(const r of s.res.rows){const li=document.createElement('li');li.className=r.m?(r.e.act==='permit'?'hitp':'hitd'):'no';li.textContent=`${r.e.seq?r.e.seq+' ':''}${aceTxt(r.e,s.std)}  ${r.m?(r.e.act==='permit'?'✓ 符合 → 放行':'✓ 符合 → 丟棄'):'✗ 不符合'}`;ol.append(li);items.push(li)}
+  if(s.res.implicit){const li=document.createElement('li');li.className='hitd imp';li.textContent='（隱含）deny any  ✓ 前面都不符合 → 丟棄';ol.append(li);items.push(li)}
+  d.append(ol);box.append(d);
+ }
+ if(!steps.length){const d=document.createElement('div');d.className='pk';d.textContent='這次的封包沒有經過任何套了 ACL 的介面。';box.append(d)}
+ items.forEach((li,i)=>setTimeout(()=>li.classList.add('show'),reduce?0:180*i));
+}
+
+/* ---------- 觀念示範 ---------- */
+const DEMO={name:'GUEST',std:false,lines:[
+ {seq:10,act:'permit',proto:'udp',src:{net:'10.1.30.0',wc:'0.0.0.255'},dst:{net:'8.8.8.8',wc:'0.0.0.0'},dp:{op:'eq',a:53}},
+ {seq:20,act:'deny',proto:'ip',src:{net:'10.1.30.0',wc:'0.0.0.255'},dst:{net:'10.0.0.0',wc:'0.255.255.255'}},
+ {seq:30,act:'permit',proto:'tcp',src:{net:'10.1.30.0',wc:'0.0.0.255'},dst:{net:'0.0.0.0',wc:'255.255.255.255'},dp:{op:'eq',a:443}},
+ {seq:40,act:'permit',proto:'tcp',src:{net:'10.1.30.0',wc:'0.0.0.255'},dst:{net:'0.0.0.0',wc:'255.255.255.255'},dp:{op:'eq',a:80}}
+]};
+const DPK=[
+ ['訪客查 DNS（UDP 53 到 8.8.8.8）',{proto:'udp',src:'10.1.30.10',sp:51000,dst:'8.8.8.8',dp:53}],
+ ['訪客連公司內部電腦的分享（TCP 445）',{proto:'tcp',src:'10.1.30.10',sp:51001,dst:'10.1.10.10',dp:445}],
+ ['訪客上 HTTPS 網站',{proto:'tcp',src:'10.1.30.10',sp:51002,dst:'93.184.215.14',dp:443}],
+ ['訪客 ping 8.8.8.8',{proto:'icmp',src:'10.1.30.10',dst:'8.8.8.8',icmp:'echo'}],
+ ['員工電腦（10.1.10.10）上網',{proto:'tcp',src:'10.1.10.10',sp:51003,dst:'93.184.215.14',dp:443}]
+];
+$('#dAcl').textContent='ip access-list extended GUEST\n'+DEMO.lines.map(e=>` ${e.seq} ${aceTxt(e)}`).join('\n')+'\n （隱含）deny any';
+$('#dPk').innerHTML=DPK.map((p,i)=>`<option value="${i}">${p[0]}</option>`).join('');
+$('#dGo').onclick=()=>{const [l,pk]=DPK[+$('#dPk').value],res=evalAcl(DEMO,pk);
+ renderEv($('#dEv'),res.act==='permit'?'結果：放行':'結果：丟棄',[{pk,label:l,where:'套在訪客介面 in',aclName:'GUEST',std:false,res}]);
+ const tail=document.createElement('p');tail.style.margin='8px 0 0';
+ tail.textContent=+$('#dPk').value===3?'ping 沒有任何一行 permit icmp，一路比到最後被隱含 deny 擋掉。訪客想 ping 外面的話，要再加一行 permit icmp。':+$('#dPk').value===4?'員工的來源 IP 不在 10.1.30.0/24，每一行都不符合，被隱含 deny 擋掉。所以這個 ACL 只能套在訪客的介面，不能套在大家都會經過的地方。':+$('#dPk').value===0?'第 10 行就符合了，比對到此結束，後面的行不會再看。':+$('#dPk').value===1?'第 10 行目的地不是 8.8.8.8，不符合；第 20 行符合（目的 10.1.10.10 在 10.0.0.0/8 裡），丟棄。':'';
+ $('#dEv').append(tail);
+};
+
+/* ---------- 環境 ---------- */
+const M24='255.255.255.0';
+const RIF={'gi0/0':{ip:'10.1.10.1',n:'員工區'},'gi0/1':{ip:'10.1.30.1',n:'訪客區'},'gi0/2':{ip:'10.1.50.1',n:'財務區'},'se0/1/0':{ip:'203.0.113.2',n:'網際網路'}};
+const HOST={
+ EMP:{n:'員工電腦',ip:'10.1.10.10',if:'gi0/0',pc:1},
+ MGR:{n:'主管電腦',ip:'10.1.10.20',if:'gi0/0',pc:1},
+ GST:{n:'訪客筆電',ip:'10.1.30.10',if:'gi0/1',pc:1},
+ FIN:{n:'財務伺服器',ip:'10.1.50.10',if:'gi0/2',svc:{tcp:[443,445]}},
+ DNS:{n:'8.8.8.8',ip:'8.8.8.8',if:'se0/1/0',svc:{udp:[53]}},
+ WEB:{n:'example.com',ip:'93.184.215.14',if:'se0/1/0',svc:{tcp:[80,443]}}
+};
+const PCIDS=['EMP','MGR','GST'];
+const hostByIp=ip=>Object.keys(HOST).find(k=>HOST[k].ip===ip);
+const pName=k=>(k.startsWith('gi')?'GigabitEthernet':'Serial')+k.replace(/^(gi|se)/,'');
+const sh=k=>(k.startsWith('gi')?'G':'S')+k.replace(/^(gi|se)/,'');
+const KEY='ccna-l12-acl-v1';
+const freshR=()=>({hn:'R1',acl:{},ifs:{'gi0/0':{in:'',out:''},'gi0/1':{in:'',out:''},'gi0/2':{in:'',out:''},'se0/1/0':{in:'',out:''}}});
+const fresh=()=>({run:freshR(),start:null,done:{},last:null});
+const load=()=>{try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.run&&j.run.acl)return j}catch(e){}return null};
+let S=load()||fresh();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const R=()=>S.run;
+const last=(title,ok,why)=>{S.last={title,ok,why}};
+
+/* ---------- 封包經過路由器 ---------- */
+function ifOf(ip){const h=hostByIp(ip);if(h)return HOST[h].if;const r=Object.keys(RIF).find(k=>RIF[k].ip===ip);if(r)return{router:r};return 'se0/1/0'}
+/* 檢查一個封包經過 R1：進入介面 in → 離開介面 out */
+function pass(pk,count){
+ const steps=[];
+ const inI=ifOf(pk.src),outI=ifOf(pk.dst);
+ const chk=(k,dir,label)=>{
+  const name=R().ifs[k][dir];if(!name)return true;
+  const acl=R().acl[name];
+  if(!acl||!acl.lines.filter(e=>!e.remark).length){return true}
+  const res=evalAcl(acl,pk);
+  if(count){if(res.hit)res.hit.hits=(res.hit.hits||0)+count}
+  steps.push({pk,label,where:`${sh(k)} ${dir}`,aclName:name,std:acl.std,res,k,dir});
+  return res.act==='permit';
+ };
+ const fromRouter=typeof inI==='object',toRouter=typeof outI==='object';
+ if(!fromRouter&&!chk(inI,'in','封包'))return{ok:false,steps,at:[inI,'in']};
+ if(!toRouter&&!fromRouter&&!chk(outI,'out','封包'))return{ok:false,steps,at:[outI,'out']};
+ return{ok:true,steps};
+}
+/* 一次完整的來回：去程 + 回程 */
+function flow(src,dst,proto,dp,count){
+ const sp=proto==='icmp'?null:49152+Math.floor(Math.random()*1000);
+ const go={proto,src,dst,sp,dp,icmp:proto==='icmp'?'echo':undefined};
+ const a=pass(go,count);
+ a.steps.forEach(s=>s.label='去程');
+ if(!a.ok)return{ok:false,dir:'去程',steps:a.steps,at:a.at,pk:go};
+ const h=hostByIp(dst),toR=typeof ifOf(dst)==='object';
+ if(!toR){
+  if(!h)return{ok:false,steps:a.steps,none:true};
+  if(proto!=='icmp'&&!(HOST[h].svc&&(HOST[h].svc[proto]||[]).includes(dp)))return{ok:false,steps:a.steps,closed:true,pk:go};
+ }
+ const back={proto,src:dst,dst:src,sp:dp,dp:sp,icmp:proto==='icmp'?'echo-reply':undefined};
+ const b=pass(back,count);b.steps.forEach(s=>s.label='回程');
+ return{ok:b.ok,dir:b.ok?null:'回程',steps:[...a.steps,...b.steps],at:b.at,pk:b.ok?null:back};
+}
+function explain(r,who,what){
+ if(r.ok)return null;
+ if(r.none)return `沒有 ${what} 這台主機。`;
+ if(r.closed)return `封包到了，但對方沒有開這個服務（埠 ${r.pk.dp}）。`;
+ const s=r.steps[r.steps.length-1],k=s.k,dir=s.dir,line=s.res.hit?`的第 ${s.res.hit.seq} 行「${aceTxt(s.res.hit,s.std)}」`:' 最後的隱含 deny any ';
+ let msg=`${r.dir}的封包在 R1 ${sh(k)} ${dir} 方向被 ACL ${s.aclName}${line}擋下。`;
+ if(r.dir==='回程')msg+=` 去程其實過了，但對方的回應（${pkTxt(r.pk)}）也要通過 ACL。檢查這個 ACL 的方向：是不是套反了，或少了讓回程通過的規則？`;
+ if(s.res.implicit&&s.res.rows.length&&r.dir!=='回程')msg+=' 前面每一行都不符合。別忘了最後有一條看不見的 deny any。';
+ return msg;
+}
+
+/* ---------- running-config ---------- */
+function runText(c){
+ const L=['!','version 15.4','service timestamps log datetime msec','!',`hostname ${c.hn}`,'!','no ip domain lookup','!'];
+ for(const [k,x] of Object.entries(c.ifs)){L.push(`interface ${pName(k)}`,` ip address ${RIF[k].ip} ${k.startsWith('se')?'255.255.255.252':M24}`);if(x.in)L.push(` ip access-group ${x.in} in`);if(x.out)L.push(` ip access-group ${x.out} out`);L.push('!')}
+ L.push('ip route 0.0.0.0 0.0.0.0 203.0.113.1','!');
+ for(const [n,a] of Object.entries(c.acl)){
+  if(a.numbered){for(const e of a.lines)L.push(e.remark?`access-list ${n} remark ${e.remark}`:`access-list ${n} ${aceTxt(e,a.std)}`)}
+  else{L.push(`ip access-list ${a.std?'standard':'extended'} ${n}`);for(const e of a.lines)L.push(e.remark?` remark ${e.remark}`:` ${aceTxt(e,a.std)}`)}
+ }
+ L.push('!','line con 0','line vty 0 4',' login','!','end');
+ return L.join('\n');
+}
+function showAcl(o,only){
+ for(const [n,a] of Object.entries(R().acl)){
+  if(only&&n!==only)continue;
+  o(`${a.std?'Standard':'Extended'} IP access list ${n}`);
+  for(const e of a.lines){if(e.remark)continue;o(`    ${e.seq} ${aceTxt(e,a.std)}${e.hits?` (${e.hits} match${e.hits>1?'es':''})`:''}`)}
+ }
+}
+
+/* ---------- 指令表 ---------- */
+const C=[];const add=(m,p,f)=>C.push({m:m.split(','),p,f});
+const DESC={'enable':'進入特權模式','disable':'回到使用者模式','exit':'離開 / 回到上一層','end':'回到特權模式','configure':'進入設定模式','configure terminal':'從終端機設定',
+ 'ping':'測試連線','show':'顯示資訊','show running-config':'目前執行中的設定','show startup-config':'NVRAM 裡的開機設定','show access-lists':'所有 ACL 和比對次數','show ip':'IP 相關資訊','show ip access-lists':'所有 IP ACL',
+ 'show ip interface':'介面詳細資訊（含套用的 ACL）','show ip interface brief':'精簡列表','clear':'清除','clear access-list':'ACL','clear access-list counters':'把 matches 計數歸零',
+ 'copy':'複製檔案','copy running-config':'目前的設定','startup-config':'開機設定（NVRAM）','write':'寫入 NVRAM','write memory':'寫入 NVRAM',
+ 'access-list':'編號 ACL（1-99 標準、100-199 延伸）','ip access-list':'具名 ACL','standard':'標準：只看來源','extended':'延伸：來源、目的、協定、埠號',
+ 'permit':'符合就放行','deny':'符合就丟棄','remark':'註解','ip access-group':'把 ACL 套到介面','in':'封包進入路由器時檢查','out':'封包離開路由器時檢查',
+ 'interface':'選擇介面','ip':'IP 設定','no':'取消某項設定','do':'在設定模式執行特權指令'};
+const ARGD={'access-list <1-199>':'1-99 標準，100-199 延伸','access-list <1-199> permit LINE':'標準：來源（host X / 網段 wildcard / any）；延伸：協定 來源 [eq 埠] 目的 [eq 埠]',
+ 'access-list <1-199> deny LINE':'同上','permit LINE':'標準：來源；延伸：協定 來源 [eq 埠] 目的 [eq 埠]','deny LINE':'同上','ip access-list standard WORD':'ACL 名稱','ip access-list extended WORD':'ACL 名稱，例如 GUEST',
+ 'ip access-group WORD':'ACL 名稱或編號','<1-2147483647>':'序號（決定插在哪裡）'};
+function ifKey(w){const m=String(w).toLowerCase().match(/^([a-z]+)(\d+\/\d+(?:\/\d+)?)$/);if(!m)return null;if('gigabitethernet'.startsWith(m[1]))return 'gi'+m[2];if('serial'.startsWith(m[1]))return 'se'+m[2];return null}
+const P=IOSParser({C,DESC,ARGD,ARG:{INTF:{ok:w=>!!ifKey(w),d:'介面，例如 g0/1'}},doModes:['config','if','std','ext'],ifTypes:['gigabitethernet','serial']});
+const PROMPT={user:'>',priv:'#',config:'(config)#',if:'(config-if)#',std:'(config-std-nacl)#',ext:'(config-ext-nacl)#'};
+const rp=ctx=>R().hn+PROMPT[ctx.mode];
+const o2=(ctx,...l)=>l.forEach(x=>ctx.out(x));
+const bad=(ctx,line,col,why)=>{ctx.out(' '.repeat(rp(ctx).length+col)+'^');ctx.out("% Invalid input detected at '^' marker.");ctx.out('');if(why)last('ACL 語法',false,why)};
+const tokPos=(line,start)=>{const r=[];const re=/\S+/g;let m;while((m=re.exec(line)))if(m.index>=start)r.push(m);return r};
+
+add('user','enable',(a,ctx)=>{ctx.mode='priv'});
+add('priv','enable',()=>{});
+add('priv','disable',(a,ctx)=>{ctx.mode='user'});
+add('user,priv','exit',(a,ctx)=>{o2(ctx,'','R1 con0 is now available','','Press RETURN to get started.','');ctx.mode='user'});
+add('priv','configure terminal',(a,ctx)=>{ctx.out('Enter configuration commands, one per line.  End with CNTL/Z.');ctx.mode='config'});
+add('config,if,std,ext','end',(a,ctx)=>{ctx.mode='priv';o2(ctx,'','%SYS-5-CONFIG_I: Configured from console by console','')});
+add('config','exit',(a,ctx)=>{ctx.mode='priv'});
+add('if,std,ext','exit',(a,ctx)=>{ctx.mode='config'});
+const shAcl=(a,ctx)=>{showAcl(ctx.out);ctx.out('');S.done.shacl=Object.values(R().acl).some(x=>x.lines.some(e=>e.hits));last('show access-lists',true,Object.keys(R().acl).length?'每一行後面的 (N matches) 是被這行比對到的封包數。一直是 0 的規則，可能是位置不對、方向套反、或被前面的行搶先比對了。':'還沒有任何 ACL。')};
+add('user,priv','show access-lists',shAcl);add('user,priv','show ip access-lists',shAcl);
+add('user,priv','show access-lists WORD',(a,ctx)=>{showAcl(ctx.out,a[0]);ctx.out('')});
+add('priv','clear access-list counters',(a,ctx)=>{for(const x of Object.values(R().acl))for(const e of x.lines)e.hits=0});
+add('user,priv','show ip interface brief',(a,ctx)=>{ctx.out('Interface              IP-Address      OK? Method Status                Protocol');for(const k of Object.keys(RIF))ctx.out(pName(k).padEnd(23)+RIF[k].ip.padEnd(16)+'YES manual up                    up');ctx.out('')});
+add('user,priv','show ip interface INTF',(a,ctx)=>{const k=ifKey(a[0]);if(!RIF[k]){o2(ctx,'%Invalid interface','');return}const x=R().ifs[k];
+ o2(ctx,`${pName(k)} is up, line protocol is up`,`  Internet address is ${RIF[k].ip}/${k.startsWith('se')?30:24}`,'  Broadcast address is 255.255.255.255','  MTU is 1500 bytes','  Helper address is not set',`  Outgoing access list is ${x.out||'not set'}`,`  Inbound  access list is ${x.in||'not set'}`,'  Proxy ARP is enabled','');
+ last(`show ip interface ${sh(k)}`,true,`Outgoing / Inbound access list 這兩行告訴你這個介面兩個方向各套了哪個 ACL。${(x.in&&!R().acl[x.in])||(x.out&&!R().acl[x.out])?'注意：套用的 ACL 不存在，等於沒有 ACL，全部放行。':''}`)});
+add('priv','show running-config',(a,ctx)=>{const t=runText(R());o2(ctx,'Building configuration...','',`Current configuration : ${t.length} bytes`,t,'')});
+add('priv','show startup-config',(a,ctx)=>{if(S.start){const t=runText(S.start);o2(ctx,`Using ${t.length} out of 262136 bytes`,t,'')}else o2(ctx,'startup-config is not present','')});
+const doSave=ctx=>{o2(ctx,'Building configuration...','[OK]','');S.start=clone(R())};
+add('priv','copy running-config startup-config',(a,ctx)=>{ctx.ask={prompt:'Destination filename [startup-config]? ',cb:()=>doSave(ctx)}});
+add('priv','write',(a,ctx)=>doSave(ctx));add('priv','write memory',(a,ctx)=>doSave(ctx));
+add('user,priv','ping A.B.C.D',(a,ctx)=>rPing(ctx,a[0]));
+
+/* 加入一行 ACE */
+function addAce(ctx,name,std,numbered,body,startCol,seq){
+ const toks=tokPos(ctx.line,startCol).map(m=>m[0]),pos=tokPos(ctx.line,startCol).map(m=>m.index);
+ const r=parseAce(toks,std);
+ if(r.err!==undefined){
+  const why=r.why?`埠號「${r.why}」看不懂。最保險的寫法是直接寫數字，例如 eq 443。`:std?'標準 ACL 只能寫來源：host 10.1.10.20、10.1.10.0 0.0.0.255 或 any。不能寫協定、目的地或埠號，要那些請用延伸 ACL（100-199 或 ip access-list extended）。':'延伸 ACL 的順序是：permit/deny 協定 來源 [eq 埠] 目的 [eq 埠]。網段要接 wildcard，單台主機用 host，全部用 any。';
+  bad(ctx,ctx.line,pos[r.err]!==undefined?pos[r.err]:ctx.line.length,why);return false;
+ }
+ const e=r.ace,notes=[];
+ for(const k of ['src','dst']){if(!e[k])continue;const a=e[k];
+  if(maskOk(a.wc)&&a.wc!=='0.0.0.0'&&a.wc!=='255.255.255.255'&&(ip2n(a.wc)>>>31))notes.push(`${a.wc} 看起來是子網路遮罩，不是 wildcard！ACL 會把它當 wildcard 用，結果跟你想的完全不一樣。/24 的 wildcard 是 0.0.0.255。`);
+  const n=normA(a);if(n.net!==a.net){notes.push(`${a.net} ${a.wc} 的主機位元不是 0，IOS 自動改成 ${n.net}。`);e[k]=n}}
+ const acl=R().acl[name]=R().acl[name]||{std,numbered,lines:[]};
+ if(seq!==undefined){if(acl.lines.some(x=>x.seq===seq)){o2(ctx,'% Duplicate sequence number','');return false}e.seq=seq}
+ else e.seq=(acl.lines.length?Math.max(...acl.lines.map(x=>x.seq)):0)+10;
+ acl.lines.push(e);acl.lines.sort((a,b)=>a.seq-b.seq);
+ const dup=acl.lines.find(x=>x!==e&&!x.remark&&x.seq<e.seq&&covers(x,e,std));
+ if(dup)notes.push(`這一行永遠不會被比對到：前面的第 ${dup.seq} 行「${aceTxt(dup,std)}」已經涵蓋了它。比較精確的規則要放前面。`);
+ last(`ACL ${name} 第 ${e.seq} 行`,!notes.length,notes.length?notes.join(' '):`加入：${aceTxt(e,std)}。${R().ifs&&Object.values(R().ifs).some(x=>x.in===name||x.out===name)?'':'別忘了用 ip access-group 套到介面上，沒套用的 ACL 不會有任何作用。'}`);
+ return true;
+}
+/* x 是否完全涵蓋 e（簡化判斷） */
+function covers(x,e,std){
+ const inA=(big,small)=>{const bw=ip2n(big.wc),sw=ip2n(small.wc);return ((bw|sw)>>>0)===bw&&wcMatch(small.net,big.net,big.wc)};
+ if(!inA(x.src,e.src))return false;if(std)return true;
+ if(x.proto!=='ip'&&x.proto!==e.proto)return false;if(!inA(x.dst,e.dst))return false;
+ if(x.sp||x.dp){if(JSON.stringify(x.sp||null)!==JSON.stringify(e.sp||null)||JSON.stringify(x.dp||null)!==JSON.stringify(e.dp||null))return false}
+ return true;
+}
+add('config','access-list <1-199> permit LINE',(a,ctx)=>numAce(a,ctx));
+add('config','access-list <1-199> deny LINE',(a,ctx)=>numAce(a,ctx));
+function numAce(a,ctx){
+ const n=+a[0];if(n>=1&&n<=99||n>=100&&n<=199){}
+ const std=n<=99,name=String(n),ex=R().acl[name];
+ if(ex&&!ex.numbered&&ex.std!==std){o2(ctx,'% 這個編號已經被別種 ACL 用了。','');return}
+ const t=tokPos(ctx.line,0);addAce(ctx,name,std,true,null,t[2].index);
+}
+add('config','access-list <1-199> remark LINE',(a,ctx)=>{const n=a[0],std=+n<=99;const acl=R().acl[n]=R().acl[n]||{std,numbered:true,lines:[]};acl.lines.push({remark:a[1],seq:(acl.lines.length?Math.max(...acl.lines.map(x=>x.seq)):0)+10})});
+const delNum=(a,ctx,partial)=>{const n=a[0];if(!R().acl[n])return;delete R().acl[n];last(`no access-list ${n}`,!partial,partial?`小心！對編號 ACL 下 no access-list ${n} ……，IOS 不管你後面寫什麼，會把整個 ACL ${n} 刪掉。要刪單行，請用 ip access-list ${+n<=99?'standard':'extended'} ${n} 進去，再 no 序號。`:`ACL ${n} 整個刪除了。介面上如果還套著它，等於沒有 ACL（全部放行）。`)};
+add('config','no access-list <1-199>',(a,ctx)=>delNum(a,ctx,false));
+add('config','no access-list <1-199> LINE',(a,ctx)=>delNum(a,ctx,true));
+const enterNamed=(ctx,name,std)=>{const ex=R().acl[name];
+ if(/^\d+$/.test(name)){const n=+name;if((std&&!(n>=1&&n<=99))||(!std&&!(n>=100&&n<=199))){o2(ctx,`% Invalid access list name.`,'');return}}
+ if(ex&&ex.std!==std){o2(ctx,`% A named ${ex.std?'standard':'extended'} IP access list with this name already exists`,'');return}
+ if(!ex)R().acl[name]={std,numbered:/^\d+$/.test(name),lines:[]};
+ ctx.acl=name;ctx.mode=std?'std':'ext'};
+add('config','ip access-list standard WORD',(a,ctx)=>enterNamed(ctx,a[0],true));
+add('config','ip access-list extended WORD',(a,ctx)=>enterNamed(ctx,a[0],false));
+add('config','no ip access-list standard WORD',(a,ctx)=>{delete R().acl[a[0]]});
+add('config','no ip access-list extended WORD',(a,ctx)=>{delete R().acl[a[0]]});
+for(const md of ['std','ext']){
+ const std=md==='std';
+ add(md,'permit LINE',(a,ctx)=>{const t=tokPos(ctx.line,0);addAce(ctx,ctx.acl,std,R().acl[ctx.acl].numbered,null,t[0].index)});
+ add(md,'deny LINE',(a,ctx)=>{const t=tokPos(ctx.line,0);addAce(ctx,ctx.acl,std,R().acl[ctx.acl].numbered,null,t[0].index)});
+ add(md,'<1-2147483647> permit LINE',(a,ctx)=>{const t=tokPos(ctx.line,0);addAce(ctx,ctx.acl,std,R().acl[ctx.acl].numbered,null,t[1].index,+a[0])});
+ add(md,'<1-2147483647> deny LINE',(a,ctx)=>{const t=tokPos(ctx.line,0);addAce(ctx,ctx.acl,std,R().acl[ctx.acl].numbered,null,t[1].index,+a[0])});
+ add(md,'remark LINE',(a,ctx)=>{const acl=R().acl[ctx.acl];acl.lines.push({remark:a[0],seq:(acl.lines.length?Math.max(...acl.lines.map(x=>x.seq)):0)+10})});
+ add(md,'no <1-2147483647>',(a,ctx)=>{const acl=R().acl[ctx.acl],n=acl.lines.length;acl.lines=acl.lines.filter(x=>x.seq!==+a[0]);if(acl.lines.length<n)last(`刪除第 ${a[0]} 行`,true,`ACL ${ctx.acl} 的第 ${a[0]} 行刪掉了，其他行不受影響。這就是具名 ACL 方便的地方。`)});
+}
+add('config,if,std,ext','interface INTF',(a,ctx)=>{const k=ifKey(a[0]);if(!RIF[k]){o2(ctx,'%Invalid interface type and number','');return}ctx.cur=k;ctx.mode='if'});
+const apply=(ctx,name,dir)=>{
+ const k=ctx.cur,x=R().ifs[k];x[dir]=name;
+ const acl=R().acl[name];let msg=`ACL ${name} 套在 R1 ${sh(k)}（${RIF[k].n}）的 ${dir} 方向：封包${dir==='in'?'從這個介面進入':'從這個介面離開'}路由器時檢查。`;
+ if(!acl)msg+=` 注意：ACL ${name} 還不存在，現在等於沒有 ACL。`;
+ else if(acl.std&&k!=='gi0/2')msg+=' 標準 ACL 只看來源，一般放在靠近目的地的地方。放在這裡，會影響這些來源去「所有地方」的流量，確認一下是不是你要的。';
+ else if(!acl.std&&k==='gi0/1'&&dir==='out')msg+=' 從 G0/1 out 檢查的是「送往訪客」的封包，來源是網際網路或公司內部，不是訪客！要擋訪客送出的封包，應該套在 G0/1 in。';
+ last(`ip access-group ${name} ${dir}`,true,msg);
+};
+add('if','ip access-group WORD in',(a,ctx)=>apply(ctx,a[0],'in'));
+add('if','ip access-group WORD out',(a,ctx)=>apply(ctx,a[0],'out'));
+add('if','no ip access-group WORD in',(a,ctx)=>{R().ifs[ctx.cur].in=''});
+add('if','no ip access-group WORD out',(a,ctx)=>{R().ifs[ctx.cur].out=''});
+
+/* ---------- 終端機 ---------- */
+const BUF={},HIST={};let CT,dev='R1',hi=-1,busy=false,BLK=null,blkT=0;
+function initTerms(){
+ BUF.R1=[];HIST.R1=[];CT={mode:'user',cur:null,acl:null,ask:null,line:'',out:t=>{for(const l of String(t).split('\n'))BUF.R1.push(l)}};o2(CT,'','R1 con0 is now available','','Press RETURN to get started.','');
+ for(const id of PCIDS){BUF[id]=[`${HOST[id].n}（${HOST[id].ip}）`,'輸入 help 查看可用指令。',''];HIST[id]=[]}
+}
+initTerms();
+function execCtx(ctx,line){
+ if(ctx.ask){const a=ctx.ask;ctx.ask=null;ctx.out(a.prompt+line);a.cb(line);return}
+ const p0=rp(ctx);ctx.out(p0+line);ctx.line=line;
+ if(!line.trim())return;
+ if(/\?\s*$/.test(line)){$('#cmd').value=P.help(ctx.mode,line,ctx.out);return}
+ const r=P.exec(ctx.mode,line,p0.length,ctx.out,ctx);
+ if(r.bad!==undefined){r.caret();if(/access-group/i.test(line)&&ctx.mode!=='if')last('access-group 要在介面模式',false,'先 interface g0/1 進入介面，再 ip access-group 名稱 in。');else if(/access-list\s+(\d+)/i.test(line)&&+line.match(/access-list\s+(\d+)/i)[1]>199)last('ACL 編號',false,'這個模擬器支援 1-99（標準）和 100-199（延伸），或用具名 ACL。')}
+}
+function showEv(r,title){
+ if(r.steps.length){renderEv($('#ev'),title,r.steps);const b=r.steps.find(s=>s.res.act==='deny');BLK=b?{k:b.k,dir:b.dir}:null}
+ else{$('#ev').innerHTML=`<h4>${esc(title)}</h4><div class="pk">沒有經過任何套了 ACL 的介面。</div>`;BLK=null}
+ clearTimeout(blkT);blkT=setTimeout(()=>{BLK=null;draw()},7000);
+}
+const pcOut=(id,t)=>{for(const l of String(t).split('\n'))BUF[id].push(l)};
+function record(id,dst,proto,dp,r){
+ const h=hostByIp(dst);
+ if(h==='FIN'){
+  const applied=Object.values(R().ifs).some(x=>x.in||x.out);
+  if(r.ok&&!applied)S.done.open=1;
+  if(id==='MGR'&&dp===445&&r.ok&&applied)S.done.mgr445=1;
+  if(id==='EMP'&&!r.ok&&applied&&!r.closed)S.done.empBlock=1;
+  if(id==='EMP'&&dp===443&&r.ok&&applied)S.done.emp443=1;
+  if(id==='EMP'&&dp===445&&!r.ok&&!r.closed&&applied&&S.done.emp443)S.done.emp445=1;
+ }
+ if(id==='GST'){
+  if(h==='WEB'&&r.ok&&R().ifs['gi0/1'].in)S.done.gstWeb=1;
+  if(['EMP','MGR','FIN'].includes(h)&&!r.ok&&!r.closed&&R().ifs['gi0/1'].in)S.done.gstBlock=1;
+ }
+}
+async function pcPing(id,dst){
+ const o=t=>pcOut(id,t),X=HOST[id];
+ o(`Pinging ${dst} with 32 bytes of data:`);o('');
+ const known=hostByIp(dst)||Object.values(RIF).some(x=>x.ip===dst);
+ const r=known?flow(X.ip,dst,'icmp',null,4):{ok:false,steps:[],none:true};
+ busy=true;sync();
+ const blkIn=!r.ok&&r.steps.length&&r.dir==='去程';
+ for(let i=0;i<4;i++){await wait(220);o(r.ok?`Reply from ${dst}: bytes=32 time=2ms TTL=${hostByIp(dst)?127:255}`:blkIn?`Reply from ${RIF[HOST[id].if].ip}: Destination net unreachable.`:'Request timed out.')}
+ const rec=r.ok||blkIn;
+ o('');o(`Ping statistics for ${dst}:`);o(`    Packets: Sent = 4, Received = ${rec?4:0}, Lost = ${rec?0:4} (${rec?0:100}% loss),`);o('');
+ record(id,dst,'icmp',null,r);
+ last(`${X.n} ping ${dst}`,r.ok,r.ok?`通了。${r.steps.length?'經過的 ACL 都放行（見下方比對過程）。':'沒有經過任何 ACL。'}`:explain(r,X.n,dst)+(blkIn?' 被 ACL 擋下時，路由器會回 ICMP「Destination net unreachable」（administratively prohibited）。':''));
+ showEv(r,`${X.n} ping ${dst}`);
+ busy=false;refresh();
+}
+async function pcCurl(id,url){
+ const o=t=>pcOut(id,t),X=HOST[id];
+ const m=url.match(/^(https?):\/\/([^/:]+)(?::(\d+))?/i);if(!m){o('curl: (3) URL using bad/illegal format');o('');return}
+ const sch=m[1].toLowerCase(),host=m[2].toLowerCase(),port=m[3]?+m[3]:sch==='https'?443:80;
+ busy=true;sync();
+ let ip=host,steps=[];
+ if(ip2n(host)===null){
+  const d=flow(X.ip,'8.8.8.8','udp',53,1);steps=d.steps;
+  await wait(300);
+  if(!d.ok){o(`curl: (6) Could not resolve host: ${host}`);o('');last(`${X.n} curl ${url}`,false,'要先查 DNS（UDP 53 到 8.8.8.8）才知道網站的 IP，但 DNS 查詢被擋了：'+explain(d,X.n,'8.8.8.8'));showEv(d,`${X.n} 查 DNS`);busy=false;refresh();return}
+  if(host!=='example.com'&&host!=='www.example.com'){o(`curl: (6) Could not resolve host: ${host}`);o('');busy=false;refresh();return}
+  ip='93.184.215.14';
+ }
+ const r=flow(X.ip,ip,'tcp',port,1);r.steps=[...steps,...r.steps];
+ await wait(500);
+ if(r.ok){
+  const h=hostByIp(ip);
+  if(h==='FIN')o(sch==='https'?'<!DOCTYPE html><title>財務報表系統</title>\n<h1>2026 年 11 月營收報表</h1> …（略）':'curl: (52) Empty reply from server');
+  else o('<!doctype html><html><head><title>Example Domain</title> …（略）');
+ }else if(r.closed)o(`curl: (7) Failed to connect to ${host} port ${port}: Connection refused`);
+ else o(`curl: (28) Failed to connect to ${host} port ${port} after 21000 ms: Timed out`);
+ o('');
+ record(id,ip,'tcp',port,r);
+ last(`${X.n} curl ${url}`,r.ok,r.ok?`連線成功（TCP ${port}）。${r.steps.length?'去程和回程都通過了 ACL。':''}`:explain(r,X.n,ip));
+ showEv(r,`${X.n} → ${host}:${port}`);
+ busy=false;refresh();
+}
+async function pcSmb(id,ip){
+ const o=t=>pcOut(id,t),X=HOST[id];
+ busy=true;sync();
+ const r=flow(X.ip,ip,'tcp',445,1);await wait(600);
+ if(r.ok)o('命令已經成功完成。');
+ else{o('發生系統錯誤 53。');o('');o('找不到網路路徑。')}
+ o('');record(id,ip,'tcp',445,r);
+ last(`${X.n} net use \\\\${ip}`,r.ok,r.ok?'檔案分享（SMB，TCP 445）連線成功。':explain(r,X.n,ip));
+ showEv(r,`${X.n} → ${ip}:445（SMB）`);
+ busy=false;refresh();
+}
+async function rPing(ctx,dst){
+ const o=t=>ctx.out(t),h=hostByIp(dst);
+ /* 路由器自己送出的封包不經過 outbound ACL，只檢查回來的 inbound */
+ let r={ok:!!h,steps:[]};
+ if(h){const back={proto:'icmp',src:dst,dst:RIF[HOST[h].if].ip,icmp:'echo-reply'};const b=pass(back,5);b.steps.forEach(s=>s.label='回程');r={ok:b.ok,steps:b.steps,dir:b.ok?null:'回程',pk:back}}
+ o('Type escape sequence to abort.');o(`Sending 5, 100-byte ICMP Echos to ${dst}, timeout is 2 seconds:`);
+ busy=true;sync();await wait(600);
+ o(r.ok?'!!!!!':'.....');o(`Success rate is ${r.ok?100:0} percent (${r.ok?5:0}/5)${r.ok?', round-trip min/avg/max = 1/1/2 ms':''}`);o('');
+ last(`R1 ping ${dst}`,r.ok,r.ok?'路由器自己送出的封包不會被 outbound ACL 檢查，所以從 R1 ping 不能用來測試 ACL。要從電腦測。':explain(r,'R1',dst));
+ showEv(r,`R1 ping ${dst}`);busy=false;refresh();
+}
+function execPC(id,line){
+ const o=t=>pcOut(id,t),X=HOST[id];
+ o('C:\\>'+line);
+ const w=line.trim().split(/\s+/).filter(Boolean);if(!w.length)return;
+ const c=w[0].toLowerCase();
+ if(c==='ipconfig'){o('');o('Ethernet adapter 乙太網路:');o('');o(`   IPv4 Address. . . . . . . . . . . : ${X.ip}`);o(`   Subnet Mask . . . . . . . . . . . : ${M24}`);o(`   Default Gateway . . . . . . . . . : ${RIF[X.if].ip}`);o('');return}
+ if(c==='ping'){if(!w[1]||ip2n(w[1])===null){o('用法：ping IP位址');o('');return}pcPing(id,w[1]);return}
+ if(c==='curl'){if(!w[1]){o('用法：curl https://10.1.50.10 或 curl http://example.com');o('');return}pcCurl(id,w[1]);return}
+ if(c==='net'&&(w[1]||'').toLowerCase()==='use'){const m=(w[2]||'').match(/^\\\\([\d.]+)/);if(!m||ip2n(m[1])===null){o('用法：net use \\\\10.1.50.10');o('');return}pcSmb(id,m[1]);return}
+ if(c==='cls'){BUF[id]=[];return}
+ if(c==='help'||c==='?'){['ipconfig                  顯示 IP 設定','ping IP                   ICMP 測試','curl https://10.1.50.10   連財務報表網站（TCP 443）','net use \\\\10.1.50.10      連財務檔案分享（SMB，TCP 445）','curl http://example.com   上網（先查 DNS，再連 TCP 80）','cls                       清除畫面','','員工 10.1.10.10、主管 10.1.10.20、訪客 10.1.30.10、財務伺服器 10.1.50.10',''].forEach(o);return}
+ o(`'${w[0]}' 不是內部或外部命令、可執行的程式或批次檔。`);o('');
+}
+
+/* ---------- 拓樸圖 ---------- */
+const POS={R1:[390,170],EMP:[110,90],MGR:[110,250],GST:[390,320],FIN:[670,250],NET:[670,80]};
+const IFP={'gi0/0':[300,170],'gi0/1':[390,240],'gi0/2':[475,205],'se0/1/0':[475,130]};
+const NS='http://www.w3.org/2000/svg';
+function el(t,a,txt){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e}
+function draw(){
+ const svg=$('#net');svg.innerHTML='';
+ const seg=(a,b)=>svg.append(el('line',{x1:POS[a][0],y1:POS[a][1],x2:POS[b][0],y2:POS[b][1]}));
+ svg.append(el('line',{x1:200,y1:170,x2:300,y2:170}),el('line',{x1:200,y1:90,x2:200,y2:250}));
+ svg.append(el('line',{x1:POS.EMP[0]+60,y1:90,x2:200,y2:90}),el('line',{x1:POS.MGR[0]+60,y1:250,x2:200,y2:250}));
+ svg.append(el('text',{x:192,y:175,'text-anchor':'end',class:'m'},'交換器'));
+ seg('R1','GST');seg('R1','FIN');seg('R1','NET');
+ if(BLK){const p=IFP[BLK.k];const far={'gi0/0':[200,170],'gi0/1':POS.GST,'gi0/2':POS.FIN,'se0/1/0':POS.NET}[BLK.k];svg.append(el('line',{x1:p[0],y1:p[1],x2:(p[0]+far[0])/2,y2:(p[1]+far[1])/2,class:'blk'}))}
+ const box=(id,label,sub,cls,w=124,h=48)=>{const [x,y]=POS[id],g=el('g',{class:'nd '+cls+(dev===id?' sel':''),'data-n':id});g.append(el('rect',{x:x-w/2,y:y-h/2,width:w,height:h,rx:10}),el('text',{x,y:y+(sub?-3:6),'text-anchor':'middle'},label));if(sub)g.append(el('text',{x,y:y+15,'text-anchor':'middle',class:'m'},sub));svg.append(g)};
+ box('R1','R1','路由器','',150,64);
+ box('EMP','員工電腦','10.1.10.10','pc');box('MGR','主管電腦','10.1.10.20','pc');box('GST','訪客筆電','10.1.30.10','pc gst');
+ box('FIN','財務伺服器','10.1.50.10 · 443/445','srv np',170);box('NET','網際網路','8.8.8.8 · example.com','isp np',170);
+ const lab={'gi0/0':[208,192,'start','G0/0 員工區'],'gi0/1':[400,268,'start','G0/1 訪客區 10.1.30.0/24'],'gi0/2':[500,172,'start','G0/2 財務區 10.1.50.0/24'],'se0/1/0':[500,112,'middle','S0/1/0']};
+ for(const [k,[x,y,a,t]] of Object.entries(lab)){svg.append(el('text',{x,y,'text-anchor':a,class:'m'},t));
+  const x2=R().ifs[k],tags=[x2.in?`in: ${x2.in}`:'',x2.out?`out: ${x2.out}`:''].filter(Boolean).join('  ');
+  if(tags)svg.append(el('text',{x,y:y+16,'text-anchor':a,class:'acl'},'🛡 '+tags))}
+ $$('#net .nd:not(.np)').forEach(g=>g.onclick=()=>selectDev(g.dataset.n));
+}
+
+/* ---------- 任務（用實際封包檢驗設定） ---------- */
+const test=(src,dst,proto,dp)=>flow(HOST[src].ip,HOST[dst].ip,proto,dp,0).ok;
+const finStd=()=>{const n=R().ifs['gi0/2'].out,a=n&&R().acl[n];return !!a&&a.std};
+const saved=()=>!!S.start&&runText(S.start)===runText(R());
+const TASKS=[
+ ['① 標準 ACL：財務伺服器只給主管'],
+ ['先確認現況：員工電腦連得到財務伺服器','切到員工電腦：\nnet use \\\\10.1.50.10\n（現在沒有 ACL，誰都連得到）',()=>!!S.done.open],
+ ['寫標準 ACL 10，只允許主管 10.1.10.20，套在最靠近財務伺服器的地方','R1：\nenable\nconfigure terminal\naccess-list 10 permit host 10.1.10.20\ninterface g0/2\nip access-group 10 out\n（為什麼是 G0/2 out，不是 G0/0 in？想想員工還要上網）',()=>finStd()&&test('MGR','FIN','tcp',445)&&!test('EMP','FIN','tcp',445)&&test('EMP','WEB','tcp',443)],
+ ['測試：主管 net use 成功、員工失敗','主管電腦：net use \\\\10.1.50.10\n員工電腦：net use \\\\10.1.50.10\n看右下角的比對過程',()=>S.done.mgr445&&S.done.empBlock],
+ ['② 延伸具名 ACL：訪客只能上網'],
+ ['寫 ACL GUEST：訪客不能連 10.0.0.0/8，其他都可以，套在訪客進來的介面','R1：\nip access-list extended GUEST\ndeny ip 10.1.30.0 0.0.0.255 10.0.0.0 0.255.255.255\npermit ip 10.1.30.0 0.0.0.255 any\ninterface g0/1\nip access-group GUEST in\n（延伸 ACL 放靠近來源）',()=>!test('GST','EMP','icmp')&&!test('GST','FIN','tcp',443)&&test('GST','WEB','tcp',80)&&test('GST','DNS','udp',53)&&test('EMP','WEB','tcp',443)],
+ ['測試：訪客 curl http://example.com 成功、ping 員工電腦失敗','訪客筆電：\ncurl http://example.com\nping 10.1.10.10',()=>S.done.gstWeb&&S.done.gstBlock],
+ ['③ 需求改了：員工也要看報表'],
+ ['改成延伸 ACL：員工可以連 443，445 還是只有主管','財務部說：所有員工都要能用 HTTPS 看報表，\n但檔案分享（445）還是只限主管。\n標準 ACL 分不出埠號，換成延伸具名 ACL：\nip access-list extended FIN\npermit tcp 10.1.10.0 0.0.0.255 host 10.1.50.10 eq 443\npermit ip host 10.1.10.20 host 10.1.50.10\ninterface g0/2\nno ip access-group 10 out\nip access-group FIN out',()=>{const n=R().ifs['gi0/2'].out,a=n&&R().acl[n];return !!a&&!a.std&&test('EMP','FIN','tcp',443)&&!test('EMP','FIN','tcp',445)&&test('MGR','FIN','tcp',445)&&test('MGR','FIN','tcp',443)}],
+ ['測試：員工 curl https://10.1.50.10 成功、net use 失敗','員工電腦：\ncurl https://10.1.50.10\nnet use \\\\10.1.50.10',()=>S.done.emp443&&S.done.emp445],
+ ['用 show access-lists 看每一行被比對了幾次','R1：show access-lists\n（matches 一直是 0 的規則，值得懷疑）',()=>!!S.done.shacl],
+ ['存檔','end\ncopy running-config startup-config',saved]
+];
+$('#tasks').innerHTML=TASKS.map(t=>t.length===1?`<li class="grp">${t[0]}</li>`:`<li class="t"><span class="chk"></span><div><div class="tt">${t[0]}</div><details><summary>提示</summary><pre>${esc(t[1])}</pre></details></div></li>`).join('');
+function renderTasks(){
+ const real=TASKS.filter(t=>t.length>1),ok=real.map((t,i)=>{S.done.t=S.done.t||{};if(t[2]())S.done.t[i]=1;return !!S.done.t[i]}),n=ok.filter(Boolean).length;
+ $$('#tasks li.t').forEach((li,i)=>li.classList.toggle('ok',ok[i]));
+ $('#cnt').textContent=`${n} / ${real.length} 完成`;$('#barI').style.width=n/real.length*100+'%';
+ $('#win').hidden=n<real.length;
+ const L=S.last;
+ $('#diagB').innerHTML=L?`<p><span class="chip ${L.ok?'y':'n'}">${L.ok?'結果':'注意'}</span><b>${esc(L.title)}</b></p><p>${esc(L.why)}</p>`:'<p style="color:var(--mute)">測試結果和原因會顯示在這裡。</p>';
+}
+
+/* ---------- 介面 ---------- */
+const isR=d=>d==='R1';
+$('#devs').innerHTML='<button role="tab" data-d="R1">R1 主控台</button>'+PCIDS.map(id=>`<button role="tab" class="pc" data-d="${id}">${HOST[id].n}</button>`).join('');
+function curPrompt(){if(isR(dev))return CT.ask?CT.ask.prompt:rp(CT);return 'C:\\>'}
+function sync(){$('#out').textContent=BUF[dev].slice(-700).join('\n');$('#pr').textContent=curPrompt();$('#cmd').disabled=busy;const t=$('#term');t.scrollTop=t.scrollHeight}
+function refresh(){save();draw();renderTasks();sync()}
+function selectDev(d){
+ dev=d;hi=-1;
+ $$('#devs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.d===d));
+ $('#keys').textContent=isR(d)?'Tab 補完 · ↑↓ 歷史指令 · 輸入 ? 看可用指令 · 可以縮寫，例如 conf t、ip access-l ex GUEST、sh access-l':`${HOST[d].n}：${HOST[d].ip}。可用指令：ping、curl https://10.1.50.10、net use \\\\10.1.50.10、curl http://example.com、help`;
+ draw();sync();if(!busy)$('#cmd').focus({preventScroll:true});
+}
+$$('#devs button').forEach(b=>b.onclick=()=>selectDev(b.dataset.d));
+$('#term').addEventListener('click',()=>{if(!getSelection().toString())$('#cmd').focus()});
+$('#cli').addEventListener('submit',e=>{
+ e.preventDefault();if(busy)return;
+ const inp=$('#cmd'),v=inp.value;inp.value='';hi=-1;
+ if(v.trim())HIST[dev].push(v);
+ if(isR(dev))execCtx(CT,v);else execPC(dev,v);
+ refresh();
+});
+$('#cmd').addEventListener('keydown',e=>{
+ const inp=e.target,H=HIST[dev],ctx=isR(dev)?CT:null;
+ if(e.key==='Tab'){e.preventDefault();if(ctx&&!ctx.ask){const v=P.tab(ctx.mode,inp.value);if(v)inp.value=v}else if(!ctx){const m=['ipconfig','ping','curl','net','help','cls'].filter(x=>x.startsWith(inp.value.trim().toLowerCase()));if(inp.value.trim()&&m.length===1)inp.value=m[0]+' '}}
+ else if(e.key==='ArrowUp'){if(!H.length)return;e.preventDefault();hi=hi<0?H.length-1:Math.max(0,hi-1);inp.value=H[hi]}
+ else if(e.key==='ArrowDown'){if(hi<0)return;e.preventDefault();hi++;if(hi>=H.length){hi=-1;inp.value=''}else inp.value=H[hi]}
+ else if(e.ctrlKey&&(e.key==='z'||e.key==='Z')&&ctx&&['config','if','std','ext'].includes(ctx.mode)){e.preventDefault();ctx.out(rp(ctx)+'^Z');ctx.mode='priv';ctx.out('%SYS-5-CONFIG_I: Configured from console by console');ctx.out('');refresh()}
+});
+let armed=0;
+$('#reset').onclick=()=>{
+ const b=$('#reset');
+ if(!armed){armed=1;b.textContent='再按一次確認重設';setTimeout(()=>{armed=0;b.textContent='重設實驗'},3000);return}
+ armed=0;b.textContent='重設實驗';S=fresh();BLK=null;initTerms();$('#ev').innerHTML='<h4>ACL 比對過程</h4><div class="pk">封包經過有套 ACL 的介面時，會在這裡逐行顯示比對結果。</div>';selectDev('R1');refresh();
+};
+window.__lab={exec:(d,l)=>{selectDev(d);if(isR(d))execCtx(CT,l);else execPC(d,l);refresh()},S:()=>S,busy:()=>busy,buf:d=>BUF[d],flow,test};
+selectDev('R1');refresh();
+})();
+</script>
+<script src="../assets/nav.js"></script>
+</body>
+</html>
