@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>實作 2：小型辦公室上網</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+.doc{max-width:1180px}
+.fig{overflow-x:auto;margin:6px 0 4px}
+.fig svg{display:block;width:100%;min-width:640px;height:auto}
+.fig text{font:600 15px Figtree,"Noto Sans TC",sans-serif;fill:var(--ink)}
+.fig text.m{font:13px "JetBrains Mono",monospace;fill:var(--mute)}
+.fig text.z{font-size:13px;font-weight:700;fill:var(--mute)}
+.fig .nd rect,.fig .nd ellipse{fill:var(--bg);stroke:var(--ink);stroke-width:2}
+.fig .nd.cl{cursor:pointer}
+.fig .nd.sel rect{stroke:var(--red);stroke-width:3}
+.fig line{stroke:var(--ink);stroke-width:3}
+.fig line.off{stroke:var(--rule);stroke-dasharray:6 6}
+.fig .pk{fill:var(--red)}
+.fig .pk.dhcp{fill:var(--ok)}
+.fig .pk.rep{fill:var(--blue)}
+.fig .xx{font:800 22px sans-serif;fill:var(--red)}
+.cap{font:13px "JetBrains Mono",monospace;color:var(--mute);min-height:1.5em;margin:0 0 8px}
+.labgrid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:900px){.labgrid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border-radius:14px;padding:16px}
+.dev{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.dev button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600}
+.dev button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.term{background:#0b0e13;color:#d6dde7;border-radius:12px;padding:12px 14px;font:14px/1.5 "JetBrains Mono",monospace;height:420px;overflow:auto;cursor:text}
+.term:focus-within{outline:2px solid var(--blue)}
+.term pre{margin:0;white-space:pre-wrap;word-break:break-all;font:inherit;background:none;padding:0;color:inherit}
+.inl{display:flex;align-items:baseline}
+.inl span{white-space:pre;color:#fff}
+.inl input{flex:1;min-width:0;background:none;border:0;color:#fff;font:16px "JetBrains Mono",monospace;padding:0;outline:none;caret-color:#ffb400}
+.keys{font-size:13px;color:var(--mute);margin:8px 0 0}
+.prog{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.prog h3{margin:0}
+.prog span{color:var(--mute);font-size:14px;white-space:nowrap}
+.bar{height:8px;background:var(--rule);border-radius:4px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .4s}
+.tasks{list-style:none;margin:6px 0 0;padding:0}
+.tasks .grp{font-size:13px;font-weight:800;color:var(--mute);padding:12px 0 2px;border:0;display:block}
+.tasks li.t{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--rule)}
+.chk{width:24px;height:24px;border-radius:50%;border:2px solid var(--mute);display:grid;place-items:center;margin-top:2px}
+.tasks li.ok .chk{background:var(--ok);border-color:var(--ok)}
+.tasks li.ok .chk::after{content:"";width:10px;height:6px;border:solid #fff;border-width:0 0 2.5px 2.5px;transform:translateY(-1px) rotate(-45deg)}
+.tasks li.ok .tt{color:var(--mute)}
+.tasks details summary{cursor:pointer;color:var(--blue);font-size:14px}
+.tasks details pre{background:var(--bg);border-radius:8px;padding:8px 10px;margin:6px 0 0;font:13px/1.5 "JetBrains Mono",monospace;overflow-x:auto}
+.diag{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--bg)}
+.diag h4{margin:0 0 4px;font-size:15px}
+.diag p{margin:6px 0 0;font-size:15px}
+.chip{display:inline-block;padding:1px 10px;border-radius:999px;font-size:13px;font-weight:700;color:#fff;margin-right:6px}
+.chip.y{background:var(--ok)}
+.chip.n{background:var(--red)}
+.win{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--ok);color:#fff;font-weight:600}
+.pbtn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600;margin-top:14px}
+</style>
+</head>
+<body data-root="../" data-page="labs/soho.html">
+<main class="doc">
+  <p class="crumb">CCNA 情境實作 · 實作 2</p>
+  <h1>小型辦公室上網：DHCP 與 NAT</h1>
+  <p class="lead">阿明開了一間 5 個人的設計工作室。ISP 拉好光纖、給了一個公有 IP，路由器剛拆箱什麼都沒設定。你的任務：讓每台電腦<b>插上網路線就自動拿到 IP</b>，而且<b>都能上網</b>。</p>
+
+  <div class="goal"><b>這個實作會練到</b>
+    <ul>
+      <li>路由器基本設定：名稱、密碼、介面 IP</li>
+      <li><b>預設路由</b>：不知道往哪送的封包，一律交給 ISP</li>
+      <li><b>DHCP 伺服器</b>：讓路由器自動發 IP、閘道、DNS 給電腦</li>
+      <li><b>NAT（PAT）</b>：讓整間辦公室共用一個公有 IP 上網</li>
+    </ul>
+  </div>
+
+  <h2>先看懂需求</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>項目</th><th>設定</th><th>說明</th></tr></thead>
+    <tbody>
+      <tr><td>辦公室網段</td><td><code>192.168.1.0/24</code></td><td>私有 IP，單元 4 學過</td></tr>
+      <tr><td>R1 的 G0/0（對內）</td><td><code>192.168.1.1</code></td><td>辦公室電腦的預設閘道</td></tr>
+      <tr><td>保留不發的位址</td><td><code>192.168.1.1</code> ～ <code>192.168.1.10</code></td><td>留給路由器、印表機這些要固定 IP 的設備</td></tr>
+      <tr><td>DNS 伺服器</td><td><code>8.8.8.8</code></td><td>讓電腦可以用網址上網</td></tr>
+      <tr><td>R1 的 G0/1（對外）</td><td><code>203.0.113.2/30</code></td><td>ISP 給的公有 IP，遮罩 <code>255.255.255.252</code></td></tr>
+      <tr><td>ISP 那端</td><td><code>203.0.113.1</code></td><td>出去的封包都交給它</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><b>為什麼需要 NAT？</b>192.168.x.x 全世界每個家庭、辦公室都在用，網際網路上的路由器不會把封包送回私有 IP。所以封包出門前，R1 要把來源換成自己的公有 IP 203.0.113.2，回來時再換回去。很多台電腦共用一個公有 IP、用 Port 號區分，叫做 <b>PAT</b>（也叫 NAT overload）。忘記的話可以回頭看<a href="../intro/a5.html">單元 5</a>。</div>
+
+  <h2>動手實作</h2>
+  <p>點拓樸圖上的 R1、PC1、PC2，或用按鈕切換主控台。右邊有任務清單，每一項都有提示。不確定指令時，輸入 <code>?</code> 看看有哪些選項。</p>
+
+  <div class="tool">
+    <div class="fig"><svg id="net" viewBox="0 0 900 240" role="img" aria-label="拓樸：PC1、PC2 接到交換器 SW，SW 接 R1 的 G0/0，R1 的 G0/1 接 ISP，ISP 接網際網路"></svg></div>
+    <p class="cap" id="cap" aria-live="polite"></p>
+    <div class="labgrid">
+      <div>
+        <div class="dev" role="tablist" aria-label="選擇裝置">
+          <button role="tab" data-d="R1" aria-selected="true">R1 路由器主控台</button>
+          <button role="tab" data-d="PC1" aria-selected="false">PC1</button>
+          <button role="tab" data-d="PC2" aria-selected="false">PC2</button>
+        </div>
+        <div class="term" id="term">
+          <pre id="out"></pre>
+          <form class="inl" id="cli"><span id="pr"></span><input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="輸入指令"></form>
+        </div>
+        <p class="keys" id="keys"></p>
+      </div>
+      <div class="card">
+        <div class="prog"><h3>任務</h3><span id="cnt"></span></div>
+        <div class="bar"><i id="barI"></i></div>
+        <div class="win" id="win" hidden>全部完成！辦公室的電腦都能自動拿到 IP 並上網了，設定也存好了。</div>
+        <ul class="tasks" id="tasks"></ul>
+        <div class="diag"><h4>最近一次測試</h4><div id="diagB"><p style="color:var(--mute)">還沒測試過。</p></div></div>
+        <button class="pbtn" id="reset">重設實驗</button>
+      </div>
+    </div>
+  </div>
+
+  <h2>做完之後：常用的驗證指令</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>指令</th><th>在哪裡下</th><th>看什麼</th></tr></thead>
+    <tbody>
+      <tr><td><code>show ip interface brief</code></td><td>R1</td><td>介面 IP 對不對、是不是 up</td></tr>
+      <tr><td><code>show ip route</code></td><td>R1</td><td>有沒有 <code>S*</code> 開頭的預設路由</td></tr>
+      <tr><td><code>show ip dhcp binding</code></td><td>R1</td><td>哪些電腦拿到了哪個 IP</td></tr>
+      <tr><td><code>show ip nat translations</code></td><td>R1</td><td>NAT 轉換表：私有 IP 換成了哪個公有 IP</td></tr>
+      <tr><td><code>ipconfig /all</code></td><td>PC</td><td>拿到的 IP、閘道、DNS</td></tr>
+      <tr><td><code>nslookup www.example.com</code></td><td>PC</td><td>DNS 查詢會不會通</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><b>除錯的順序：</b>從近到遠一段一段測。PC 先 ping 閘道 192.168.1.1 → R1 自己 ping 外面 → PC ping 外面的 IP → PC ping 網址。在哪一段斷掉，問題就在那一段。</div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li><code>ip route 0.0.0.0 0.0.0.0 下一跳</code>：預設路由，「不知道的都往這送」。</li>
+      <li>DHCP：<code>ip dhcp excluded-address</code> 先保留，再用 <code>ip dhcp pool</code> 設 <code>network</code>、<code>default-router</code>、<code>dns-server</code>。</li>
+      <li>PAT 四件事：ACL 指定誰可以出去、<code>ip nat inside source list … overload</code>、內部介面 <code>ip nat inside</code>、外部介面 <code>ip nat outside</code>。</li>
+      <li>R1 自己 ping 得到外面、PC 卻不行，通常就是 NAT 沒設好。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="1" data-e="Windows 找不到 DHCP 伺服器時，會自己給一個 169.254.x.x 的位址，這個位址不能上網。"><p>1. 電腦的 IP 顯示 169.254.37.12，最可能的原因是？</p><button>ISP 斷線了</button><button>找不到 DHCP 伺服器</button><button>DNS 設定錯了</button></div>
+    <div class="q" data-a="2" data-e="R1 用自己的公有 IP 出去，所以不需要 NAT；PC 的來源是私有 IP，沒有 NAT 回應就回不來。"><p>2. R1 可以 ping 到 198.51.100.80，但 PC1 不行。最可能是哪裡沒設好？</p><button>PC1 的 DNS</button><button>R1 的預設路由</button><button>R1 的 NAT</button></div>
+    <div class="q" data-a="0" data-e="ping IP 會通代表路由和 NAT 都沒問題，ping 網址才失敗，就是名稱查詢（DNS）的問題。"><p>3. PC1 ping 198.51.100.80 成功，ping www.example.com 卻說找不到主機。該檢查什麼？</p><button>DHCP pool 的 dns-server</button><button>NAT 的 ACL</button><button>G0/1 有沒有 no shutdown</button></div>
+  </div>
+</main>
+<script>
+(()=>{
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait=ms=>new Promise(r=>setTimeout(r,reduce||document.hidden?0:ms));
+const ip2n=s=>{const p=String(s).trim().split('.');if(p.length!==4)return null;let n=0;for(const x of p){if(!/^\d{1,3}$/.test(x)||+x>255)return null;n=n*256+(+x)}return n};
+const n2ip=n=>[24,16,8,0].map(b=>(n>>>b)&255).join('.');
+const maskOk=m=>{const n=ip2n(m);if(n===null||n===0)return false;const inv=(~n)>>>0;return ((inv+1)&inv)===0};
+const plen=m=>{const n=ip2n(m);let c=0;for(let i=31;i>=0;i--){if((n>>>i)&1)c++;else break}return c};
+const net=(ip,m)=>(ip2n(ip)&ip2n(m))>>>0;
+const same=(a,b,m)=>!!a&&!!b&&!!m&&net(a,m)===net(b,m);
+
+/* ---------- 固定環境 ---------- */
+const ISP='203.0.113.1',WANIP='203.0.113.2';
+const NETHOST={'198.51.100.80':'www.example.com 網頁伺服器','8.8.8.8':'DNS 伺服器'};
+const DNS={'www.example.com':'198.51.100.80','example.com':'198.51.100.80'};
+const PCS=['PC1','PC2'];
+const PCMAC={PC1:'0001.6432.A1B1',PC2:'0001.6432.A2B2'};
+const IFK=['0/0','0/1','0/2'];
+const CABLE={'0/0':'SW','0/1':'ISP'};
+
+/* ---------- 狀態 ---------- */
+const KEY='ccna-l2-soho-v1';
+const apipa=id=>({ip:id==='PC1'?'169.254.37.12':'169.254.88.140',mask:'255.255.0.0',gw:'',dns:'',apipa:true});
+const fresh=()=>({hn:'Router',secret:'',
+ ifs:{'0/0':{ip:'',mask:'',up:false,desc:'',nat:''},'0/1':{ip:'',mask:'',up:false,desc:'',nat:''},'0/2':{ip:'',mask:'',up:false,desc:'',nat:''}},
+ routes:[],excl:[],pools:{},acl:{},natRule:null,lease:{},nat:[],natId:1024,
+ pc:{PC1:apipa('PC1'),PC2:apipa('PC2')},done:{},startup:'',last:null});
+const load=()=>{try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.ifs&&j.pc&&j.pools)return j}catch(e){}return null};
+let S=load()||fresh();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const M={mode:'user',cur:null,pool:null,pw:false};
+const BUF={R1:['! 模擬的 Cisco IOS 主控台。按 Enter 開始，輸入 ? 看可用指令。',''],PC1:['PC 命令提示字元（模擬）。輸入 help 查看可用指令。',''],PC2:['PC 命令提示字元（模擬）。輸入 help 查看可用指令。','']};
+const HIST={R1:[],PC1:[],PC2:[]};
+let dev='R1',hi=-1,busy=false;
+
+/* ---------- 拓樸圖 ---------- */
+const POS={PC1:[80,62],PC2:[80,180],SW:[250,121],R1:[450,121],ISP:[640,121],NET:[810,121]};
+const svg=$('#net');
+const NS='http://www.w3.org/2000/svg';
+let dot,xx;
+function el(t,a,txt){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e}
+function draw(){
+ svg.innerHTML='';
+ svg.append(el('rect',{x:8,y:8,width:530,height:224,rx:16,fill:'var(--zA)'}),el('rect',{x:546,y:8,width:346,height:224,rx:16,fill:'var(--zB)'}));
+ svg.append(el('text',{x:22,y:30,class:'z'},'辦公室 LAN 192.168.1.0/24'),el('text',{x:560,y:30,class:'z'},'外面：ISP 與網際網路'));
+ const L=(a,b,on)=>svg.append(el('line',{x1:POS[a][0],y1:POS[a][1],x2:POS[b][0],y2:POS[b][1],class:on?'':'off'}));
+ const g0=S.ifs['0/0'],g1=S.ifs['0/1'];
+ L('PC1','SW',1);L('PC2','SW',1);L('SW','R1',g0.up);L('R1','ISP',g1.up);L('ISP','NET',1);
+ const box=(id,label,sub,cl)=>{
+  const [x,y]=POS[id],g=el('g',{class:'nd'+(cl?' cl':'')+(dev===id?' sel':''),'data-n':id});
+  g.append(el('rect',{x:x-46,y:y-22,width:92,height:44,rx:10}),el('text',{x,y:y+6,'text-anchor':'middle'},label));
+  if(sub)g.append(el('text',{x,y:y+40,'text-anchor':'middle',class:'m'},sub));
+  svg.append(g);
+ };
+ for(const p of PCS){const s=S.pc[p];box(p,p,s.apipa?s.ip+'（無效）':s.ip||'沒有 IP',1)}
+ box('SW','SW',null,0);box('R1',S.hn,null,1);box('ISP','ISP',ISP,0);
+ svg.append(el('text',{x:POS.R1[0]-54,y:POS.R1[1]-32,'text-anchor':'end',class:'m'},`G0/0 ${g0.ip||'未設定'}`));
+ svg.append(el('text',{x:POS.R1[0]+54,y:POS.R1[1]-32,class:'m'},`G0/1 ${g1.ip||'未設定'}`));
+ const [nx,ny]=POS.NET,g=el('g',{class:'nd'});
+ g.append(el('ellipse',{cx:nx,cy:ny,rx:66,ry:34}),el('text',{x:nx,y:ny+6,'text-anchor':'middle'},'網際網路'));
+ g.append(el('text',{x:nx,y:ny+56,'text-anchor':'middle',class:'m'},'www 198.51.100.80'),el('text',{x:nx,y:ny+74,'text-anchor':'middle',class:'m'},'DNS 8.8.8.8'));
+ svg.append(g);
+ dot=el('circle',{r:9,class:'pk',style:'display:none'});xx=el('text',{class:'xx','text-anchor':'middle',style:'display:none'},'✕');
+ svg.append(dot,xx);
+}
+svg.addEventListener('click',e=>{const g=e.target.closest('.nd.cl');if(g)selectDev(g.dataset.n)});
+const cap=t=>{$('#cap').textContent=t||''};
+function seg(a,b,ms){
+ return new Promise(res=>{
+  const [x1,y1]=POS[a],[x2,y2]=POS[b];
+  if(reduce||document.hidden){dot.setAttribute('cx',x2);dot.setAttribute('cy',y2);res();return}
+  const t0=Date.now();
+  const f=()=>{const k=Math.min(1,(Date.now()-t0)/ms);dot.setAttribute('cx',x1+(x2-x1)*k);dot.setAttribute('cy',y1+(y2-y1)*k);k<1?setTimeout(f,16):res()};
+  f();
+ });
+}
+async function go(path,cls,capf,fail){
+ if(!path||!path.length)return;
+ dot.setAttribute('class','pk '+(cls||''));dot.style.display='';
+ dot.setAttribute('cx',POS[path[0]][0]);dot.setAttribute('cy',POS[path[0]][1]);
+ for(let i=0;i<path.length-1;i++){cap(capf?capf(path[i],path[i+1]):'');await seg(path[i],path[i+1],360)}
+ if(fail){const [x,y]=POS[path[path.length-1]];xx.setAttribute('x',x+26);xx.setAttribute('y',y-22);xx.style.display='';await wait(700);xx.style.display='none'}
+ dot.style.display='none';
+}
+
+/* ---------- IOS 指令解析 ---------- */
+const ARG={
+ 'A.B.C.D':{ok:w=>ip2n(w)!==null,d:'IP 位址'},
+ 'WORD':{ok:()=>true,d:'名稱'},
+ 'LINE':{ok:()=>true,d:'文字'},
+ '<1-99>':{ok:w=>/^\d+$/.test(w)&&+w>=1&&+w<=99,d:'標準 ACL 編號'},
+ 'INTF':{ok:w=>!!ifParse(w,true),d:'介面，例如 g0/0'}
+};
+function ifParse(w,loose){const m=String(w).toLowerCase().match(/^([a-z]+)(\d+\/\d+)$/);if(!m)return null;if('gigabitethernet'.startsWith(m[1]))return{t:'g',n:m[2]};if(loose&&'fastethernet'.startsWith(m[1]))return{t:'f',n:m[2]};return null}
+const isIfType=w=>/^[a-z]+$/i.test(w)&&('gigabitethernet'.startsWith(w.toLowerCase())||'fastethernet'.startsWith(w.toLowerCase()));
+function tokenize(line){
+ const t=[...line.matchAll(/\S+/g)].map(m=>({w:m[0],i:m.index}));
+ for(let k=0;k<t.length-1;k++)if(isIfType(t[k].w)&&/^\d+\/\d+$/.test(t[k+1].w)){t[k].w+=t[k+1].w;t.splice(k+1,1)}
+ return t;
+}
+const C=[];
+const add=(m,p,f)=>C.push({m:m.split(','),p,f});
+const DESC={
+ 'enable':'進入特權模式','config:enable':'設定特權模式密碼','disable':'回到使用者模式','exit':'回到上一層','end':'回到特權模式',
+ 'configure':'進入設定模式','configure terminal':'從主控台設定','ping':'測試連線',
+ 'show':'顯示裝置資訊','show ip':'IP 相關資訊','show ip interface':'介面 IP 狀態','show ip interface brief':'精簡列表','show ip route':'路由表',
+ 'show ip dhcp':'DHCP 資訊','show ip dhcp binding':'已經發出去的 IP','show ip dhcp pool':'DHCP 位址池','show ip nat':'NAT 資訊','show ip nat translations':'NAT 轉換表',
+ 'show access-lists':'存取控制清單','show running-config':'目前執行中的設定','show startup-config':'存在 NVRAM 的開機設定',
+ 'copy':'複製設定檔','copy running-config':'目前執行中的設定','copy running-config startup-config':'存成開機設定','write':'把設定寫入 NVRAM','write memory':'寫入 NVRAM',
+ 'hostname':'設定裝置名稱','enable secret':'加密的特權密碼','enable password':'明文的特權密碼','interface':'選擇要設定的介面',
+ 'ip':'IP 相關設定','ip route':'設定靜態路由','ip dhcp':'DHCP 伺服器設定','ip dhcp excluded-address':'保留不發的位址','ip dhcp pool':'建立或進入 DHCP 位址池',
+ 'ip nat':'NAT 設定','config:ip nat inside':'轉換內部的位址','ip nat inside source':'轉換來源位址','ip nat inside source list':'用 ACL 指定要轉換誰',
+ 'ip nat inside source list <1-99> interface':'換成這個介面的 IP','overload':'多對一（PAT），用 Port 號區分',
+ 'if:ip nat inside':'這個介面接內部（私有）網路','if:ip nat outside':'這個介面接外部（公有）網路',
+ 'access-list':'建立標準 ACL','permit':'允許','deny':'拒絕','any':'任何位址','no':'取消某項設定','do':'在設定模式執行特權指令',
+ 'ip address':'設定 IP 位址與遮罩','shutdown':'關閉介面','description':'介面描述',
+ 'network':'要發出去的網段','default-router':'發給電腦的預設閘道','dns-server':'發給電腦的 DNS 伺服器'
+};
+const ARGD={
+ 'ip address A.B.C.D':'IP 位址','ip address A.B.C.D A.B.C.D':'子網路遮罩',
+ 'ip route A.B.C.D':'目的網段（0.0.0.0 表示全部）','ip route A.B.C.D A.B.C.D':'目的遮罩','ip route A.B.C.D A.B.C.D A.B.C.D':'下一跳的 IP',
+ 'ip dhcp excluded-address A.B.C.D':'起始位址','ip dhcp excluded-address A.B.C.D A.B.C.D':'結束位址',
+ 'network A.B.C.D':'網段位址','network A.B.C.D A.B.C.D':'子網路遮罩',
+ 'access-list <1-99> permit A.B.C.D':'來源位址','access-list <1-99> permit A.B.C.D A.B.C.D':'wildcard 遮罩（例如 0.0.0.255）',
+ 'access-list <1-99> deny A.B.C.D':'來源位址','access-list <1-99> deny A.B.C.D A.B.C.D':'wildcard 遮罩',
+ 'ping A.B.C.D':'目的 IP 位址','hostname WORD':'裝置名稱','ip dhcp pool WORD':'位址池名稱，例如 OFFICE','enable secret WORD':'密碼'
+};
+const desc=(md,path)=>DESC[md+':'+path]||DESC[path]||DESC[path.split(' ').pop()]||'';
+
+function match(md,toks,line){
+ let alive=C.filter(c=>c.m.includes(md)).map(c=>({c,t:c.p.split(' '),pos:0,args:[]}));
+ for(let i=0;i<toks.length;i++){
+  const w=toks[i].w,lw=w.toLowerCase();
+  const open=alive.filter(a=>a.pos<a.t.length);
+  const kws=[...new Set(open.map(a=>a.t[a.pos]).filter(x=>!ARG[x]))];
+  let kw=kws.find(k=>k.toLowerCase()===lw);
+  if(!kw){const pf=kws.filter(k=>k.toLowerCase().startsWith(lw));if(pf.length>1)return{amb:true,i};if(pf.length===1)kw=pf[0]}
+  let next=[];
+  if(kw)next=open.filter(a=>a.t[a.pos]===kw).map(a=>({...a,pos:a.pos+1}));
+  else for(const a of open){
+   const tk=a.t[a.pos];if(!ARG[tk])continue;
+   if(tk==='LINE')return{cmd:a.c,args:[...a.args,line.slice(toks[i].i).trim()],alive:[]};
+   if(ARG[tk].ok(w))next.push({...a,pos:a.pos+1,args:[...a.args,w]});
+  }
+  if(!next.length)return{bad:i};
+  alive=next;
+ }
+ const done=alive.find(a=>a.pos===a.t.length);
+ return done?{cmd:done.c,args:done.args,alive}:{alive};
+}
+
+/* ---------- 路由器輸出 ---------- */
+const PROMPT={user:'>',priv:'#',config:'(config)#',if:'(config-if)#',dhcp:'(dhcp-config)#'};
+const rp=()=>M.pw?'Password: ':S.hn+PROMPT[M.mode];
+const o=t=>{for(const l of String(t).split('\n'))BUF.R1.push(l)};
+const ifName=k=>'GigabitEthernet'+k;
+const conn=()=>IFK.filter(k=>S.ifs[k].up&&S.ifs[k].ip&&CABLE[k]).map(k=>({k,net:net(S.ifs[k].ip,S.ifs[k].mask),m:ip2n(S.ifs[k].mask),pl:plen(S.ifs[k].mask)}));
+const statics=()=>S.routes.map(r=>({...r,via:conn().find(c=>((ip2n(r.nh)&c.m)>>>0)===c.net)})).filter(r=>r.via);
+function lookup(dst){
+ const d=ip2n(dst);let best=null;
+ for(const c of conn())if(((d&c.m)>>>0)===c.net&&(!best||c.pl>best.pl))best={pl:c.pl,k:c.k,nh:null};
+ for(const r of statics()){const m=ip2n(r.mask),pl=plen(r.mask);if(((d&m)>>>0)===((ip2n(r.net)&m)>>>0)&&(!best||pl>best.pl))best={pl,k:r.via.k,nh:r.nh}}
+ return best;
+}
+function fakeHash(s){const c='./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';let h=7,r='';for(let i=0;i<22;i++){h=(h*31+s.charCodeAt(i%s.length)+i)%2147483647;r+=c[h%64]}return r}
+function runText(){
+ const L=['!','version 15.1','no service timestamps log datetime msec','no service password-encryption','!',`hostname ${S.hn}`,'!'];
+ if(S.secret)L.push('enable secret 5 $1$mERr$'+fakeHash(S.secret),'!');
+ for(const [a,b] of S.excl)L.push(`ip dhcp excluded-address ${a}${b?' '+b:''}`);
+ if(S.excl.length)L.push('!');
+ for(const [n,p] of Object.entries(S.pools)){L.push(`ip dhcp pool ${n}`);if(p.net)L.push(` network ${p.net} ${p.mask}`);if(p.gw)L.push(` default-router ${p.gw}`);if(p.dns)L.push(` dns-server ${p.dns}`);L.push('!')}
+ L.push('ip cef','no ipv6 cef','!');
+ for(const k of IFK){const I=S.ifs[k];L.push(`interface ${ifName(k)}`);if(I.desc)L.push(` description ${I.desc}`);L.push(I.ip?` ip address ${I.ip} ${I.mask}`:' no ip address');if(I.nat)L.push(` ip nat ${I.nat}`);L.push(' duplex auto',' speed auto');if(!I.up)L.push(' shutdown');L.push('!')}
+ L.push('interface Vlan1',' no ip address',' shutdown','!');
+ if(S.natRule)L.push(`ip nat inside source list ${S.natRule.list} interface ${ifName(S.natRule.ifc)} overload`);
+ L.push('ip classless');
+ for(const r of S.routes)L.push(`ip route ${r.net} ${r.mask} ${r.nh}`);
+ L.push('!');
+ for(const [n,es] of Object.entries(S.acl))for(const e of es)L.push(`access-list ${n} ${e.act} ${e.any?'any':e.wc?e.ip+' '+e.wc:'host '+e.ip}`);
+ L.push('!','line con 0','!','line aux 0','!','line vty 0 4',' login','!','end');
+ return L.join('\n');
+}
+function showBrief(){
+ o('Interface              IP-Address      OK? Method Status                Protocol');
+ for(const k of IFK){const I=S.ifs[k],st=!I.up?'administratively down':CABLE[k]?'up':'down',pr=I.up&&CABLE[k]?'up':'down';o(ifName(k).padEnd(23)+(I.ip||'unassigned').padEnd(16)+'YES '+(I.ip?'manual':'unset').padEnd(7)+st.padEnd(22)+pr)}
+ o('Vlan1                  unassigned      YES unset  administratively down down');o('');
+}
+function showRoute(){
+ o('Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area\n       * - candidate default, U - per-user static route, o - ODR\n       P - periodic downloaded static route\n');
+ const st=statics(),def=st.find(r=>r.net==='0.0.0.0'&&r.mask==='0.0.0.0');
+ o(def?`Gateway of last resort is ${def.nh} to network 0.0.0.0\n`:'Gateway of last resort is not set\n');
+ for(const c of conn().sort((a,b)=>a.net-b.net)){const I=S.ifs[c.k];o(`     ${n2ip(c.net)}/${c.pl} is variably subnetted, 2 subnets, 2 masks\nC       ${n2ip(c.net)}/${c.pl} is directly connected, ${ifName(c.k)}\nL       ${I.ip}/32 is directly connected, ${ifName(c.k)}`)}
+ for(const r of st)o(r===def?`S*   0.0.0.0/0 [1/0] via ${r.nh}`:`S    ${r.net}/${plen(r.mask)} [1/0] via ${r.nh}`);
+ o('');
+}
+function showBinding(){
+ o('IP address       Client-ID/              Lease expiration        Type\n                 Hardware address');
+ for(const p of PCS)if(S.lease[p])o(S.lease[p].padEnd(17)+PCMAC[p].padEnd(24)+'--'.padEnd(24)+'Automatic');
+ o('');
+}
+function showPool(){
+ const ns=Object.keys(S.pools);if(!ns.length){o('');return}
+ for(const n of ns){const p=S.pools[n];const tot=p.net?Math.max(0,2**(32-plen(p.mask))-2):0;const ex=p.net?hostsIn(p).filter(isExcl).length:0;const le=PCS.filter(x=>S.lease[x]&&p.net&&same(S.lease[x],p.net,p.mask)).length;
+  o(`\nPool ${n} :\n Utilization mark (high/low)    : 100 / 0\n Subnet size (first/next)       : 0 / 0\n Total addresses                : ${tot}\n Leased addresses               : ${le}\n Excluded addresses             : ${ex}\n Pending event                  : none`);
+  if(p.net)o(` 1 subnet is currently in the pool\n Current index        IP address range                    Leased/Excluded/Total\n ${n2ip(ip2n(p.net)+1).padEnd(21)}${(n2ip(ip2n(p.net)+1)+' - '+n2ip(ip2n(p.net)+tot)).padEnd(36)}${le} / ${ex} / ${tot}`);
+  else o(' 0 subnet is currently in the pool');
+ }
+ o('');
+}
+function showNat(){
+ o('Pro  Inside global     Inside local       Outside local      Outside global');
+ for(const e of S.nat.slice(-10))o(`icmp ${(WANIP+':'+e.id).padEnd(18)}${(e.il+':'+e.id).padEnd(19)}${(e.dst+':'+e.id).padEnd(19)}${e.dst}:${e.id}`);
+ o('');
+}
+function showAcl(){
+ for(const [n,es] of Object.entries(S.acl)){o(`Standard IP access list ${n}`);es.forEach((e,i)=>o(`    ${(i+1)*10} ${e.act} ${e.any?'any':e.wc?e.ip+', wildcard bits '+e.wc:'host '+e.ip}`))}
+ o('');
+}
+
+/* ---------- DHCP 與 NAT 邏輯 ---------- */
+const isExcl=ip=>{const n=ip2n(ip);return S.excl.some(([a,b])=>n>=ip2n(a)&&n<=ip2n(b||a))};
+function hostsIn(p){const s=ip2n(p.net),c=2**(32-plen(p.mask))-2,r=[];for(let i=1;i<=Math.min(c,1024);i++)r.push(n2ip(s+i));return r}
+function aclPermit(list,ip){
+ const n=ip2n(ip);
+ for(const e of list){if(e.any)return e.act==='permit';const w=ip2n(e.wc||'0.0.0.0'),m=(~w)>>>0;if(((n&m)>>>0)===((ip2n(e.ip)&m)>>>0))return e.act==='permit'}
+ return false;
+}
+function natCheck(src){
+ const R=S.natRule,miss=[];
+ if(!R)miss.push('還沒有 NAT 規則（ip nat inside source list 1 interface g0/1 overload）');
+ else{
+  if(R.ifc!=='0/1')miss.push(`NAT 規則指定的介面是 G${R.ifc}，應該用對外的 G0/1`);
+  const a=S.acl[R.list];
+  if(!a)miss.push(`NAT 規則用的 ACL ${R.list} 還不存在`);
+  else if(!aclPermit(a,src))miss.push(`ACL ${R.list} 沒有允許 ${src}（記得標準 ACL 最後有一條看不見的 deny any）`);
+ }
+ if(S.ifs['0/0'].nat!=='inside')miss.push('G0/0 還沒設定 ip nat inside');
+ if(S.ifs['0/1'].nat!=='outside')miss.push('G0/1 還沒設定 ip nat outside');
+ if(!miss.length)return{ok:true};
+ const none=!R&&!S.ifs['0/0'].nat&&!S.ifs['0/1'].nat;
+ return{ok:false,why:none?'網際網路上的路由器不會把回應送回私有 IP（192.168.x.x 全世界的辦公室都在用），所以回應回不來。需要在 R1 設定 NAT，把來源換成公有 IP 203.0.113.2。':'NAT 還沒設定完整：'+miss.join('；')+'。'};
+}
+
+/* ---------- 連線追蹤 ---------- */
+const F=(fwd,why,x={})=>Object.assign({ok:false,fwd,why},x);
+function routeFrom(path,src,dst,fromPC){
+ const own=IFK.find(k=>S.ifs[k].ip===dst&&S.ifs[k].up);
+ if(own)return{ok:true,fwd:path,back:[...path].reverse(),ttl:255,why:`${dst} 是 ${S.hn} 自己的 G${own} 介面。`};
+ const b=lookup(dst);
+ if(!b)return F(path,`${S.hn} 的路由表裡沒有 ${dst} 該往哪裡送的路由。${statics().length?'':'要到網際網路，需要一條預設路由：ip route 0.0.0.0 0.0.0.0 203.0.113.1。'}`,{unreach:fromPC?S.ifs['0/0'].ip:null});
+ if(b.k==='0/0'){
+  const pc=PCS.find(x=>S.pc[x].ip===dst&&!S.pc[x].apipa);
+  if(!pc)return F([...path,'SW'],`${S.hn} 從 G0/0 用 ARP 找 ${dst}，但辦公室裡沒有這台電腦。`);
+  return{ok:true,fwd:[...path,'SW',pc],back:[pc,'SW',...[...path].reverse()],ttl:128,why:`${dst} 是 ${pc}，在 ${S.hn} 直接相連的辦公室網段。`};
+ }
+ const w=S.ifs['0/1'],nh=b.nh||dst;
+ if(w.ip!==WANIP)return F(path,`G0/1 的位址是 ${w.ip}，但 ISP 那端是 203.0.113.1/30，${S.hn} 必須用 203.0.113.2 才跟 ISP 在同一段。`);
+ if(nh!==ISP)return F(path,`${S.hn} 要把封包交給 ${nh}，但對外線路上只有 ISP 的 203.0.113.1，沒有人回應。檢查 ip route 的下一跳。`);
+ const fwd=[...path,'ISP'];
+ if(dst!==ISP){
+  if(!NETHOST[dst])return F([...fwd,'NET'],`封包送到網際網路，但找不到 ${dst}。模擬器的網際網路上只有 198.51.100.80（www.example.com）和 8.8.8.8（DNS）。`);
+  fwd.push('NET');
+ }
+ const name=dst===ISP?'ISP 的路由器':NETHOST[dst];
+ if(src===WANIP)return{ok:true,fwd,back:[...fwd].reverse(),ttl:dst===ISP?255:253,why:`${S.hn} 用自己的公有 IP ${WANIP} 當來源，經由${b.nh?'預設路由':'直連網段'}送到${name}，回應可以直接回來。`};
+ const nc=natCheck(src);
+ if(!nc.ok)return F(fwd,`封包有送出去，但來源還是私有 IP ${src}。${nc.why}`);
+ return{ok:true,fwd,back:[...fwd].reverse(),ttl:dst===ISP?254:125,nat:true,src,why:`出門時 NAT 把來源 ${src} 換成 ${WANIP}，回來時再換回 ${src}。用 show ip nat translations 可以看到這筆轉換。`};
+}
+function tracePC(id,dst){
+ const p=S.pc[id];
+ if(p.apipa||!p.ip)return F([id],`${id} 沒有可用的 IP。${p.apipa?`${p.ip} 是 Windows 找不到 DHCP 伺服器時自己給的位址（169.254.x.x），不能上網。先把 ${S.hn} 的 DHCP 設好，再執行 ipconfig /renew。`:'先執行 ipconfig /renew。'}`);
+ if(dst===p.ip||dst.startsWith('127.'))return{ok:true,fwd:[id],back:[],ttl:128,why:'這是自己的位址，封包沒有離開網卡。'};
+ const L=S.ifs['0/0'],lanUp=L.up&&!!L.ip;
+ if(same(p.ip,dst,p.mask)){
+  const other=PCS.find(x=>x!==id&&S.pc[x].ip===dst&&!S.pc[x].apipa);
+  if(other)return{ok:true,fwd:[id,'SW',other],back:[other,'SW',id],ttl:128,why:`${dst} 是 ${other}，同一個網段，經過交換器直接送到，不用經過路由器。`};
+  if(lanUp&&L.ip===dst)return{ok:true,fwd:[id,'SW','R1'],back:['R1','SW',id],ttl:255,why:`${dst} 是 ${S.hn} 的 G0/0，也就是辦公室的預設閘道。`};
+  return F([id,'SW'],`在辦公室網段裡用 ARP 找 ${dst}，沒有人回應。`);
+ }
+ if(!p.gw)return F([id],`${dst} 不在辦公室網段，要交給預設閘道，但 ${id} 沒有預設閘道。檢查 DHCP pool 有沒有設定 default-router，再 ipconfig /renew。`);
+ if(!lanUp||L.ip!==p.gw)return F([id,'SW'],`${id} 的閘道是 ${p.gw}，但${lanUp?` ${S.hn} G0/0 的位址是 ${L.ip}`:` ${S.hn} 的 G0/0 還沒啟用`}，沒有人回應 ARP。`);
+ return routeFrom([id,'SW','R1'],p.ip,dst,true);
+}
+
+/* ---------- 動畫 ---------- */
+function capOf(r,dst,src){
+ return (a,b)=>{
+  if(r.nat&&a==='R1'&&b==='ISP')return `NAT：來源 ${src} 換成 ${WANIP} → 目的 ${dst}`;
+  return `Echo Request　${src} → ${dst}`;
+ };
+}
+async function anim(r,src,dst){
+ await go(r.fwd,'',capOf(r,dst,src),!r.ok);
+ if(r.ok&&r.back.length>1)await go(r.back,'rep',(a,b)=>r.nat&&a==='ISP'&&b==='R1'?`NAT：目的 ${WANIP} 換回 ${src}`:`Echo Reply　${dst} → ${src}`);
+ cap('');
+}
+function setLast(title,ok,why){S.last={title,ok,why}}
+function addNat(src,dst){S.nat.push({il:src,dst,id:S.natId++});if(S.nat.length>30)S.nat.shift()}
+
+async function pingR(a){
+ if(ip2n(a)===null){o('% Unrecognized host or address, or protocol not running.');o('');return}
+ const exit=lookup(a),src=exit?S.ifs[exit.k].ip:'';
+ const r=routeFrom(['R1'],src||WANIP,a,false);
+ o('Type escape sequence to abort.');o(`Sending 5, 100-byte ICMP Echos to ${a}, timeout is 2 seconds:`);
+ busy=true;sync();
+ await anim(r,src||S.hn,a);
+ const n=r.ok?5:0;
+ o(r.ok?'!!!!!':(r.unreach?'UUUUU':'.....'));o(`Success rate is ${n*20} percent (${n}/5)${n?', round-trip min/avg/max = 1/2/4 ms':''}`);o('');
+ if(r.ok&&NETHOST[a])S.done.rping=1;
+ setLast(`${S.hn} → ${a}`,r.ok,r.why);busy=false;refresh();
+}
+async function pingPC(d,target){
+ const out=t=>{BUF[d].push(t);sync()};
+ let a=target;
+ if(ip2n(target)===null){
+  busy=true;sync();
+  const rs=await nameLookup(d,target);
+  busy=false;
+  if(!rs.ip){out(`Ping request could not find host ${target}. Please check the name and try again.`);out('');setLast(`${d} → ${target}`,false,rs.why);refresh();return}
+  a=rs.ip;
+ }
+ const r=tracePC(d,a);
+ out(`Pinging ${target===a?a:target+' ['+a+']'} with 32 bytes of data:`);out('');
+ busy=true;sync();
+ await anim(r,S.pc[d].ip,a);
+ let n=0;
+ for(let i=0;i<4;i++){
+  if(r.ok){out(`Reply from ${a}: bytes=32 time=${r.nat?12+i:1}ms TTL=${r.ttl}`);n++}
+  else if(r.unreach)out(`Reply from ${r.unreach}: Destination host unreachable.`);
+  else out('Request timed out.');
+  await wait(200);
+ }
+ out('');out(`Ping statistics for ${a}:`);out(`    Packets: Sent = 4, Received = ${n}, Lost = ${4-n} (${(4-n)*25}% loss),`);out('');
+ if(r.ok&&r.nat)addNat(S.pc[d].ip,a);
+ if(r.ok&&d==='PC1'&&a==='198.51.100.80'&&target!==a)S.done.web=1;
+ setLast(`${d} → ${target}`,r.ok,r.why+(target!==a?` 網址 ${target} 先經由 DNS ${S.pc[d].dns} 查到 ${a}。`:''));busy=false;refresh();
+}
+async function nameLookup(d,name){
+ const p=S.pc[d];
+ if(!p.dns)return{why:`${d} 沒有 DNS 伺服器，沒辦法把網址查成 IP。檢查 DHCP pool 有沒有 dns-server 8.8.8.8，再 ipconfig /renew。`};
+ const r=tracePC(d,p.dns);
+ if(!r.ok){await anim(r,p.ip,p.dns);return{why:`要先問 DNS 伺服器 ${p.dns}，但連不到它：${r.why}`}}
+ if(r.nat)addNat(p.ip,p.dns);
+ const ip=DNS[name.toLowerCase()];
+ return ip?{ip}:{why:`DNS 伺服器查不到 ${name}。模擬器只認得 www.example.com。`};
+}
+async function renew(d){
+ const out=t=>{BUF[d].push(t);sync()};
+ const L=S.ifs['0/0'];
+ const pool=Object.entries(S.pools).find(([,p])=>p.net&&L.ip&&same(L.ip,p.net,p.mask));
+ busy=true;sync();
+ let why='',ok=false;
+ if(!L.up||!L.ip)why=`${d} 廣播 DHCP Discover，但 ${S.hn} 的 G0/0 ${!L.up?'還沒 no shutdown':'沒有 IP'}，收不到。`;
+ else if(!Object.keys(S.pools).length)why=`Discover 送到 ${S.hn} 了，但它還沒有 DHCP pool，不會回應。`;
+ else if(!pool)why=`${S.hn} 有 DHCP pool，但 pool 的 network 跟 G0/0（${L.ip}）不在同一個網段，所以不會用它發 IP。`;
+ if(why){
+  await go([d,'SW','R1'],'dhcp',()=>'DHCP Discover（廣播）：有沒有 DHCP 伺服器？',true);cap('');
+  out('DHCP request failed. ');out('');
+  setLast(`${d} ipconfig /renew`,false,why+` 拿不到 IP 時，Windows 會用 169.254.x.x。`);
+  S.pc[d]=apipa(d);delete S.lease[d];busy=false;refresh();return;
+ }
+ const [pn,p]=pool;
+ const used=new Set([...IFK.map(k=>S.ifs[k].ip),...PCS.filter(x=>x!==d).map(x=>S.lease[x])]);
+ let ip=S.lease[d]&&same(S.lease[d],p.net,p.mask)&&!isExcl(S.lease[d])?S.lease[d]:null;
+ if(!ip)ip=hostsIn(p).find(h=>!isExcl(h)&&!used.has(h));
+ if(!ip){
+  await go([d,'SW','R1'],'dhcp',()=>'DHCP Discover',true);cap('');
+  out('DHCP request failed. ');out('');
+  setLast(`${d} ipconfig /renew`,false,`pool ${pn} 沒有可以發的位址了，檢查 excluded-address 的範圍。`);busy=false;refresh();return;
+ }
+ await go([d,'SW','R1'],'dhcp',()=>'① Discover（廣播）：有沒有 DHCP 伺服器？');
+ await go(['R1','SW',d],'dhcp',()=>`② Offer：我可以給你 ${ip}`);
+ await go([d,'SW','R1'],'dhcp',()=>`③ Request：好，我要 ${ip}`);
+ await go(['R1','SW',d],'dhcp',()=>'④ Ack：確認，這個位址給你用');
+ cap('');
+ S.lease[d]=ip;S.pc[d]={ip,mask:p.mask,gw:p.gw||'',dns:p.dns||'',apipa:false};ok=true;
+ out('');out(`   IP Address......................: ${ip}`);out(`   Subnet Mask.....................: ${p.mask}`);out(`   Default Gateway.................: ${p.gw||'0.0.0.0'}`);out(`   DNS Server......................: ${p.dns||'0.0.0.0'}`);out('');
+ const notes=[];if(!p.gw)notes.push('pool 沒有 default-router，電腦拿不到閘道，出不了辦公室');if(!p.dns)notes.push('pool 沒有 dns-server，電腦沒辦法用網址上網');
+ if(isExcl('192.168.1.1')===false&&!S.excl.length)notes.push('還沒設定 excluded-address，DHCP 會從最前面的位址開始發，跟設備的固定 IP 搶位址');
+ setLast(`${d} ipconfig /renew`,ok,`DHCP 四步驟 Discover → Offer → Request → Ack 完成，${d} 從 pool ${pn} 拿到 ${ip}。${notes.length?'注意：'+notes.join('；')+'。':''}`);
+ busy=false;refresh();
+}
+
+/* ---------- 路由器指令 ---------- */
+const U='user',P='priv',G='config',I='if',D='dhcp';
+const inc=()=>{o('% Incomplete command.');o('')};
+add('user','enable',()=>{if(S.secret)M.pw=true;else M.mode='priv'});
+add('priv','enable',()=>{});
+add('priv','disable',()=>{M.mode='user'});
+add('user,priv','exit',()=>{o('');o(`${S.hn} con0 is now available`);o('');o('Press RETURN to get started.');o('');M.mode='user'});
+add('user,priv','ping A.B.C.D',a=>pingR(a[0]));
+add('user,priv','ping WORD',a=>{o('Translating "'+a[0]+'"...domain server (255.255.255.255)');o('% Unrecognized host or address, or protocol not running.');o('')});
+add('user,priv','show ip interface brief',showBrief);
+add('user,priv','show ip route',showRoute);
+add('user,priv','show ip nat translations',showNat);
+add('priv','show ip dhcp binding',showBinding);
+add('priv','show ip dhcp pool',showPool);
+add('priv','show access-lists',showAcl);
+add('priv','show running-config',()=>{const t=runText();o('Building configuration...');o('');o(`Current configuration : ${t.length} bytes`);o(t);o('')});
+add('priv','show startup-config',()=>{if(S.startup){o(`Using ${S.startup.length} bytes`);o(S.startup)}else o('startup-config is not present');o('')});
+add('priv','configure terminal',()=>{o('Enter configuration commands, one per line.  End with CNTL/Z.');M.mode='config'});
+const saveCfg=()=>{o('Building configuration...');o('[OK]');o('');S.startup=runText()};
+add('priv','copy running-config startup-config',()=>{o('Destination filename [startup-config]? ');saveCfg()});
+add('priv','write',saveCfg);add('priv','write memory',saveCfg);
+add('config','hostname WORD',a=>{if(!/^[A-Za-z]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(a[0])){o('% Hostname contains one or more illegal characters.');o('')}else S.hn=a[0]});
+add('config','no hostname',()=>{S.hn='Router'});
+add('config','enable secret WORD',a=>{S.secret=a[0]});
+add('config','enable password WORD',a=>{S.secret=a[0]});
+add('config','no enable secret',()=>{S.secret=''});
+add('config,if,dhcp','interface INTF',a=>{
+ const f=ifParse(a[0],true);
+ if(f.t!=='g'||!S.ifs[f.n]){o('%Invalid interface type and number');o('');return}
+ M.cur=f.n;M.mode='if';
+});
+const ipOk=(x,i)=>{if(ip2n(x)===null){o('% Invalid input');o('');return false}return true};
+add('config','ip route A.B.C.D A.B.C.D A.B.C.D',a=>{
+ if(!maskOk(a[1])&&a[1]!=='0.0.0.0'){o('%Inconsistent address and mask');o('');return}
+ if(a[1]!=='0.0.0.0'&&ip2n(a[0])!==net(a[0],a[1])){o('%Inconsistent address and mask');o('');return}
+ const r={net:n2ip(ip2n(a[0])),mask:n2ip(ip2n(a[1])),nh:n2ip(ip2n(a[2]))};
+ if(!S.routes.some(x=>x.net===r.net&&x.mask===r.mask&&x.nh===r.nh))S.routes.push(r);
+});
+add('config','no ip route A.B.C.D A.B.C.D A.B.C.D',a=>{S.routes=S.routes.filter(x=>!(x.net===a[0]&&x.mask===a[1]&&x.nh===a[2]))});
+add('config','no ip route A.B.C.D A.B.C.D',a=>{S.routes=S.routes.filter(x=>!(x.net===a[0]&&x.mask===a[1]))});
+const exAdd=(a,b)=>{if(b&&ip2n(b)<ip2n(a)){o('% Invalid range');o('');return}if(!S.excl.some(([x,y])=>x===a&&(y||'')===(b||'')))S.excl.push([n2ip(ip2n(a)),b?n2ip(ip2n(b)):''])};
+add('config','ip dhcp excluded-address A.B.C.D',a=>exAdd(a[0]));
+add('config','ip dhcp excluded-address A.B.C.D A.B.C.D',a=>exAdd(a[0],a[1]));
+add('config','no ip dhcp excluded-address A.B.C.D',a=>{S.excl=S.excl.filter(([x,y])=>!(x===a[0]&&!y))});
+add('config','no ip dhcp excluded-address A.B.C.D A.B.C.D',a=>{S.excl=S.excl.filter(([x,y])=>!(x===a[0]&&y===a[1]))});
+add('config,if,dhcp','ip dhcp pool WORD',a=>{if(!S.pools[a[0]])S.pools[a[0]]={net:'',mask:'',gw:'',dns:''};M.pool=a[0];M.mode='dhcp'});
+add('config','no ip dhcp pool WORD',a=>{if(!S.pools[a[0]]){o(`%Pool ${a[0]} does not exist`);o('');return}delete S.pools[a[0]]});
+const aclAdd=(n,e)=>{(S.acl[n]=S.acl[n]||[]).push(e)};
+for(const act of ['permit','deny']){
+ add('config',`access-list <1-99> ${act} A.B.C.D A.B.C.D`,a=>aclAdd(a[0],{act,ip:a[1],wc:a[2]}));
+ add('config',`access-list <1-99> ${act} A.B.C.D`,a=>aclAdd(a[0],{act,ip:a[1],wc:''}));
+ add('config',`access-list <1-99> ${act} any`,a=>aclAdd(a[0],{act,any:true}));
+}
+add('config','no access-list <1-99>',a=>{delete S.acl[a[0]]});
+const natSet=a=>{const f=ifParse(a[1],true);if(f.t!=='g'||!S.ifs[f.n]){o('%Invalid interface type and number');o('');return}S.natRule={list:a[0],ifc:f.n}};
+add('config','ip nat inside source list <1-99> interface INTF overload',natSet);
+add('config','ip nat inside source list <1-99> interface INTF',natSet);
+add('config','no ip nat inside source list <1-99> interface INTF overload',()=>{S.natRule=null;S.nat=[]});
+add('config','no ip nat inside source list <1-99> interface INTF',()=>{S.natRule=null;S.nat=[]});
+add('config,if,dhcp','end',()=>{M.mode='priv';o('');o('%SYS-5-CONFIG_I: Configured from console by console');o('')});
+add('config','exit',()=>{M.mode='priv'});
+add('if,dhcp','exit',()=>{M.mode='config'});
+const CI=()=>S.ifs[M.cur],nm=()=>ifName(M.cur);
+add('if','ip address A.B.C.D A.B.C.D',a=>{
+ const an=ip2n(a[0]),mn=ip2n(a[1]);
+ if(!maskOk(a[1])){o('% Inconsistent address and mask');o('');return}
+ const nt=(an&mn)>>>0,bc=(nt|(~mn>>>0))>>>0;
+ if(an===nt||an===bc){o(`Bad mask /${plen(a[1])} for address ${a[0]}`);o('');return}
+ const clash=IFK.find(x=>x!==M.cur&&S.ifs[x].ip&&(same(S.ifs[x].ip,a[0],S.ifs[x].mask)||same(S.ifs[x].ip,a[0],a[1])));
+ if(clash){o(`% ${n2ip(nt)} overlaps with ${ifName(clash)}`);o('');return}
+ CI().ip=n2ip(an);CI().mask=n2ip(mn);
+});
+add('if','no ip address',()=>{CI().ip='';CI().mask=''});
+add('if','shutdown',()=>{const I=CI();if(!I.up)return;I.up=false;o('');o(`%LINK-5-CHANGED: Interface ${nm()}, changed state to administratively down`);if(CABLE[M.cur]){o('');o(`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${nm()}, changed state to down`)}o('')});
+add('if','no shutdown',()=>{const I=CI();if(I.up)return;I.up=true;o('');o(`%LINK-5-CHANGED: Interface ${nm()}, changed state to ${CABLE[M.cur]?'up':'down'}`);if(CABLE[M.cur]){o('');o(`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${nm()}, changed state to up`)}o('')});
+add('if','description LINE',a=>{CI().desc=a[0]});
+add('if','no description',()=>{CI().desc=''});
+add('if','ip nat inside',()=>{CI().nat='inside'});
+add('if','ip nat outside',()=>{CI().nat='outside'});
+add('if','no ip nat inside',()=>{if(CI().nat==='inside')CI().nat=''});
+add('if','no ip nat outside',()=>{if(CI().nat==='outside')CI().nat=''});
+const PL=()=>S.pools[M.pool];
+add('dhcp','network A.B.C.D A.B.C.D',a=>{if(!maskOk(a[1])){o('% Invalid mask');o('');return}PL().net=n2ip(net(a[0],a[1]));PL().mask=n2ip(ip2n(a[1]))});
+add('dhcp','default-router A.B.C.D',a=>{PL().gw=n2ip(ip2n(a[0]))});
+add('dhcp','dns-server A.B.C.D',a=>{PL().dns=n2ip(ip2n(a[0]))});
+add('dhcp','no network',()=>{PL().net='';PL().mask=''});
+add('dhcp','no default-router',()=>{PL().gw=''});
+add('dhcp','no dns-server',()=>{PL().dns=''});
+
+function splitDo(md,toks,sp){
+ if(md!=='user'&&md!=='priv'&&toks.length&&toks[0].w.toLowerCase()==='do'&&(toks.length>1||sp))return{md:'priv',toks:toks.slice(1),isDo:true};
+ return{md,toks,isDo:false};
+}
+function execR(line){
+ const p0=rp();
+ if(M.pw){o(p0);M.pw=false;if(line===S.secret)M.mode='priv';else{o('% Bad secrets');o('')}return}
+ o(p0+line);
+ if(!line.trim())return;
+ if(/\?\s*$/.test(line)){help(line);return}
+ const x=splitDo(M.mode,tokenize(line),true);
+ if(!x.toks.length){inc();return}
+ const r=match(x.md,x.toks,line);
+ if(r.amb){o(`% Ambiguous command:  "${line.trim()}"`);o('');return}
+ if(r.bad!==undefined){o(' '.repeat(p0.length+x.toks[r.bad].i)+'^');o("% Invalid input detected at '^' marker.");o('');return}
+ if(!r.cmd){inc();return}
+ r.cmd.f(r.args);
+}
+function nextOpts(md,toks,line){
+ const r=match(md,toks,line);
+ if(r.amb||r.bad!==undefined)return null;
+ const L=[],seen=new Set();
+ for(const a of r.alive){
+  if(a.pos>=a.t.length){if(!seen.has('<cr>')){seen.add('<cr>');L.push(['<cr>',''])}continue}
+  const tk=a.t[a.pos],path=a.t.slice(0,a.pos+1).join(' ');
+  if(seen.has(tk))continue;seen.add(tk);
+  L.push([tk,ARG[tk]?(ARGD[path]||ARG[tk].d):desc(md,path)]);
+ }
+ if(r.cmd&&!r.alive.length)L.push(['<cr>','']);
+ if(!toks.length&&(M.mode==='config'||M.mode==='if'||M.mode==='dhcp')&&md!=='priv')L.push(['do',desc(md,'do')]);
+ return L.sort((a,b)=>(a[0]==='<cr>')-(b[0]==='<cr>')||a[0].localeCompare(b[0]));
+}
+function help(line){
+ const body=line.replace(/\?\s*$/,''),sp=body===''||/\s$/.test(body);
+ let toks=tokenize(body);const part=sp?'':(toks.pop()||{w:''}).w;
+ const x=splitDo(M.mode,toks,true);
+ const L=nextOpts(x.md,x.toks,body);
+ if(!L){o('% Unrecognized command');o('');$('#cmd').value=body;return}
+ const m=part?L.filter(([k])=>!ARG[k]&&k!=='<cr>'&&k.toLowerCase().startsWith(part.toLowerCase())):L;
+ if(!m.length)o('% Unrecognized command');
+ else for(const [k,d] of m)o('  '+k.padEnd(20)+d);
+ o('');$('#cmd').value=body;
+}
+function tab(){
+ const inp=$('#cmd'),v=inp.value;
+ if(dev!=='R1'){const m=['ipconfig','ping','nslookup','help','cls'].filter(x=>x.startsWith(v.trim().toLowerCase()));if(v.trim()&&!/\s/.test(v.trim())&&m.length===1)inp.value=m[0]+' ';return}
+ if(/\s$/.test(v)||!v.trim())return;
+ const toks=tokenize(v),last=toks.pop();
+ const x=splitDo(M.mode,toks,true);
+ const L=nextOpts(x.md,x.toks,v);if(!L)return;
+ const m=L.map(y=>y[0]).filter(k=>!ARG[k]&&k!=='<cr>'&&k.toLowerCase().startsWith(last.w.toLowerCase()));
+ if(!x.toks.length&&x.md===M.mode&&M.mode!=='user'&&M.mode!=='priv'&&'do'.startsWith(last.w.toLowerCase()))m.push('do');
+ if(m.length===1)inp.value=v.slice(0,last.i)+m[0]+' ';
+}
+
+/* ---------- PC 指令 ---------- */
+function execPC(d,line){
+ const out=t=>BUF[d].push(t);
+ out('C:\\>'+line);
+ const w=line.trim().split(/\s+/).filter(Boolean);if(!w.length)return;
+ const c=w[0].toLowerCase(),p=S.pc[d],arg=(w[1]||'').toLowerCase();
+ if(c==='ipconfig'){
+  if(arg==='/renew'){renew(d);return}
+  if(arg==='/release'){S.pc[d]={ip:'',mask:'',gw:'',dns:'',apipa:false};delete S.lease[d];out('');out('   IP Address......................: 0.0.0.0');out('   Subnet Mask.....................: 0.0.0.0');out('   Default Gateway.................: 0.0.0.0');out('');return}
+  out('');out('FastEthernet0 Connection:(default port)');out('');
+  if(arg==='/all'){out(`   Physical Address................: ${PCMAC[d]}`);out(`   DHCP Enabled....................: Yes`)}
+  out(`   ${p.apipa?'Autoconfiguration IPv4 Address..':'IPv4 Address....................'}: ${p.ip||'0.0.0.0'}`);
+  out(`   Subnet Mask.....................: ${p.mask||'0.0.0.0'}`);
+  out(`   Default Gateway.................: ${p.gw||'0.0.0.0'}`);
+  if(arg==='/all'){out(`   DHCP Servers....................: ${S.lease[d]?S.ifs['0/0'].ip:'0.0.0.0'}`);out(`   DNS Servers.....................: ${p.dns||'0.0.0.0'}`)}
+  out('');
+  if(p.apipa)out('（169.254.x.x：找不到 DHCP 伺服器時 Windows 自己給的位址，不能上網）'),out('');
+  return;
+ }
+ if(c==='ping'){if(!w[1]){out('用法：ping 目的IP 或 網址');out('');return}pingPC(d,w[1]);return}
+ if(c==='nslookup'){
+  if(!w[1]){out('用法：nslookup 網址');out('');return}
+  busy=true;sync();
+  (async()=>{
+   const rs=await nameLookup(d,w[1]);busy=false;const o2=t=>{BUF[d].push(t);sync()};
+   o2(`Server: [${p.dns||'255.255.255.255'}]`);o2(`Address:  ${p.dns||'255.255.255.255'}`);o2('');
+   if(rs.ip){o2('Non-authoritative answer:');o2(`Name:   ${w[1]}`);o2(`Address:  ${rs.ip}`);setLast(`${d} nslookup ${w[1]}`,true,`DNS 伺服器 ${p.dns} 回答：${w[1]} 的 IP 是 ${rs.ip}。`)}
+   else{o2('DNS request timed out.');o2('    timeout was 15000 milli seconds.');setLast(`${d} nslookup ${w[1]}`,false,rs.why)}
+   o2('');refresh();
+  })();
+  return;
+ }
+ if(c==='cls'){BUF[d]=[];return}
+ if(c==='help'||c==='?'){
+  ['ipconfig            顯示 IP 設定','ipconfig /all       顯示完整設定（含 DNS）','ipconfig /renew     向 DHCP 伺服器要 IP','ipconfig /release   歸還 IP','ping 目的          測試連線，可以用 IP 或網址','nslookup 網址      查詢網址的 IP','cls                 清除畫面',''].forEach(out);return;
+ }
+ out('Invalid Command.');out('');
+}
+
+/* ---------- 任務 ---------- */
+const ifIs=(k,ip,m)=>S.ifs[k].ip===ip&&S.ifs[k].mask===m&&S.ifs[k].up;
+const hasPool=()=>Object.values(S.pools).some(p=>p.net==='192.168.1.0'&&p.mask==='255.255.255.0'&&p.gw==='192.168.1.1'&&p.dns==='8.8.8.8');
+const natRuleOk=()=>S.natRule&&S.natRule.ifc==='0/1'&&S.acl[S.natRule.list]&&aclPermit(S.acl[S.natRule.list],'192.168.1.50');
+const TASKS=[
+ ['① 基本設定'],
+ ['把路由器命名為 R1，並設定 enable secret','enable\nconfigure terminal\nhostname R1\nenable secret class',()=>S.hn==='R1'&&!!S.secret],
+ ['對內 G0/0：192.168.1.1/24 並啟用','interface g0/0\nip address 192.168.1.1 255.255.255.0\nno shutdown',()=>ifIs('0/0','192.168.1.1','255.255.255.0')],
+ ['對外 G0/1：203.0.113.2/30 並啟用','interface g0/1\nip address 203.0.113.2 255.255.255.252\nno shutdown',()=>ifIs('0/1','203.0.113.2','255.255.255.252')],
+ ['設定預設路由，全部交給 ISP 203.0.113.1','exit\nip route 0.0.0.0 0.0.0.0 203.0.113.1',()=>S.routes.some(r=>r.net==='0.0.0.0'&&r.mask==='0.0.0.0'&&r.nh===ISP)],
+ ['從 R1 ping 198.51.100.80 成功','end\nping 198.51.100.80',()=>!!S.done.rping],
+ ['② DHCP：自動發 IP'],
+ ['保留 192.168.1.1 ～ 192.168.1.10 不要發','configure terminal\nip dhcp excluded-address 192.168.1.1 192.168.1.10',()=>{for(let i=1;i<=10;i++)if(!isExcl('192.168.1.'+i))return false;return true}],
+ ['建立 DHCP pool：網段、閘道、DNS','ip dhcp pool OFFICE\nnetwork 192.168.1.0 255.255.255.0\ndefault-router 192.168.1.1\ndns-server 8.8.8.8',hasPool],
+ ['PC1 自動拿到 IP','切到 PC1，輸入\nipconfig /renew\n（R1 上可以用 show ip dhcp binding 確認）',()=>{const p=S.pc.PC1;return !!S.lease.PC1&&!p.apipa&&p.gw==='192.168.1.1'&&same(p.ip,'192.168.1.0','255.255.255.0')}],
+ ['③ NAT：整間辦公室共用一個公有 IP'],
+ ['用 ACL 1 指定辦公室網段，建立 PAT 規則','configure terminal\naccess-list 1 permit 192.168.1.0 0.0.0.255\nip nat inside source list 1 interface g0/1 overload',natRuleOk],
+ ['標記內外：G0/0 是 inside、G0/1 是 outside','interface g0/0\nip nat inside\ninterface g0/1\nip nat outside',()=>S.ifs['0/0'].nat==='inside'&&S.ifs['0/1'].nat==='outside'],
+ ['PC1 ping www.example.com 成功','切到 PC1，輸入\nping www.example.com\n（之後在 R1 用 show ip nat translations 看轉換表）',()=>!!S.done.web],
+ ['儲存目前的設定','end\ncopy running-config startup-config',()=>!!S.startup&&S.startup===runText()]
+];
+$('#tasks').innerHTML=TASKS.map(t=>t.length===1?`<li class="grp">${t[0]}</li>`:`<li class="t"><span class="chk"></span><div><div class="tt">${t[0]}</div><details><summary>提示</summary><pre>${esc(t[1])}</pre></details></div></li>`).join('');
+function renderTasks(){
+ const real=TASKS.filter(t=>t.length>1),ok=real.map(t=>!!t[2]()),n=ok.filter(Boolean).length;
+ $$('#tasks li.t').forEach((li,i)=>li.classList.toggle('ok',ok[i]));
+ $('#cnt').textContent=`${n} / ${real.length} 完成`;$('#barI').style.width=n/real.length*100+'%';
+ $('#win').hidden=n<real.length;
+ const L=S.last;
+ if(L)$('#diagB').innerHTML=`<p><span class="chip ${L.ok?'y':'n'}">${L.ok?'成功':'失敗'}</span><b>${esc(L.title)}</b></p><p>${esc(L.why)}</p>`;
+ else $('#diagB').innerHTML='<p style="color:var(--mute)">還沒測試過。ping、ipconfig /renew、nslookup 的結果和原因會顯示在這裡。</p>';
+}
+
+/* ---------- 介面 ---------- */
+function sync(){
+ $('#out').textContent=BUF[dev].slice(-600).join('\n');
+ $('#pr').textContent=dev==='R1'?rp():'C:\\>';
+ const inp=$('#cmd');inp.disabled=busy;inp.type=dev==='R1'&&M.pw?'password':'text';
+ const t=$('#term');t.scrollTop=t.scrollHeight;
+}
+function refresh(){save();draw();renderTasks();sync()}
+function selectDev(d){
+ dev=d;hi=-1;
+ $$('.dev button').forEach(b=>b.setAttribute('aria-selected',b.dataset.d===d));
+ $('#keys').textContent=d==='R1'?'Tab 補完 · ↑↓ 歷史指令 · 輸入 ? 看可用指令 · 可以縮寫，例如 conf t、int g0/0 · 設定模式可用 do show …':'可用指令：ipconfig、ipconfig /renew、ipconfig /all、ping、nslookup、cls、help';
+ draw();sync();
+ if(!busy)$('#cmd').focus({preventScroll:true});
+}
+$$('.dev button').forEach(b=>b.onclick=()=>selectDev(b.dataset.d));
+$('#term').addEventListener('click',()=>{if(!getSelection().toString())$('#cmd').focus()});
+$('#cli').addEventListener('submit',e=>{
+ e.preventDefault();if(busy)return;
+ const inp=$('#cmd'),v=inp.value;inp.value='';hi=-1;
+ if(v.trim()&&!(dev==='R1'&&M.pw))HIST[dev].push(v);
+ if(dev==='R1')execR(v);else execPC(dev,v);
+ refresh();
+});
+$('#cmd').addEventListener('keydown',e=>{
+ const inp=e.target,H=HIST[dev];
+ if(e.key==='Tab'){e.preventDefault();tab()}
+ else if(e.key==='ArrowUp'){if(!H.length)return;e.preventDefault();hi=hi<0?H.length-1:Math.max(0,hi-1);inp.value=H[hi]}
+ else if(e.key==='ArrowDown'){if(hi<0)return;e.preventDefault();hi++;if(hi>=H.length){hi=-1;inp.value=''}else inp.value=H[hi]}
+ else if(e.ctrlKey&&(e.key==='z'||e.key==='Z')&&dev==='R1'&&!['user','priv'].includes(M.mode)){e.preventDefault();o(rp()+'^Z');M.mode='priv';o('%SYS-5-CONFIG_I: Configured from console by console');o('');refresh()}
+});
+let armed=0;
+$('#reset').onclick=()=>{
+ const b=$('#reset');
+ if(!armed){armed=1;b.textContent='再按一次確認重設';setTimeout(()=>{armed=0;b.textContent='重設實驗'},3000);return}
+ armed=0;b.textContent='重設實驗';
+ S=fresh();Object.assign(M,{mode:'user',cur:null,pool:null,pw:false});
+ BUF.R1=['! 實驗已重設。輸入 ? 看可用指令。',''];BUF.PC1=['C:\\> （已重設）',''];BUF.PC2=['C:\\> （已重設）',''];
+ selectDev('R1');refresh();
+};
+window.__lab={exec:(d,l)=>{selectDev(d);if(d==='R1')execR(l);else execPC(d,l);refresh()},S:()=>S,busy:()=>busy,buf:d=>BUF[d]};
+draw();renderTasks();sync();
+$('#keys').textContent='Tab 補完 · ↑↓ 歷史指令 · 輸入 ? 看可用指令 · 可以縮寫，例如 conf t、int g0/0 · 設定模式可用 do show …';
+})();
+</script>
+<script src="../assets/nav.js"></script>
+</body>
+</html>
