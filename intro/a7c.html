@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>9. Client-Server 與三層式架構</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+.doc{max-width:1000px}
+.tiers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:8px 0}
+@media(max-width:700px){.tiers{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tier{border:2px solid var(--rule);border-radius:12px;padding:10px;text-align:center;transition:border-color .2s,background .2s;position:relative}
+.tier b{display:block;font-size:16px}
+.tier small{display:block;font:12px "JetBrains Mono",monospace;color:var(--mute)}
+.tier .zone{font:11px "Noto Sans TC",sans-serif;color:var(--mute);margin-top:4px}
+.tier.hot{border-color:var(--red);background:color-mix(in srgb,var(--red) 10%,var(--bg))}
+.tier.dead{border-style:dashed;opacity:.55}
+.tier.dead::after{content:"✕";position:absolute;top:2px;right:8px;color:var(--red);font-weight:800}
+.faults{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:6px 14px;margin:12px 0}
+.faults label{display:flex;gap:8px;align-items:flex-start;font-size:15px}
+.faults input{width:18px;height:18px;margin-top:3px;flex:none}
+.pbtn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600}
+.pbtn.go{background:var(--red);border-color:var(--red);color:#fff}
+.pbtn:disabled{opacity:.4;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.log{font:12.5px/1.6 "JetBrains Mono",monospace;background:#0b0e13;color:#d6dde7;border-radius:10px;padding:10px 12px;min-height:9em;margin-top:10px;white-space:pre-wrap}
+.log .bad{color:#ff7b72}
+.log .ok{color:#7ee2a8}
+.log .dim{color:#7f8a99}
+.result{margin-top:10px;padding:12px 14px;border-radius:10px;background:var(--panel)}
+.result b{color:var(--red)}
+.screen{border:2px solid var(--ink);border-radius:10px;padding:10px 14px;margin-top:10px;font-size:15px}
+.screen .u{font:12px "JetBrains Mono",monospace;color:var(--mute);border-bottom:1px solid var(--rule);padding-bottom:6px;margin-bottom:8px}
+</style>
+</head>
+<body data-root="../" data-page="intro/a7c.html">
+<main class="doc">
+  <p class="crumb">網際網路概論 · 單元 9</p>
+  <h1>Client-Server 與三層式架構</h1>
+  <p class="lead">你每天用的網購、網銀、公司 ERP，背後幾乎都是同一種架構：瀏覽器、應用程式、資料庫分成三層。網管不寫這些程式，但要負責讓這三層之間<b>該通的通、不該通的擋住</b>，出問題時也要判斷是哪一層壞了。</p>
+
+  <div class="goal"><b>學習目標</b>
+    <ul>
+      <li>分辨 Client-Server 和 P2P</li>
+      <li>說得出三層式架構每一層的工作，以及它們之間用什麼協定、哪個 Port</li>
+      <li>理解為什麼要把三層放在不同網段，用防火牆隔開</li>
+      <li>從錯誤訊息判斷是哪一層出問題</li>
+    </ul>
+  </div>
+
+  <h2>Client-Server 和 P2P</h2>
+  <div class="scroll"><table>
+    <thead><tr><th></th><th>Client-Server（主從式）</th><th>P2P（點對點）</th></tr></thead>
+    <tbody>
+      <tr><td>運作方式</td><td>用戶端提出請求，伺服器提供服務</td><td>每台電腦同時是用戶端也是伺服器</td></tr>
+      <tr><td>例子</td><td>網頁、Email、網路銀行、公司檔案伺服器</td><td>BitTorrent、部分視訊通話、區塊鏈</td></tr>
+      <tr><td>優點</td><td>集中管理、好備份、權限好控制</td><td>不需要大伺服器，人越多越快</td></tr>
+      <tr><td>缺點</td><td>伺服器掛掉大家都不能用</td><td>難管理、難控制安全</td></tr>
+    </tbody>
+  </table></div>
+  <p>企業網路裡絕大多數是 Client-Server。單元 6 延伸的 Socket 聊天程式就是最小的 Client-Server：一個程式開 Port 等，另一個連過去。</p>
+
+  <h2>從兩層到三層</h2>
+  <p>早期的公司系統是<b>兩層式</b>：每台電腦裝一個程式，直接連資料庫。</p>
+  <div class="chain"><span class="nd">員工電腦上的程式</span><span class="ln"></span><span class="nd hot">資料庫</span></div>
+  <p>問題是每台電腦都要有資料庫的帳號密碼、都要能連到資料庫，只要有一台電腦中毒，資料庫就危險了。改版時還要每台電腦重新安裝。於是演變成<b>三層式</b>：</p>
+  <div class="chain"><span class="nd">① 表現層<small>瀏覽器、App</small></span><span class="ln"></span><span class="nd">② 應用層<small>商業邏輯</small></span><span class="ln"></span><span class="nd hot">③ 資料層<small>資料庫</small></span></div>
+  <div class="scroll"><table>
+    <thead><tr><th>層</th><th>負責</th><th>常見軟體</th><th>常見 Port</th></tr></thead>
+    <tbody>
+      <tr><td>① 表現層（Presentation）</td><td>畫面、讓使用者操作</td><td>瀏覽器、手機 App；送出畫面的 Web 伺服器（Nginx、Apache、IIS）</td><td>443（HTTPS）、80</td></tr>
+      <tr><td>② 應用層（Application / Logic）</td><td>商業邏輯：算價格、檢查庫存、驗證權限</td><td>Java（Tomcat）、.NET、Node.js、Python</td><td>8080、8443、3000 等</td></tr>
+      <tr><td>③ 資料層（Data）</td><td>存資料、查詢資料</td><td>MySQL、PostgreSQL、SQL Server、Oracle</td><td>3306、5432、1433、1521</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><b>關鍵：</b>使用者<b>只碰得到第一層</b>。資料庫的帳號密碼只存在應用伺服器裡，使用者的電腦根本連不到資料庫。改版時只要更新伺服器，所有人打開瀏覽器就是新版。</div>
+
+  <h2>網管的角度：三層放在不同網段</h2>
+  <p>實際的資料中心會把每一層放在<b>不同的 VLAN 和網段</b>，中間用防火牆或 ACL 控制，只開必要的 Port。對外的 Web 伺服器所在區域叫做 <b>DMZ（非軍事區）</b>：外面可以連進來，但就算它被攻破，攻擊者也還隔著一道防火牆才碰得到資料庫。</p>
+  <div class="scroll"><table>
+    <thead><tr><th>區域</th><th>網段（範例）</th><th>放什麼</th></tr></thead>
+    <tbody>
+      <tr><td>DMZ</td><td><code>10.10.10.0/24</code>（VLAN 10）</td><td>Web 伺服器、負載平衡器</td></tr>
+      <tr><td>應用區</td><td><code>10.10.20.0/24</code>（VLAN 20）</td><td>應用伺服器</td></tr>
+      <tr><td>資料區</td><td><code>10.10.30.0/24</code>（VLAN 30）</td><td>資料庫</td></tr>
+    </tbody>
+  </table></div>
+  <h3>防火牆規則（由上往下比對）</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>#</th><th>來源</th><th>目的</th><th>Port</th><th>動作</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>網際網路</td><td>Web 伺服器</td><td>TCP 443</td><td>允許</td></tr>
+      <tr><td>2</td><td>Web 伺服器</td><td>應用伺服器</td><td>TCP 8080</td><td>允許</td></tr>
+      <tr><td>3</td><td>應用伺服器</td><td>資料庫</td><td>TCP 3306</td><td>允許</td></tr>
+      <tr><td>4</td><td>任何</td><td>任何</td><td>任何</td><td>拒絕</td></tr>
+    </tbody>
+  </table></div>
+  <p>每一層只能跟「隔壁那層」講話。這個規則表的寫法就是之後 ACL 實作會練到的東西（單元 10 講了防火牆的比對順序）。</p>
+
+  <h2>模擬器：查詢我的訂單</h2>
+  <p>按「送出請求」看一個請求怎麼一層一層傳下去、結果再傳回來。然後勾選下面的故障，看看使用者會看到什麼錯誤。<b>從錯誤訊息判斷是哪一層壞了</b>，是網管很實用的能力。</p>
+  <div class="tool">
+    <div class="tiers" id="tiers">
+      <div class="tier" data-t="u"><b>瀏覽器</b><small>203.0.113.50</small><div class="zone">網際網路</div></div>
+      <div class="tier" data-t="w"><b>Web 伺服器</b><small>10.10.10.10:443</small><div class="zone">DMZ · VLAN 10</div></div>
+      <div class="tier" data-t="a"><b>應用伺服器</b><small>10.10.20.10:8080</small><div class="zone">應用區 · VLAN 20</div></div>
+      <div class="tier" data-t="d"><b>資料庫</b><small>10.10.30.10:3306</small><div class="zone">資料區 · VLAN 30</div></div>
+    </div>
+    <div class="faults" id="faults">
+      <label><input type="checkbox" data-f="fw443"> 防火牆規則 1 被誤刪（443 沒開）</label>
+      <label><input type="checkbox" data-f="webdown"> Web 伺服器關機</label>
+      <label><input type="checkbox" data-f="appdown"> 應用伺服器的程式當掉</label>
+      <label><input type="checkbox" data-f="appslow"> 應用伺服器超級慢（CPU 100%）</label>
+      <label><input type="checkbox" data-f="fw3306"> 防火牆規則 3 被誤刪（3306 沒開）</label>
+      <label><input type="checkbox" data-f="dbdown"> 資料庫停止服務</label>
+    </div>
+    <div class="row">
+      <button class="pbtn go" id="send">送出請求：查詢我的訂單</button>
+      <button class="pbtn" id="hack">模擬攻擊：從網際網路直接連資料庫 3306</button>
+    </div>
+    <div class="log" id="log" aria-live="polite"></div>
+    <div class="screen" id="screen"><div class="u">https://shop.example.com/orders</div><div id="scr" style="color:var(--mute)">（還沒送出）</div></div>
+    <div class="result" id="res"></div>
+  </div>
+
+  <h3>從錯誤判斷是哪一層</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>使用者看到</th><th>代表</th><th>先查哪裡</th></tr></thead>
+    <tbody>
+      <tr><td>連線逾時、無法連上這個網站</td><td>連第一層都沒到</td><td>DNS、防火牆、Web 伺服器有沒有開、網路線路</td></tr>
+      <tr><td><code>502 Bad Gateway</code></td><td>Web 伺服器活著，但後面的應用伺服器沒回應</td><td>應用伺服器的服務、Web → App 之間的網路</td></tr>
+      <tr><td><code>504 Gateway Timeout</code></td><td>應用伺服器有收到，但太久沒回</td><td>應用伺服器效能、資料庫查詢太慢</td></tr>
+      <tr><td><code>500</code>，紀錄寫「無法連線資料庫」</td><td>應用伺服器活著，但連不到資料庫</td><td>資料庫服務、App → DB 之間的防火牆</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="try">
+    <h3>動手試試：測試某個 Port 通不通</h3>
+    <p>網管最常被問「應用伺服器連不到資料庫，是不是網路的問題？」這時候不要只 ping，ping 通只代表 IP 層通，不代表 Port 有開。Windows 可以用 PowerShell 測試 TCP Port：</p>
+<pre class="cmd"><b>PS C:\&gt; Test-NetConnection 10.10.30.10 -Port 3306</b>
+
+ComputerName     : 10.10.30.10
+RemoteAddress    : 10.10.30.10
+RemotePort       : 3306
+TcpTestSucceeded : <b>False</b></pre>
+    <p><code>TcpTestSucceeded : False</code> 但 ping 得通，通常就是防火牆擋了這個 Port，或資料庫服務沒開。以上是範例輸出。你可以拿自己電腦試 <code>Test-NetConnection example.com -Port 443</code>。</p>
+  </div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>三層式：表現層（瀏覽器、Web）→ 應用層（商業邏輯）→ 資料層（資料庫），使用者只碰得到第一層。</li>
+      <li>每層放不同網段，防火牆只開「相鄰兩層」需要的 Port；對外的區域叫 DMZ。</li>
+      <li>逾時看前端與網路；502 / 504 看應用層；500 加上「連不到資料庫」看資料層。</li>
+      <li>測試 Port 用 <code>Test-NetConnection</code>，ping 通不代表 Port 通。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="1" data-e="三層式架構裡，只有應用伺服器需要連資料庫；使用者的電腦不應該連得到資料庫。"><p>1. 三層式架構裡，誰可以直接連資料庫？</p><button>使用者的瀏覽器</button><button>應用伺服器</button><button>任何在公司內部的電腦</button></div>
+    <div class="q" data-a="2" data-e="502 是 Web 伺服器（或負載平衡器、反向代理）向後端要資料時，後端沒有正常回應。"><p>2. 使用者看到 502 Bad Gateway，最該先查哪一層？</p><button>使用者的網路</button><button>DNS</button><button>Web 伺服器後面的應用伺服器</button></div>
+    <div class="q" data-a="0" data-e="DMZ 放的是要讓外面連進來的伺服器，跟內部網路之間仍隔著防火牆。"><p>3. 對外提供服務的 Web 伺服器通常放在哪個區域？</p><button>DMZ</button><button>資料區</button><button>員工的辦公室網段</button></div>
+    <div class="q" data-a="1" data-e="ping 用的是 ICMP，只證明 IP 層可達；TCP 3306 可能被防火牆擋或服務沒開。"><p>4. 應用伺服器 ping 得到資料庫，但程式說連不上。最可能是？</p><button>網路線斷了</button><button>防火牆沒開 3306，或資料庫服務沒啟動</button><button>DNS 壞了</button></div>
+  </div>
+</main>
+<script>
+(()=>{
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait=ms=>new Promise(r=>setTimeout(r,reduce?0:ms));
+const F=()=>Object.fromEntries($$('#faults input').map(i=>[i.dataset.f,i.checked]));
+const tier=t=>$(`.tier[data-t="${t}"]`);
+function marks(){const f=F();tier('w').classList.toggle('dead',f.webdown);tier('a').classList.toggle('dead',f.appdown);tier('d').classList.toggle('dead',f.dbdown)}
+$$('#faults input').forEach(i=>i.onchange=marks);
+let busy=false;
+const log=$('#log');
+const line=(t,c='')=>{const s=document.createElement('div');if(c)s.className=c;s.textContent=t;log.appendChild(s)};
+async function hop(a,b,text,c){
+ $$('.tier').forEach(x=>x.classList.remove('hot'));
+ tier(a).classList.add('hot');if(b)tier(b).classList.add('hot');
+ line(text,c);await wait(650);
+}
+function lock(v){busy=v;$('#send').disabled=v;$('#hack').disabled=v}
+function end(scr,res){$$('.tier').forEach(x=>x.classList.remove('hot'));$('#scr').innerHTML=scr;$('#res').innerHTML=res;lock(false)}
+
+$('#send').onclick=async()=>{
+ if(busy)return;lock(true);log.innerHTML='';$('#scr').innerHTML='<span style="color:var(--mute)">載入中…</span>';$('#res').innerHTML='';
+ const f=F();
+ await hop('u','w','瀏覽器 → Web 伺服器　TCP 443　HTTPS  GET /orders');
+ if(f.fw443){await hop('u',null,'… 防火牆丟掉封包，沒有任何回應','bad');await hop('u',null,'… 重送 SYN … 還是沒回應（逾時）','bad');
+  return end('<b>無法連上這個網站</b><br><small>ERR_CONNECTION_TIMED_OUT</small>','<b>連第一層都沒到。</b>沒有任何 HTTP 狀態碼，因為封包被防火牆丟掉了。逾時（timed out）通常代表<b>路上有東西把封包丟了</b>：防火牆、路由。查防火牆規則 1。')}
+ if(f.webdown){await hop('w','u','Web 伺服器的電腦有開機但服務沒跑：作業系統回 TCP RST（拒絕）','bad');
+  return end('<b>無法連上這個網站</b><br><small>ERR_CONNECTION_REFUSED</small>','<b>第一層的服務沒有在 443 等人連。</b>「拒絕（refused）」跟「逾時」不一樣：拒絕代表封包有送到那台主機，但那個 Port 沒有程式在聽，跟單元 6 延伸的 Socket 實驗一樣。查 Web 伺服器的服務有沒有啟動。')}
+ await hop('w','a','Web 伺服器 → 應用伺服器　TCP 8080　HTTP  GET /api/orders?user=amin');
+ if(f.appdown){await hop('w',null,'Web 伺服器：後端沒有回應 / 連線被拒','bad');await hop('w','u','Web 伺服器 → 瀏覽器　502 Bad Gateway','bad');
+  return end('<b>502 Bad Gateway</b><br><small>nginx</small>','<b>有 HTTP 狀態碼，代表第一層是好的。</b>502 是 Web 伺服器在說「我後面的人沒有正常回我」。查應用伺服器的服務，以及 VLAN 10 到 VLAN 20 之間的網路。')}
+ if(f.appslow){await hop('a',null,'應用伺服器收到了，但 CPU 100%，處理中…','dim');await hop('a',null,'… 60 秒過去了 …','dim');await hop('w','u','Web 伺服器等不下去了 → 瀏覽器　504 Gateway Timeout','bad');
+  return end('<b>504 Gateway Timeout</b>','<b>504 是 Web 伺服器在說「我後面的人太久沒回我」。</b>網路是通的，請求也送到了，是應用伺服器處理太慢。常見原因：程式效能、資料庫查詢很慢、流量突然變大。')}
+ await hop('a','d','應用伺服器 → 資料庫　TCP 3306　SQL  SELECT * FROM orders WHERE user=\'amin\'');
+ if(f.fw3306||f.dbdown){
+  await hop('a',null,f.fw3306?'… 沒有回應（防火牆丟掉了）… 逾時':'資料庫主機回 TCP RST：3306 沒有服務在聽','bad');
+  await hop('a','w','應用伺服器的程式出錯：Cannot connect to database 10.10.30.10:3306','bad');
+  await hop('w','u','Web 伺服器 → 瀏覽器　500 Internal Server Error','bad');
+  return end('<b>500 Internal Server Error</b><br><small>系統發生錯誤，請稍後再試</small>',`<b>前兩層都是好的，壞在資料層。</b>使用者只看到 500，要看應用伺服器的錯誤紀錄才知道是「連不到資料庫」。${f.fw3306?'這次是防火牆規則 3 不見了：ping 可能還是通的，要用 Test-NetConnection 測 3306 才看得出來。':'這次是資料庫服務停了：連線被拒（refused）。'}`)}
+ await hop('d','a','資料庫 → 應用伺服器　3 筆訂單資料','ok');
+ await hop('a','w','應用伺服器 → Web 伺服器　JSON：[{訂單 A123…}, …]','ok');
+ await hop('w','u','Web 伺服器 → 瀏覽器　200 OK　訂單頁面','ok');
+ end('<b>我的訂單</b><br>A123　藍牙耳機　已出貨<br>A124　手機殼　處理中<br>A125　充電線　已送達','<b>200 OK。</b>一個請求經過三層、走了三段不同的連線（443、8080、3306），每一段都要被防火牆允許。注意瀏覽器從頭到尾<b>只跟 Web 伺服器講話</b>。');
+};
+$('#hack').onclick=async()=>{
+ if(busy)return;lock(true);log.innerHTML='';$('#res').innerHTML='';
+ await hop('u','d','攻擊者 203.0.113.66 → 10.10.30.10　TCP 3306　嘗試登入資料庫','bad');
+ await hop('u',null,'防火牆比對：規則 1（443）不符、規則 2 不符、規則 3 來源不是應用伺服器、規則 4 拒絕','dim');
+ await hop('u',null,'封包被丟掉。','ok');
+ $$('.tier').forEach(x=>x.classList.remove('hot'));
+ $('#res').innerHTML='<b>擋下來了。</b>資料庫在內部網段，而且防火牆只允許「應用伺服器」連 3306。如果是兩層式架構、資料庫直接開在外面，這一下就連到了。真實世界中，資料庫被直接暴露在網際網路上，一直是資料外洩的常見原因。';
+ lock(false);
+};
+marks();
+})();
+</script>
+<script src="../assets/nav.js"></script>
+</body>
+</html>

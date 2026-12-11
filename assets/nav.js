@@ -10,7 +10,9 @@ const MENU=[
   ['intro/a6.html','6. TCP、UDP 與連接埠'],
   ['intro/a6s.html','6+ 選修：Socket 聊天程式'],
   ['intro/a7.html','7. DNS、DHCP 與網頁'],
-  ['intro/a8.html','8. 網路安全基礎']
+  ['intro/a7b.html','8. HTTP、檔案傳輸與電子郵件'],
+  ['intro/a7c.html','9. Client-Server 與三層式架構'],
+  ['intro/a8.html','10. 網路安全基礎']
  ]],
  ['動手實作',[['prototype/index.html','實作 1：封包的旅程'],['labs/soho.html','實作 2：小型辦公室上網']]]
 ];

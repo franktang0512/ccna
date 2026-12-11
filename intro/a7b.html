@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>8. HTTP、檔案傳輸與電子郵件</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+.doc{max-width:1000px}
+.pbtn{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600}
+.pbtn.go{background:var(--red);border-color:var(--red);color:#fff}
+.pbtn[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pbtn:disabled{opacity:.4;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.addr{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.addr select,.addr input{font:15px "JetBrains Mono",monospace;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);min-height:42px}
+.addr input{flex:1;min-width:12em}
+.addr span{font:15px "JetBrains Mono",monospace;color:var(--mute)}
+.presets{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 10px}
+.presets button{min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--rule);background:var(--bg);font:13px "JetBrains Mono",monospace}
+.hop{border:1px solid var(--rule);border-radius:12px;margin:10px 0;overflow:hidden}
+.hop h4{margin:0;padding:8px 12px;background:var(--panel);font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.hop .two{display:grid;grid-template-columns:1fr 1fr;gap:0}
+@media(max-width:700px){.hop .two{grid-template-columns:1fr}}
+.hop pre{margin:0;padding:10px 12px;font:12.5px/1.55 "JetBrains Mono",monospace;white-space:pre-wrap;word-break:break-all;background:#0b0e13;color:#d6dde7;min-height:100%}
+.hop pre b{color:#ffcf5c;font-weight:600}
+.hop pre.res{border-left:1px solid #262c35}
+.hop .lbl{display:block;font:11px "Noto Sans TC",sans-serif;color:#7f8a99;margin-bottom:4px}
+.code{display:inline-block;font:700 13px "JetBrains Mono",monospace;padding:1px 8px;border-radius:6px;color:#fff}
+.c2{background:var(--ok)}.c3{background:var(--blue)}.c4{background:#d97706}.c5{background:var(--red)}
+.view{border:2px solid var(--ink);border-radius:12px;overflow:hidden;margin-top:10px}
+.view .bar{background:var(--panel);padding:6px 10px;font:13px "JetBrains Mono",monospace;color:var(--mute);display:flex;gap:6px;align-items:center}
+.view .bar i{width:10px;height:10px;border-radius:50%;background:var(--rule);display:inline-block}
+.view .pg{padding:14px 16px;min-height:90px}
+.view .pg h3{margin:0 0 6px}
+.view form{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.view input{font:inherit;padding:6px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);min-height:40px}
+.explain{margin-top:10px;padding:12px 14px;border-radius:10px;background:var(--panel)}
+.explain b{color:var(--red)}
+.tap{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;margin:10px 0}
+.tap .end{padding:10px;border-radius:10px;background:var(--panel);text-align:center;font-weight:700}
+.tap .mid{text-align:center;font-size:28px}
+.wire{font:13px/1.6 "JetBrains Mono",monospace;background:#0b0e13;color:#d6dde7;border-radius:10px;padding:10px 12px;white-space:pre-wrap;word-break:break-all;min-height:7em}
+.wire .hot{background:#e6261f;color:#fff;padding:0 3px;border-radius:3px}
+.mail3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
+@media(max-width:700px){.mail3{grid-template-columns:1fr}}
+.box{border:1px solid var(--rule);border-radius:12px;padding:10px}
+.box h4{margin:0 0 6px;font-size:15px}
+.box ul{list-style:none;margin:0;padding:0;font-size:14px}
+.box li{padding:5px 8px;border-radius:8px;background:var(--panel);margin-bottom:4px}
+.box li.read{color:var(--mute)}
+.box .none{color:var(--mute);font-size:13px}
+.box.srv{border-color:var(--ink)}
+</style>
+</head>
+<body data-root="../" data-page="intro/a7b.html">
+<main class="doc">
+  <p class="crumb">網際網路概論 · 單元 8</p>
+  <h1>HTTP、檔案傳輸與電子郵件</h1>
+  <p class="lead">單元 7 帶過了 HTTP 的基本樣子。這一單元把每天都會碰到的應用層協定一次講清楚：網頁的請求和狀態碼、傳檔案的 FTP 和 SFTP、寄信收信的 SMTP、POP3、IMAP。網管面試很常問這些協定用哪個 Port、有沒有加密。</p>
+
+  <div class="goal"><b>學習目標</b>
+    <ul>
+      <li>看懂 HTTP 請求方法與狀態碼家族（2xx、3xx、4xx、5xx）</li>
+      <li>分辨 FTP、FTPS、SFTP、TFTP，知道哪些會把密碼明文傳出去</li>
+      <li>說得出一封信從寄出到收到經過哪些協定，以及 POP3 和 IMAP 的差別</li>
+      <li>記住常見協定的 Port 號</li>
+    </ul>
+  </div>
+
+  <h2>一、HTTP：網頁的請求與回應</h2>
+  <p>瀏覽器每做一件事，都是送出一個<b>請求（request）</b>，伺服器回一個<b>回應（response）</b>。請求的第一行寫「要做什麼、對哪個路徑」，回應的第一行是一個三位數的<b>狀態碼</b>。</p>
+
+  <h3>請求方法</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>方法</th><th>意思</th><th>例子</th></tr></thead>
+    <tbody>
+      <tr><td><code>GET</code></td><td>拿資料，不改變任何東西</td><td>打開網頁、看圖片</td></tr>
+      <tr><td><code>POST</code></td><td>送出資料，請伺服器處理</td><td>登入、送出表單、下訂單</td></tr>
+      <tr><td><code>PUT</code> / <code>PATCH</code></td><td>修改資料</td><td>改會員資料（多半是 App 和 API 在用）</td></tr>
+      <tr><td><code>DELETE</code></td><td>刪除資料</td><td>刪除一則留言</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>狀態碼：看第一個數字就知道是誰的問題</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>家族</th><th>意思</th><th>常見的</th></tr></thead>
+    <tbody>
+      <tr><td><span class="code c2">2xx</span></td><td>成功</td><td><code>200 OK</code>、<code>201 Created</code>（新增成功）、<code>204 No Content</code></td></tr>
+      <tr><td><span class="code c3">3xx</span></td><td>轉址，請去別的地方拿</td><td><code>301</code> 永久搬家、<code>302</code> 暫時轉過去、<code>304 Not Modified</code>（你快取的還能用）</td></tr>
+      <tr><td><span class="code c4">4xx</span></td><td><b>用戶端</b>的問題：你要的東西不對</td><td><code>400</code> 格式錯、<code>401</code> 沒登入、<code>403</code> 沒權限、<code>404</code> 找不到、<code>429</code> 太頻繁</td></tr>
+      <tr><td><span class="code c5">5xx</span></td><td><b>伺服器</b>的問題：伺服器自己壞了</td><td><code>500</code> 程式出錯、<code>502 Bad Gateway</code>、<code>503</code> 太忙或維護中、<code>504</code> 後端逾時</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><b>網管為什麼要懂狀態碼？</b>使用者說「網站壞了」，先問看到什麼。<b>連不上</b>（逾時、找不到伺服器）多半是網路、DNS、防火牆的事；<b>看到 404、500</b> 代表網路是通的，HTTP 已經送到伺服器，問題在網站本身。<code>502</code>、<code>504</code> 則常出現在負載平衡器或反向代理連不到後端伺服器的時候。</div>
+
+  <h3>模擬器：迷你瀏覽器</h3>
+  <p>點下面的路徑，或自己輸入。每一次來回都會列出<b>真正送出的請求</b>和<b>伺服器的回應</b>。試試看：先進 <code>/member</code> 會被轉去登入，登入之後再進一次。</p>
+  <div class="tool" id="br">
+    <div class="presets" id="presets"></div>
+    <form class="addr" id="addr">
+      <select id="meth" aria-label="方法"><option>GET</option><option>POST</option><option>DELETE</option></select>
+      <span>https://shop.example.com</span>
+      <input id="path" value="/" spellcheck="false" aria-label="路徑">
+      <button class="pbtn go">送出</button>
+    </form>
+    <div id="hops"></div>
+    <div class="view"><div class="bar"><i></i><i></i><i></i><span id="vurl">https://shop.example.com/</span></div><div class="pg" id="page"></div></div>
+    <div class="explain" id="why"></div>
+  </div>
+
+  <h2>二、檔案傳輸：FTP、FTPS、SFTP、TFTP</h2>
+  <p><b>FTP</b> 是很老的傳檔協定，特別的地方是它用<b>兩條連線</b>：</p>
+  <ul>
+    <li><b>控制連線（Port 21）</b>：傳指令，例如登入的帳號密碼、「列出檔案」、「下載這個檔」。</li>
+    <li><b>資料連線</b>：真正傳檔案。<b>主動模式</b>是伺服器從 Port 20 反過來連用戶端；<b>被動模式</b>是用戶端去連伺服器另外開的一個 Port。主動模式常被用戶端的防火牆和 NAT 擋掉，所以現在大多用被動模式。</li>
+  </ul>
+  <div class="stepper reveal">
+    <div class="seq">
+      <div class="who a">FileZilla<br><small>192.168.1.23</small></div><div></div><div class="who b">FTP 伺服器<br><small>203.0.113.21</small></div>
+      <div class="step" data-say="用戶端連到伺服器的 <b>Port 21</b>，建立控制連線（先做 TCP 三向交握）。"><div></div><div class="ar r">控制連線 → :21</div><div></div></div>
+      <div class="step" data-say="登入。注意：FTP 的帳號密碼是<b>明文</b>，路上任何人都看得到。"><div></div><div class="ar r">USER amin　PASS 1234</div><div></div></div>
+      <div class="step" data-say="用戶端說「我要用被動模式」，伺服器回答「好，資料連線請連我的 Port 50123」。"><div></div><div class="ar l">227 Entering Passive Mode (…,195,203)</div><div></div></div>
+      <div class="step" data-say="用戶端另外開一條 TCP 連線到 <b>Port 50123</b>，這就是資料連線。"><div></div><div class="ar r">資料連線 → :50123</div><div></div></div>
+      <div class="step" data-say="在控制連線上說「下載報價單.xlsx」，檔案內容從資料連線傳過來，一樣是<b>明文</b>。"><div></div><div class="ar l">檔案內容（報價單.xlsx）</div><div></div></div>
+    </div>
+  </div>
+
+  <h3>竊聽實驗：路上的人看到什麼？</h3>
+  <p>阿明在咖啡廳的 Wi‑Fi 上傳報價單，隔壁桌有人在側錄封包。切換不同協定看看：</p>
+  <div class="tool">
+    <div class="row" id="ftpSel">
+      <button class="pbtn" data-p="ftp" aria-pressed="true">FTP</button>
+      <button class="pbtn" data-p="ftps" aria-pressed="false">FTPS</button>
+      <button class="pbtn" data-p="sftp" aria-pressed="false">SFTP</button>
+      <button class="pbtn" data-p="tftp" aria-pressed="false">TFTP</button>
+    </div>
+    <div class="tap"><div class="end">阿明的筆電</div><div class="mid" aria-hidden="true">🕵️</div><div class="end">公司伺服器</div></div>
+    <div class="wire" id="wire"></div>
+    <div class="explain" id="ftpWhy"></div>
+  </div>
+  <div class="scroll"><table>
+    <thead><tr><th>協定</th><th>Port</th><th>加密</th><th>說明</th></tr></thead>
+    <tbody>
+      <tr><td>FTP</td><td>TCP 21（控制）、20（主動模式資料）</td><td>✕</td><td>帳號密碼和檔案都是明文，不建議在網際網路上使用</td></tr>
+      <tr><td>FTPS</td><td>TCP 990（隱式），或 21 再升級成加密</td><td>✓ TLS</td><td>FTP 外面包一層 TLS，跟 HTTPS 同一套加密</td></tr>
+      <tr><td>SFTP</td><td>TCP 22</td><td>✓ SSH</td><td><b>跟 FTP 完全不同的協定</b>，是 SSH 的一部分，只用一條連線</td></tr>
+      <tr><td>SCP</td><td>TCP 22</td><td>✓ SSH</td><td>也走 SSH，簡單的複製檔案</td></tr>
+      <tr><td>TFTP</td><td>UDP 69</td><td>✕</td><td>超簡單、沒有帳號密碼，網管常用來備份 Cisco 設定檔和更新 IOS</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><b>容易搞混：</b>SFTP 不是「加密版的 FTP」，它是 SSH 的檔案傳輸功能；加密版的 FTP 叫 FTPS。面試很愛考這一題。</div>
+
+  <h2>三、電子郵件：寄信和收信用不同的協定</h2>
+  <p>寄信用 <b>SMTP</b>，收信用 <b>POP3</b> 或 <b>IMAP</b>。中間還會用到單元 7 的 <b>DNS</b>：寄件伺服器要查收件網域的 <b>MX 紀錄</b>，才知道信該送去哪台伺服器。按「下一步」看一封信怎麼從阿明送到小美手上：</p>
+  <div class="stepper">
+    <div class="step" data-say="阿明在 Outlook 按下寄出。Outlook 用 <b>SMTP</b> 把信交給<b>自己公司的郵件伺服器</b>，用 Port <b>587</b>（加密並且要登入，才不會被拿去亂寄垃圾信）。">
+      <div class="chain"><span class="nd hot">阿明的 Outlook</span><span class="ln"></span><span class="nd hot">mail.amin.com</span><span class="ln"></span><span class="nd">DNS</span><span class="ln"></span><span class="nd">mail.mei.com</span><span class="ln"></span><span class="nd">小美的手機</span></div></div>
+    <div class="step" data-say="收件人是 mei@mei.com。阿明的郵件伺服器問 DNS：「<b>mei.com 的 MX 紀錄</b>是什麼？」DNS 回答：mail.mei.com。">
+      <div class="chain"><span class="nd">阿明的 Outlook</span><span class="ln"></span><span class="nd hot">mail.amin.com</span><span class="ln"></span><span class="nd hot">DNS</span><span class="ln"></span><span class="nd">mail.mei.com</span><span class="ln"></span><span class="nd">小美的手機</span></div></div>
+    <div class="step" data-say="伺服器之間一樣用 <b>SMTP</b>，Port <b>25</b>，把信送到 mail.mei.com，放進小美的信箱。">
+      <div class="chain"><span class="nd">阿明的 Outlook</span><span class="ln"></span><span class="nd hot">mail.amin.com</span><span class="ln"></span><span class="nd">DNS</span><span class="ln"></span><span class="nd hot">mail.mei.com</span><span class="ln"></span><span class="nd">小美的手機</span></div></div>
+    <div class="step" data-say="小美打開手機的郵件 App，用 <b>IMAP</b>（Port 993，加密）或 <b>POP3</b>（Port 995，加密）把信收下來。信到這裡才算送達。">
+      <div class="chain"><span class="nd">阿明的 Outlook</span><span class="ln"></span><span class="nd">mail.amin.com</span><span class="ln"></span><span class="nd">DNS</span><span class="ln"></span><span class="nd hot">mail.mei.com</span><span class="ln"></span><span class="nd hot">小美的手機</span></div></div>
+  </div>
+
+  <h3>模擬器：POP3 和 IMAP 差在哪？</h3>
+  <p>小美有手機和筆電，信箱裡有 3 封信。選一種協定，用兩台裝置收信、刪信，看看伺服器和另一台裝置會怎樣。</p>
+  <div class="tool">
+    <div class="row" id="mSel">
+      <button class="pbtn" data-m="pop" aria-pressed="true">POP3</button>
+      <button class="pbtn" data-m="imap" aria-pressed="false">IMAP</button>
+      <span style="flex:1"></span>
+      <button class="pbtn" id="mReset">重來</button>
+    </div>
+    <div class="mail3">
+      <div class="box"><h4>📱 小美的手機</h4><div class="row"><button class="pbtn" data-a="phone">收信</button><button class="pbtn" data-a="phoneDel">刪除第一封</button></div><ul id="mPhone" style="margin-top:8px"></ul></div>
+      <div class="box srv"><h4>🖥️ 郵件伺服器</h4><ul id="mSrv"></ul></div>
+      <div class="box"><h4>💻 小美的筆電</h4><div class="row"><button class="pbtn" data-a="pc">收信</button><button class="pbtn" data-a="pcDel">刪除第一封</button></div><ul id="mPc" style="margin-top:8px"></ul></div>
+    </div>
+    <div class="explain" id="mWhy"></div>
+  </div>
+  <div class="scroll"><table>
+    <thead><tr><th></th><th>POP3</th><th>IMAP</th></tr></thead>
+    <tbody>
+      <tr><td>信放在哪</td><td>下載到裝置，預設從伺服器刪掉</td><td>留在伺服器，裝置只是在「看」</td></tr>
+      <tr><td>多台裝置</td><td>各收各的，不會同步</td><td>已讀、刪除、資料夾全部同步</td></tr>
+      <tr><td>Port</td><td>110（明文）、995（加密）</td><td>143（明文）、993（加密）</td></tr>
+      <tr><td>適合</td><td>只用一台電腦、伺服器空間很小</td><td>現在幾乎都用這個</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>四、Port 速查表</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>協定</th><th>Port</th><th>TCP/UDP</th><th>用途</th></tr></thead>
+    <tbody>
+      <tr><td>FTP</td><td>20、21</td><td>TCP</td><td>傳檔（明文）</td></tr>
+      <tr><td>SSH / SFTP / SCP</td><td>22</td><td>TCP</td><td>加密的遠端登入與傳檔</td></tr>
+      <tr><td>Telnet</td><td>23</td><td>TCP</td><td>明文的遠端登入，網路設備上應該關掉改用 SSH</td></tr>
+      <tr><td>SMTP</td><td>25（伺服器之間）、587（寄件，STARTTLS）、465（寄件，TLS）</td><td>TCP</td><td>寄信</td></tr>
+      <tr><td>DNS</td><td>53</td><td>UDP / TCP</td><td>網址查 IP</td></tr>
+      <tr><td>DHCP</td><td>67、68</td><td>UDP</td><td>自動發 IP</td></tr>
+      <tr><td>TFTP</td><td>69</td><td>UDP</td><td>簡單傳檔，備份設備設定</td></tr>
+      <tr><td>HTTP</td><td>80</td><td>TCP</td><td>網頁（明文）</td></tr>
+      <tr><td>POP3</td><td>110、995（加密）</td><td>TCP</td><td>收信（下載）</td></tr>
+      <tr><td>NTP</td><td>123</td><td>UDP</td><td>校時</td></tr>
+      <tr><td>IMAP</td><td>143、993（加密）</td><td>TCP</td><td>收信（同步）</td></tr>
+      <tr><td>SNMP</td><td>161、162</td><td>UDP</td><td>網管監控設備</td></tr>
+      <tr><td>HTTPS</td><td>443</td><td>TCP</td><td>加密的網頁</td></tr>
+      <tr><td>Syslog</td><td>514</td><td>UDP</td><td>集中收設備的紀錄</td></tr>
+      <tr><td>FTPS</td><td>989、990</td><td>TCP</td><td>FTP + TLS</td></tr>
+      <tr><td>RDP</td><td>3389</td><td>TCP</td><td>Windows 遠端桌面</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><b>規律：</b>很多協定都有「明文」和「加密」兩個 Port，例如 HTTP 80 / HTTPS 443、IMAP 143 / 993、POP3 110 / 995。資安規範通常會要求把明文的那個關掉。</div>
+
+  <div class="try">
+    <h3>動手試試：用 curl 看真正的 HTTP</h3>
+    <p>Windows 10 以後內建 <code>curl</code>。加上 <code>-I</code> 只看回應的標頭：</p>
+<pre class="cmd"><b>C:\&gt; curl -I http://example.com</b>
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=UTF-8
+Content-Length: 1256
+...
+
+<b>C:\&gt; curl -I http://github.com</b>
+HTTP/1.1 301 Moved Permanently
+Location: https://github.com/</pre>
+    <p>第二個例子：用 http 連過去，伺服器回 <code>301</code> 叫你改用 https。這就是很多網站「自動跳成 https」的原理。以上是範例輸出，實際內容會隨網站不同。</p>
+  </div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>HTTP 狀態碼：2xx 成功、3xx 轉址、4xx 用戶端的問題、5xx 伺服器的問題。</li>
+      <li>FTP 用兩條連線（21 控制、資料另開），全是明文；SFTP 走 SSH 22；FTPS 是 FTP + TLS；TFTP 是 UDP 69。</li>
+      <li>寄信 SMTP（25 / 587），收信 POP3（110 / 995）或 IMAP（143 / 993）；伺服器靠 DNS 的 MX 紀錄找收件伺服器。</li>
+      <li>POP3 下載後刪除、不同步；IMAP 留在伺服器、多裝置同步。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="2" data-e="5xx 是伺服器端的錯誤。能收到 HTTP 回應，代表網路和 DNS 都是通的。"><p>1. 使用者打開公司內部系統看到「500 Internal Server Error」。最可能是哪裡的問題？</p><button>使用者的網路線沒插好</button><button>DNS 查不到網址</button><button>網站伺服器的程式出錯</button></div>
+    <div class="q" data-a="1" data-e="SFTP 是 SSH 的一部分，用 TCP 22；加密版的 FTP 叫 FTPS。"><p>2. SFTP 用哪一個 Port？</p><button>21</button><button>22</button><button>990</button></div>
+    <div class="q" data-a="0" data-e="IMAP 把信留在伺服器，各裝置都看同一份，所以已讀、刪除會同步。"><p>3. 想讓手機和電腦看到的信箱一模一樣，應該用？</p><button>IMAP</button><button>POP3</button><button>SMTP</button></div>
+    <div class="q" data-a="2" data-e="寄件伺服器會向 DNS 查收件網域的 MX 紀錄，才知道要把信送到哪台郵件伺服器。"><p>4. 寄件伺服器怎麼知道 mei.com 的信要送去哪台伺服器？</p><button>問 DHCP 伺服器</button><button>用 ARP 廣播</button><button>查 DNS 的 MX 紀錄</button></div>
+    <div class="q" data-a="1" data-e="TFTP 走 UDP 69、沒有帳號密碼，簡單到可以內建在網路設備裡，常用來備份設定檔和更新 IOS。"><p>5. 網管要把 Cisco 路由器的設定檔備份到伺服器，常用哪個簡單的協定？</p><button>SMTP</button><button>TFTP</button><button>IMAP</button></div>
+  </div>
+</main>
+<script>
+(()=>{
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- 迷你瀏覽器 ---------- */
+let login=null,last=null;
+const PRE=[['GET','/'],['GET','/old-sale'],['GET','/member'],['GET','/admin'],['GET','/no-such-page'],['GET','/api/report'],['DELETE','/cart/3'],['GET','/logout']];
+$('#presets').innerHTML=PRE.map(([m,p])=>`<button data-m="${m}" data-p="${p}">${m==='GET'?'':m+' '}${p}</button>`).join('');
+$$('#presets button').forEach(b=>b.onclick=()=>{$('#meth').value=b.dataset.m;$('#path').value=b.dataset.p;visit(b.dataset.m,b.dataset.p)});
+const T={200:'OK',201:'Created',204:'No Content',301:'Moved Permanently',302:'Found',400:'Bad Request',401:'Unauthorized',403:'Forbidden',404:'Not Found',405:'Method Not Allowed',500:'Internal Server Error'};
+function server(m,p,body){
+ const H=[],r=(code,page,why,extra={})=>({code,page,why,H:[...H,...(extra.H||[])],body:extra.body,loc:extra.loc});
+ if(p==='/'&&m==='GET')return r(200,`<h3>好物商店</h3><p>歡迎${login?'，'+esc(login):''}！今天的特價都在這裡。</p>`,'<b>200 OK</b>：一切正常，伺服器回傳網頁內容。',{body:'<html>…首頁…</html>'});
+ if(p==='/old-sale')return r(301,'','<b>301 永久搬家</b>：舊網址已經換成 /sale。回應的 <code>Location</code> 標頭告訴瀏覽器新位置，瀏覽器會<b>自動再送一次請求</b>。搜尋引擎看到 301 也會更新收錄的網址。',{loc:'/sale'});
+ if(p==='/sale'&&m==='GET')return r(200,'<h3>限時特價</h3><p>耳機 5 折！</p>','<b>200 OK</b>：跟著轉址拿到新網址的內容。',{body:'<html>…特價…</html>'});
+ if(p==='/member'&&m==='GET'){
+  if(!login)return r(302,'','<b>302 暫時轉址</b>：你還沒登入，伺服器先把你帶去 /login。登入完就能回來。',{loc:'/login'});
+  return r(200,`<h3>會員中心</h3><p>${esc(login)}，你有 120 點紅利。</p>`,`<b>200 OK</b>：這次請求帶著 <code>Cookie: session=…</code>，伺服器認得你是 ${esc(login)}。HTTP 本身不會記得你是誰，「登入狀態」全靠每次請求都帶上的 Cookie。`,{body:'<html>…會員中心…</html>'});
+ }
+ if(p==='/login'&&m==='GET')return r(200,'<h3>會員登入</h3><form id="lf"><input id="lu" value="amin" aria-label="帳號"><input id="lp" type="password" value="1234" aria-label="密碼"><button class="pbtn go">登入</button></form>','<b>200 OK</b>：拿到登入頁面。按「登入」會送出一個 <b>POST</b> 請求，帳號密碼放在請求的內容裡。',{body:'<html>…登入表單…</html>'});
+ if(p==='/login'&&m==='POST'){
+  const u=(body||'').match(/user=([^&]*)/);const name=u?decodeURIComponent(u[1]):'';
+  if(!name)return r(400,'<h3>400</h3><p>請輸入帳號。</p>','<b>400 Bad Request</b>：送來的資料格式不完整。');
+  login=name;
+  return r(302,'','<b>POST 成功後轉址</b>：伺服器驗證密碼後回 302，並用 <code>Set-Cookie</code> 發給你一張「通行證」，瀏覽器之後每次請求都會帶著它。',{loc:'/member',H:['Set-Cookie: session=7f3a9c; HttpOnly; Secure']});
+ }
+ if(p==='/logout'){login=null;return r(302,'','登出：伺服器清掉 Cookie，再轉回首頁。',{loc:'/',H:['Set-Cookie: session=; Max-Age=0']})}
+ if(p==='/admin')return r(403,'<h3>403 Forbidden</h3><p>你沒有權限。</p>',`<b>403 Forbidden</b>：伺服器知道你要什麼，但${login?'你這個帳號':'你'}沒有權限。跟 <b>401</b> 的差別：401 是「你還沒證明你是誰」，403 是「知道你是誰，但不准」。`);
+ if(p==='/api/report')return r(500,'<h3>500 Internal Server Error</h3><p>系統發生錯誤，請稍後再試。</p>','<b>500</b>：伺服器的程式自己出錯了（例如資料庫連不上）。這<b>不是網路問題</b>，網路是通的，回應都送到你手上了。要找網站的開發人員或看伺服器的錯誤紀錄。');
+ if(p.startsWith('/cart/')){
+  if(m!=='DELETE')return r(405,'<h3>405</h3>','<b>405 Method Not Allowed</b>：這個路徑不接受這種方法。');
+  if(!login)return r(401,'<h3>401 Unauthorized</h3><p>請先登入。</p>','<b>401 Unauthorized</b>：要刪購物車的東西，必須先證明你是誰（登入）。先去 /member 登入，再試一次。',{H:['WWW-Authenticate: Session']});
+  return r(204,'<p style="color:var(--mute)">（204 沒有內容，畫面不變）</p>','<b>204 No Content</b>：刪除成功，但沒有內容要回傳。App 和 API 很常用這個。');
+ }
+ return r(404,'<h3>404 Not Found</h3><p>找不到這個頁面。</p>','<b>404 Not Found</b>：伺服器正常運作，但沒有這個路徑。通常是網址打錯或頁面被刪了。');
+}
+function reqText(m,p,body){
+ const L=[`<b>${m} ${esc(p)} HTTP/1.1</b>`,'Host: shop.example.com','User-Agent: Mozilla/5.0 (Windows NT 10.0)','Accept: text/html'];
+ if(login)L.push(`Cookie: session=7f3a9c`);
+ if(body)L.push('Content-Type: application/x-www-form-urlencoded',`Content-Length: ${body.length}`,'',esc(body));
+ return L.join('\n');
+}
+function resText(r){
+ const L=[`<b>HTTP/1.1 ${r.code} ${T[r.code]}</b>`,'Server: nginx','Date: Fri, 11 Dec 2026 02:00:00 GMT'];
+ if(r.loc)L.push(`Location: ${esc(r.loc)}`);
+ for(const h of r.H)L.push(esc(h));
+ if(r.body)L.push('Content-Type: text/html; charset=UTF-8','',esc(r.body));
+ else if(r.code>=400)L.push('Content-Type: text/html; charset=UTF-8','','<html>…錯誤頁…</html>');
+ return L.join('\n');
+}
+function visit(m,p,body){
+ p=('/'+String(p||'/').trim().replace(/^https?:\/\/[^/]+/,'').replace(/^\/+/,'')).replace(/\s/g,'');
+ const hops=[],whys=[];let r,n=0;
+ do{
+  const reqLogin=login;
+  r=server(m,p,body);
+  hops.push({m,p,body,r,ck:!!reqLogin});whys.push(r.why);
+  if(r.loc){m='GET';p=r.loc;body=null}
+ }while(r.loc&&++n<5);
+ const fam=c=>'c'+String(c)[0];
+ $('#hops').innerHTML=hops.map((h,i)=>{
+  const wasLogin=login;login=h.ck?'x':null;const q=reqText(h.m,h.p,h.body);login=wasLogin;
+  return `<div class="hop"><h4>第 ${i+1} 次來回 <span class="code ${fam(h.r.code)}">${h.r.code}</span> ${h.m} ${esc(h.p)}${i?'（瀏覽器自動跟著轉址）':''}</h4><div class="two"><pre><span class="lbl">瀏覽器送出的請求</span>${q}</pre><pre class="res"><span class="lbl">伺服器的回應</span>${resText(h.r)}</pre></div></div>`;
+ }).join('');
+ const end=hops[hops.length-1];
+ $('#vurl').textContent='https://shop.example.com'+end.p;
+ if(end.r.code!==204||!last)$('#page').innerHTML=end.r.page||'';
+ $('#why').innerHTML=whys.map(w=>`<p style="margin:4px 0">${w}</p>`).join('');
+ $('#path').value=end.p;$('#meth').value='GET';
+ last=end;
+ const lf=$('#lf');
+ if(lf)lf.onsubmit=e=>{e.preventDefault();const u=encodeURIComponent($('#lu').value.trim()),pw=encodeURIComponent($('#lp').value);visit('POST','/login',`user=${u}&password=${pw}`)};
+}
+$('#addr').onsubmit=e=>{e.preventDefault();visit($('#meth').value,$('#path').value,$('#meth').value==='POST'?'user=&password=':null)};
+visit('GET','/');
+
+/* ---------- 竊聽實驗 ---------- */
+const hex=n=>{let s='';for(let i=0;i<n;i++){s+=('0'+Math.floor(Math.random()*256).toString(16)).slice(-2)+(i%16===15?'\n':' ')}return s};
+const FTP={
+ ftp:()=>`220 FTP Server ready.\nUSER <span class="hot">amin</span>\n331 Password required\nPASS <span class="hot">1234</span>\n230 Login successful.\nPASV\n227 Entering Passive Mode (203,0,113,21,195,203)\nSTOR 報價單.xlsx\n150 Opening data connection.\n[資料連線] <span class="hot">客戶：大華科技　單價：NT$ 12,000　數量：40 …</span>\n226 Transfer complete.`,
+ ftps:()=>`220 FTP Server ready.\nAUTH TLS\n234 Proceed with negotiation.\n[TLS 握手，之後全部加密]\n${hex(48)}`,
+ sftp:()=>`SSH-2.0-OpenSSH_9.6\nSSH-2.0-WinSCP_6.3\n[金鑰交換，之後全部加密]\n${hex(48)}`,
+ tftp:()=>`[UDP 69] WRQ 報價單.xlsx octet\n[UDP] DATA #1 <span class="hot">客戶：大華科技　單價：NT$ 12,000　數量：40 …</span>\n[UDP] ACK #1\n（TFTP 根本沒有帳號密碼，誰都可以傳）`
+};
+const FW={
+ ftp:'<b>全部看光光</b>：帳號、密碼、檔名、檔案內容都是明文。偷到密碼之後，壞人還能自己登入伺服器。',
+ ftps:'只看得到一開始的 <code>AUTH TLS</code>，之後全部是亂碼。FTPS 用的是跟 HTTPS 一樣的 TLS 加密。',
+ sftp:'只看得到雙方的 SSH 版本，之後全部加密。SFTP 是 SSH 的一部分，只用一條連線（Port 22），也比較好過防火牆。',
+ tftp:'TFTP 沒有加密，也<b>沒有登入</b>。它只適合在公司內部、受控的網路裡備份設備設定，絕對不能開在網際網路上。'
+};
+function showFtp(p){
+ $$('#ftpSel button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===p));
+ $('#wire').innerHTML=FTP[p]();$('#ftpWhy').innerHTML=FW[p];
+}
+$$('#ftpSel button').forEach(b=>b.onclick=()=>showFtp(b.dataset.p));
+showFtp('ftp');
+
+/* ---------- POP3 / IMAP ---------- */
+const MAILS=['📦 你的包裹已出貨','📅 週五會議改到 3 點','🎉 生日快樂！'];
+let mode='pop',srv,dev;
+function mReset(){srv=MAILS.map(t=>({t,read:false}));dev=mode==='imap'?{phone:false,pc:false}:{phone:[],pc:[]};$('#mWhy').innerHTML=mode==='pop'?'POP3 模式。先用<b>手機收信</b>，再用筆電收信看看。':'IMAP 模式。先用<b>手機收信</b>，再用筆電收信看看，接著試試在一台裝置刪信。';mDraw()}
+function mDraw(){
+ const li=(a,empty)=>a.length?a.map(m=>`<li class="${m.read?'read':''}">${m.read?'':'● '}${esc(m.t)}</li>`).join(''):`<li class="none">${empty}</li>`;
+ const view=d=>mode==='imap'?(dev[d]?srv:[]):dev[d];
+ $('#mSrv').innerHTML=li(srv,'（伺服器上沒有信了）');
+ $('#mPhone').innerHTML=li(mode==='imap'&&!dev.phone?[]:view('phone'),'（還沒有信）');
+ $('#mPc').innerHTML=li(mode==='imap'&&!dev.pc?[]:view('pc'),'（還沒有信）');
+}
+function act(a){
+ const d=a.startsWith('phone')?'phone':'pc',other=d==='phone'?'筆電':'手機',me=d==='phone'?'手機':'筆電';
+ if(mode==='pop'){
+  if(!a.endsWith('Del')){
+   if(!srv.length){$('#mWhy').innerHTML=`${me}連到 POP3 伺服器，但<b>伺服器上已經沒有信了</b>：信都被${other}下載走並從伺服器刪除了。這就是 POP3 在多台裝置上的問題。`;mDraw();return}
+   const got=srv.map(m=>({...m,read:true}));dev[d]=[...dev[d],...got];srv=[];
+   $('#mWhy').innerHTML=`${me}用 POP3 把 ${got.length} 封信<b>下載</b>下來，伺服器上的信<b>預設就刪掉了</b>。信現在只存在${me}裡。`;
+  }else{
+   if(!dev[d].length){$('#mWhy').innerHTML=`${me}裡沒有信可以刪。`;return}
+   const x=dev[d].shift();$('#mWhy').innerHTML=`在${me}刪掉「${esc(x.t)}」。POP3 不會同步，伺服器和${other}都不知道這件事。`;
+  }
+ }else{
+  if(!a.endsWith('Del')){
+   dev[d]=true;srv.forEach(m=>m.read=true);
+   $('#mWhy').innerHTML=dev.phone&&dev.pc?`兩台裝置看到的都是<b>伺服器上同一份信箱</b>，${me}打開過的信，在${other}上也顯示已讀。`:`${me}用 IMAP 連上伺服器，<b>信還留在伺服器上</b>，${me}只是在看它。`;
+  }else{
+   if(!dev[d]){$('#mWhy').innerHTML=`先用${me}收信（連上伺服器），才能刪信。`;return}
+   if(!srv.length){$('#mWhy').innerHTML='信箱已經空了。';return}
+   const x=srv.shift();$('#mWhy').innerHTML=`在${me}刪掉「${esc(x.t)}」，IMAP 其實是<b>叫伺服器刪掉</b>，所以${other}上也一起消失了。`;
+  }
+ }
+ mDraw();
+}
+$$('.mail3 [data-a]').forEach(b=>b.onclick=()=>act(b.dataset.a));
+$$('#mSel button').forEach(b=>b.onclick=()=>{mode=b.dataset.m;$$('#mSel button').forEach(x=>x.setAttribute('aria-pressed',x===b));mReset()});
+$('#mReset').onclick=mReset;
+mReset();
+})();
+</script>
+<script src="../assets/nav.js"></script>
+</body>
+</html>
