@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>實作 10：OSPF 單區域</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+.doc{max-width:1180px}
+.fig{overflow-x:auto;margin:6px 0 4px}
+.fig svg{display:block;width:100%;min-width:620px;max-width:900px;height:auto;margin:0 auto}
+.fig text{font:600 15px Figtree,"Noto Sans TC",sans-serif;fill:var(--ink)}
+.fig text.m{font:12.5px "JetBrains Mono",monospace;fill:var(--mute)}
+.fig text.cut{font:700 13px Figtree,"Noto Sans TC",sans-serif;fill:var(--red)}
+.fig .nd rect{fill:var(--bg);stroke:var(--ink);stroke-width:2}
+.fig .nd{cursor:pointer}
+.fig .nd.sel rect{stroke:var(--red);stroke-width:4}
+.fig .nd.pc rect{fill:var(--zA);stroke:var(--blue)}
+.fig .nd.isp rect{fill:var(--panel);stroke:var(--mute);stroke-dasharray:5 4}
+.fig .nd.np{cursor:default}
+.fig line{stroke:var(--ink);stroke-width:3}
+.fig line.off{stroke:var(--red);stroke-dasharray:8 7}
+.fig line.path{stroke:var(--ok);stroke-width:8;opacity:.55}
+.cuts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 12px}
+.cuts b{font-size:14px;margin-right:4px}
+.cuts button{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600;font-size:14px}
+.cuts button.on{background:var(--red);border-color:var(--red);color:#fff}
+.labgrid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:900px){.labgrid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border-radius:14px;padding:16px}
+.dev{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.dev button{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600}
+.dev button.pc{font-size:14px}
+.dev button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.term{background:#0b0e13;color:#d6dde7;border-radius:12px;padding:12px 14px;font:14px/1.5 "JetBrains Mono",monospace;height:440px;overflow:auto;cursor:text}
+.term:focus-within{outline:2px solid var(--blue)}
+.term pre{margin:0;white-space:pre-wrap;word-break:break-all;font:inherit;background:none;padding:0;color:inherit}
+.inl{display:flex;align-items:baseline}
+.inl span{white-space:pre;color:#fff}
+.inl input{flex:1;min-width:0;background:none;border:0;color:#fff;font:16px "JetBrains Mono",monospace;padding:0;outline:none;caret-color:#ffb400}
+.keys{font-size:13px;color:var(--mute);margin:8px 0 0}
+.prog{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.prog h3{margin:0}
+.prog span{color:var(--mute);font-size:14px;white-space:nowrap}
+.bar{height:8px;background:var(--rule);border-radius:4px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .4s}
+.tasks{list-style:none;margin:6px 0 0;padding:0}
+.tasks .grp{font-size:13px;font-weight:800;color:var(--mute);padding:12px 0 2px;display:block}
+.tasks li.t{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--rule)}
+.chk{width:24px;height:24px;border-radius:50%;border:2px solid var(--mute);display:grid;place-items:center;margin-top:2px}
+.tasks li.ok .chk{background:var(--ok);border-color:var(--ok)}
+.tasks li.ok .chk::after{content:"";width:10px;height:6px;border:solid #fff;border-width:0 0 2.5px 2.5px;transform:translateY(-1px) rotate(-45deg)}
+.tasks li.ok .tt{color:var(--mute)}
+.tasks details summary{cursor:pointer;color:var(--blue);font-size:14px}
+.tasks details pre{background:var(--bg);border-radius:8px;padding:8px 10px;margin:6px 0 0;font:13px/1.5 "JetBrains Mono",monospace;overflow-x:auto}
+.diag{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--bg)}
+.diag h4{margin:0 0 4px;font-size:15px}
+.diag p{margin:6px 0 0;font-size:15px}
+.chip{display:inline-block;padding:1px 10px;border-radius:999px;font-size:13px;font-weight:700;color:#fff;margin-right:6px}
+.chip.y{background:var(--ok)}
+.chip.n{background:var(--red)}
+.win{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--ok);color:#fff;font-weight:600}
+.pbtn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600;margin-top:14px}
+.fig text.adj{font:700 12.5px "JetBrains Mono",monospace;fill:var(--ok)}
+.fig text.noadj{font:700 12.5px "JetBrains Mono",monospace;fill:var(--mute)}
+.fig text.cst{font:600 12px "JetBrains Mono",monospace;fill:var(--amberInk);paint-order:stroke;stroke:var(--bg);stroke-width:5px}
+.fig text.adj,.fig text.noadj,.fig text.cut{paint-order:stroke;stroke:var(--bg);stroke-width:5px}
+.wc input{min-height:44px;font:16px "JetBrains Mono",monospace;padding:0 10px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);width:10em}
+.wc .row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.wc label{display:flex;flex-direction:column;font-size:14px;font-weight:600;gap:4px}
+.wc .res{margin-top:10px;padding:10px 14px;border-radius:10px;background:var(--bg);font-size:15px}
+.wc pre{margin:8px 0 0;font:13px/1.5 "JetBrains Mono",monospace;background:var(--bg);padding:8px 10px;border-radius:8px;overflow-x:auto}
+</style>
+</head>
+<body data-root="../" data-page="labs/ospf.html">
+<main class="doc">
+  <p class="crumb">CCNA 情境實作 · 實作 10</p>
+  <h1>OSPF 單區域</h1>
+  <p class="lead">上一個實作，三地的靜態路由寫了將近十條，備援還要想清楚去程、回程，一不小心就繞成迴圈。公司明年還要開新竹和台南分公司……這次改用 <b>OSPF</b>：每台路由器只要宣告「我身上有哪些網段」，剩下的路它們自己算。</p>
+
+  <div class="goal"><b>這個實作會練到</b>
+    <ul>
+      <li>OSPF 的運作：Hello 找鄰居、交換連線狀態、用 SPF 算最短路徑</li>
+      <li><code>router ospf</code>、<code>router-id</code>、<code>network 網段 wildcard area 0</code></li>
+      <li>看懂 <code>show ip ospf neighbor</code>、路由表裡的 <code>O</code> 和 <code>O*E2</code></li>
+      <li>passive-interface、default-information originate</li>
+      <li>cost 怎麼決定路徑，線路斷了自動改道</li>
+      <li>鄰居起不來的常見原因：area、hello/dead 時間、router-id 重複</li>
+    </ul>
+  </div>
+
+  <h2>靜態路由 vs 動態路由</h2>
+  <div class="scroll"><table>
+    <thead><tr><th></th><th>靜態路由</th><th>OSPF</th></tr></thead>
+    <tbody>
+      <tr><td>設定量</td><td>每個網段、每台路由器、去回都要寫</td><td>每台只宣告自己的網段</td></tr>
+      <tr><td>新增分公司</td><td>每台都要改</td><td>只設新的那台</td></tr>
+      <tr><td>線路斷掉</td><td>只知道自己的介面斷，遠端故障不知道；要事先設浮動路由</td><td>幾秒內自動重算</td></tr>
+      <tr><td>資源</td><td>幾乎不用 CPU、記憶體</td><td>要交換訊息、跑演算法</td></tr>
+      <tr><td>適合</td><td>小網路、只有一個出口的分公司、指向 ISP 的預設路由</td><td>中大型企業內部網路</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>OSPF 怎麼運作</h2>
+  <p>OSPF 是<b>連線狀態（link-state）</b>協定：每台路由器把「我是誰、我接了哪些線、每條線的成本」告訴所有人，最後每台都拿到一張完全相同的<b>全網地圖</b>（LSDB），再各自用 Dijkstra 的 <b>SPF 演算法</b>算出到每個網段的最短路徑。</p>
+  <h3>鄰居是怎麼變成 FULL 的</h3>
+  <div class="stepper reveal">
+    <div class="seq">
+      <div class="who a">台北 R1<br><small>router-id 1.1.1.1</small></div><div></div><div class="who b">台中 R2<br><small>router-id 2.2.2.2</small></div>
+      <div class="step" data-say="<b>Down → Init</b>：R1 的介面啟用 OSPF 後，每 10 秒送出一次 <b>Hello</b>，目的地是群播位址 <code>224.0.0.5</code>（所有 OSPF 路由器）。Hello 裡寫著 router-id、area、Hello/Dead 時間。"><div></div><div class="ar r">Hello：我是 1.1.1.1，area 0</div><div class="side-note">R2：Init</div></div>
+      <div class="step" data-say="R2 收到後檢查條件：<b>同網段、同 area、Hello/Dead 時間一樣</b>。都符合，R2 回送自己的 Hello，並在裡面寫「我看到 1.1.1.1 了」。"><div></div><div class="ar l">Hello：我是 2.2.2.2，我看到 1.1.1.1</div><div class="side-note">R1：看到自己了</div></div>
+      <div class="step" data-say="<b>2-Way</b>：雙方都在對方的 Hello 裡看到自己，正式成為鄰居。在乙太網路上，這時會選出 <b>DR / BDR</b>（router-id 大的當 DR）。"><div></div><div class="ar r">Hello：我也看到 2.2.2.2</div><div class="side-note">2-Way，選 DR</div></div>
+      <div class="step" data-say="<b>ExStart / Exchange</b>：雙方交換 <b>DBD</b>（資料庫摘要），像是交換目錄：「我有這些 LSA」。"><div></div><div class="ar l">DBD：我的資料庫目錄</div><div class="side-note">Exchange</div></div>
+      <div class="step" data-say="<b>Loading</b>：發現對方有自己沒有的，就送 <b>LSR</b> 要求，對方用 <b>LSU</b> 把完整的 LSA 送來。"><div></div><div class="ar r">LSR：給我 2.2.2.2 的 LSA</div><div class="side-note">Loading</div></div>
+      <div class="step" data-say="<b>Full</b>：兩邊的資料庫完全一樣了。設備上會跳出 <code>%OSPF-5-ADJCHG … from LOADING to FULL</code>。之後每台各自跑 SPF，把結果放進路由表（代碼 <b>O</b>）。"><div></div><div class="ar l">LSU：完整的 LSA</div><div class="side-note">FULL ✓</div></div>
+    </div>
+  </div>
+
+  <h3>成為鄰居的條件</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>條件</th><th>不符合時</th></tr></thead>
+    <tbody>
+      <tr><td>介面在同一個網段</td><td>收到 Hello 也不理</td></tr>
+      <tr><td>同一個 area</td><td>會跳 <code>mismatched area ID</code> 錯誤訊息</td></tr>
+      <tr><td>Hello / Dead 時間一樣（預設 10 / 40 秒）</td><td>安靜地不成為鄰居，<code>show ip ospf neighbor</code> 是空的</td></tr>
+      <tr><td>router-id 不能重複</td><td>跳 <code>DUP_RTRID</code> 錯誤</td></tr>
+      <tr><td>介面不是 passive</td><td>passive 介面不送 Hello</td></tr>
+      <tr><td>（進階）驗證、MTU 一樣</td><td>卡在 ExStart / Exchange</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Cost：OSPF 怎麼判斷哪條路比較短</h3>
+  <p>不是看經過幾台路由器，而是把沿路每個<b>出口介面的 cost 加起來</b>。預設 cost = 參考頻寬 100 Mbps ÷ 介面頻寬，所以 100 Mbps 和 1 Gbps 的 cost 都是 1（實務上會用 <code>auto-cost reference-bandwidth</code> 調大）。也可以直接用 <code>ip ospf cost</code> 指定。</p>
+
+  <h3>Network 指令和 wildcard</h3>
+  <p><code>network 10.1.1.0 0.0.0.255 area 0</code> 的意思是：「IP 落在這個範圍內的介面，都啟用 OSPF，放在 area 0」。第二個數字是 <b>wildcard</b>，跟遮罩相反：<b>0 代表要一樣，1 代表不管</b>。遮罩換 wildcard 的快速算法：255 減去每一段。</p>
+  <div class="try wc">
+    <div class="row">
+      <label>network<input id="wN" value="172.16.12.0"></label>
+      <label>wildcard<input id="wW" value="0.0.0.3"></label>
+      <label>介面 IP<input id="wI" value="172.16.12.1"></label>
+    </div>
+    <div class="res" id="wR" aria-live="polite"></div>
+  </div>
+  <div class="note"><b>偷懶寫法：</b><code>network 172.16.12.1 0.0.0.0 area 0</code>（wildcard 全 0）只會比對剛好這個 IP 的介面，很精確，很多工程師喜歡這樣寫。<code>network 0.0.0.0 255.255.255.255 area 0</code> 則是全部介面都啟用，方便但危險。</div>
+
+  <h2>動手實作</h2>
+  <p>三台路由器的介面 IP 跟上一個實作一樣，但<b>沒有任何路由</b>。這次不寫靜態路由（除了 R1 指向 ISP 的那條），全部交給 OSPF。拓樸圖會即時顯示鄰居狀態和每條線的 cost。</p>
+
+  <div class="tool">
+    <div class="fig"><svg id="net" viewBox="0 0 780 370" role="img" aria-label="拓樸：台北 R1 接台北電腦、ISP、台中 R2、高雄 R3；台中 R2 和高雄 R3 之間也有線路；R2、R3 各接一台電腦"></svg></div>
+    <div class="cuts" id="cuts"><b>模擬斷線：</b></div>
+    <div class="labgrid">
+      <div>
+        <div class="dev" role="tablist" aria-label="選擇裝置" id="devs"></div>
+        <div class="term" id="term">
+          <pre id="out"></pre>
+          <form class="inl" id="cli"><span id="pr"></span><input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="輸入指令"></form>
+        </div>
+        <p class="keys" id="keys"></p>
+      </div>
+      <div class="card">
+        <div class="prog"><h3>任務</h3><span id="cnt"></span></div>
+        <div class="bar"><i id="barI"></i></div>
+        <div class="win" id="win" hidden>全部完成！三台路由器只各自宣告自己的網段，路就自己算出來了；線路斷掉也不用人去改設定。</div>
+        <ul class="tasks" id="tasks"></ul>
+        <div class="diag"><h4>說明</h4><div id="diagB"></div></div>
+        <button class="pbtn" id="reset">重設實驗</button>
+      </div>
+    </div>
+  </div>
+
+  <h2>常用指令整理</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>目的</th><th>指令</th><th>模式</th></tr></thead>
+    <tbody>
+      <tr><td>啟動 OSPF</td><td><code>router ospf 1</code>（1 是 process ID，只在本機有意義）</td><td>config</td></tr>
+      <tr><td>指定 router-id</td><td><code>router-id 1.1.1.1</code>（之後改要 <code>clear ip ospf process</code>）</td><td>config-router</td></tr>
+      <tr><td>宣告網段</td><td><code>network 10.1.1.0 0.0.0.255 area 0</code></td><td>config-router</td></tr>
+      <tr><td>LAN 不送 Hello</td><td><code>passive-interface g0/0</code></td><td>config-router</td></tr>
+      <tr><td>把預設路由送給大家</td><td><code>default-information originate</code>（自己要先有預設路由）</td><td>config-router</td></tr>
+      <tr><td>改 cost</td><td><code>ip ospf cost 10</code></td><td>config-if</td></tr>
+      <tr><td>檢查</td><td><code>show ip ospf neighbor</code>、<code>show ip route ospf</code>、<code>show ip ospf interface brief</code>、<code>show ip protocols</code></td><td>#</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>OSPF 用 Hello 找鄰居，鄰居要同網段、同 area、Hello/Dead 一樣、router-id 不重複。</li>
+      <li>鄰居狀態走到 FULL 才會交換完路由資訊；路由表裡 OSPF 學到的是 <code>O</code>，AD 110。</li>
+      <li>network 指令用 wildcard 選「哪些介面」啟用 OSPF，不是直接宣告網段。</li>
+      <li>路徑看 cost 總和，不是看跳數。線路斷掉時自動重算，不用改設定。</li>
+      <li>接電腦的 LAN 介面設 passive：網段照樣宣告，但不送 Hello，比較安全。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="1" data-e="255 減去每一段：255-255=0、255-255=0、255-255=0、255-252=3。"><p>1. 遮罩 255.255.255.252 對應的 wildcard 是？</p><button>0.0.0.252</button><button>0.0.0.3</button><button>255.255.255.3</button></div>
+    <div class="q" data-a="2" data-e="area 不一樣時，收到 Hello 會報 mismatched area ID，不會成為鄰居。"><p>2. R1 的介面在 area 0，R2 對應的介面在 area 1，會怎樣？</p><button>正常成為鄰居</button><button>變成 2-Way 但不會 FULL</button><button>不會成為鄰居</button></div>
+    <div class="q" data-a="0" data-e="OSPF 比較的是 cost 總和：直走 10，繞台中 1+1=2，選 2。"><p>3. 台北到高雄直走的線 cost 10，繞台中兩段線 cost 都是 1，OSPF 會走哪條？</p><button>繞台中</button><button>直走，因為只要一跳</button><button>兩條輪流</button></div>
+    <div class="q" data-a="1" data-e="OSPF 的 AD 是 110，靜態路由是 1，所以靜態路由優先。"><p>4. OSPF 的管理距離（AD）是多少？</p><button>90</button><button>110</button><button>120</button></div>
+    <div class="q" data-a="2" data-e="passive-interface 只是不在那個介面送 Hello、不形成鄰居；介面所在的網段還是會被宣告出去。"><p>5. 對 LAN 介面設定 passive-interface 之後？</p><button>這個 LAN 的網段不會被宣告了</button><button>介面被關掉</button><button>網段照樣宣告，只是不在這個介面送 Hello</button></div>
+  </div>
+</main>
+<script src="../assets/ios.js"></script>
+<script>
+(()=>{
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait=ms=>new Promise(r=>setTimeout(r,reduce?Math.min(ms,50):ms));
+const ip2n=s=>{const p=String(s).trim().split('.');if(p.length!==4)return null;let n=0;for(const x of p){if(!/^\d{1,3}$/.test(x)||+x>255)return null;n=n*256+(+x)}return n};
+const n2ip=n=>[24,16,8,0].map(b=>(n>>>b)&255).join('.');
+const maskOk=m=>{const n=ip2n(m);if(n===null)return false;const inv=(~n)>>>0;return ((inv+1)&inv)===0};
+const plen=m=>{const n=ip2n(m);let c=0;for(let i=31;i>=0;i--){if((n>>>i)&1)c++;else break}return c};
+const inNet=(ip,net,mask)=>((ip2n(ip)&ip2n(mask))>>>0)===(ip2n(net)>>>0);
+const netOf=(ip,mask)=>n2ip((ip2n(ip)&ip2n(mask))>>>0);
+const wcMatch=(ip,net,wc)=>{const w=ip2n(wc),keep=(~w)>>>0;return ((ip2n(ip)&keep)>>>0)===((ip2n(net)&keep)>>>0)};
+const clone=o=>JSON.parse(JSON.stringify(o));
+const bin=ip=>ip.split('.').map(x=>(+x).toString(2).padStart(8,'0')).join('.');
+
+/* ---------- wildcard 小工具 ---------- */
+function wcShow(){
+ const n=$('#wN').value.trim(),w=$('#wW').value.trim(),i=$('#wI').value.trim();
+ if([n,w,i].some(x=>ip2n(x)===null)){$('#wR').textContent='請輸入三個正確的 IPv4 格式。';return}
+ const m=wcMatch(i,n,w),isMask=maskOk(w)&&w!=='0.0.0.0'&&ip2n(w)>>>31;
+ $('#wR').innerHTML=`<b style="color:${m?'var(--ok)':'var(--red)'}">${m?'✓ 符合：這個介面會啟用 OSPF':'✗ 不符合：這個介面不會啟用 OSPF'}</b>`+
+  `<pre>network   ${bin(n)}\nwildcard  ${bin(w)}   ← 1 的位元不比對\n介面 IP   ${bin(i)}</pre>`+
+  (isMask?`<p style="margin:8px 0 0">看起來你輸入的是<b>遮罩</b>。對應的 wildcard 是 <code>${w.split('.').map(x=>255-x).join('.')}</code>。（IOS 會自動幫你轉換，但考試要寫 wildcard。）</p>`:'');
+}
+['#wN','#wW','#wI'].forEach(s=>$(s).oninput=wcShow);wcShow();
+
+/* ---------- 環境 ---------- */
+const RT=['R1','R2','R3'];
+const RN={R1:'台北 R1',R2:'台中 R2',R3:'高雄 R3',ISP:'ISP'};
+const PCS={P1:{n:'台北電腦',r:'R1',ip:'10.1.1.10',gw:'10.1.1.1'},P2:{n:'台中電腦',r:'R2',ip:'10.2.2.10',gw:'10.2.2.1'},P3:{n:'高雄電腦',r:'R3',ip:'10.3.3.10',gw:'10.3.3.1'}};
+const PCIDS=Object.keys(PCS);
+const INET='8.8.8.8',M30='255.255.255.252',M24='255.255.255.0';
+const LINKS={
+ L12:{a:['R1','gi0/1'],b:['R2','gi0/1'],n:'台北—台中'},
+ L13:{a:['R1','gi0/2'],b:['R3','gi0/1'],n:'台北—高雄'},
+ L23:{a:['R2','gi0/2'],b:['R3','gi0/2'],n:'台中—高雄'},
+ LI:{a:['R1','se0/1/0'],b:['ISP','se0/0/0'],n:'台北—ISP',fixed:true}
+};
+const I0=(ip,mask,desc)=>({ip,mask,shut:false,desc,cost:null,hello:null,dead:null,oa:null});
+const freshR=()=>({
+ R1:{hn:'R1',ifs:{'gi0/0':I0('10.1.1.1',M24,'TPE-LAN'),'gi0/1':I0('172.16.12.1',M30,'to-R2-TXG'),'gi0/2':I0('172.16.13.1',M30,'to-R3-KHH'),'se0/1/0':I0('203.0.113.2',M30,'to-ISP')},routes:[],ospf:null},
+ R2:{hn:'R2',ifs:{'gi0/0':I0('10.2.2.1',M24,'TXG-LAN'),'gi0/1':I0('172.16.12.2',M30,'to-R1-TPE'),'gi0/2':I0('172.16.23.1',M30,'to-R3-KHH')},routes:[],ospf:null},
+ R3:{hn:'R3',ifs:{'gi0/0':I0('10.3.3.1',M24,'KHH-LAN'),'gi0/1':I0('172.16.13.2',M30,'to-R1-TPE'),'gi0/2':I0('172.16.23.2',M30,'to-R2-TXG')},routes:[],ospf:null}
+});
+const ISPCFG={ifs:{'se0/0/0':{ip:'203.0.113.1',mask:M30,shut:false}},routes:[]};
+const KEY='ccna-l10-ospf-v1';
+const fresh=()=>{const r=freshR(),o={dev:{},cut:{L12:false,L13:false,L23:false},done:{},last:null};for(const k of RT)o.dev[k]={run:r[k],start:null};return o};
+const load=()=>{try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.dev&&j.dev.R1&&j.cut)return j}catch(e){}return null};
+let S=load()||fresh();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const CFG=r=>r==='ISP'?ISPCFG:S.dev[r].run;
+const pName=k=>(k.startsWith('gi')?'GigabitEthernet':'Serial')+k.replace(/^(gi|se)/,'');
+const sh=k=>(k.startsWith('gi')?'Gi':'Se')+k.replace(/^(gi|se)/,'');
+const last=(title,ok,why)=>{S.last={title,ok,why}};
+const T0=Date.now();
+const age=()=>{const s=Math.floor((Date.now()-T0)/1000)+15;return `00:${String(Math.floor(s/60)%60).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`};
+
+/* ---------- 實體連線 ---------- */
+function peer(r,k){
+ for(const [id,L] of Object.entries(LINKS)){
+  if(L.a[0]===r&&L.a[1]===k)return{id,node:L.b[0],k:L.b[1]};
+  if(L.b[0]===r&&L.b[1]===k)return{id,node:L.a[0],k:L.a[1]};
+ }
+ if(k==='gi0/0'){const p=PCIDS.find(x=>PCS[x].r===r);return p?{host:p}:null}
+ return null;
+}
+function ifUp(r,k){
+ const I=CFG(r).ifs[k];if(!I||I.shut)return false;
+ const p=peer(r,k);if(!p)return false;if(p.host)return true;
+ if(S.cut[p.id])return false;
+ return !CFG(p.node).ifs[p.k].shut;
+}
+function conn(r){
+ const L=[];
+ for(const [k,I] of Object.entries(CFG(r).ifs))if(I.ip&&ifUp(r,k))L.push({type:'C',net:netOf(I.ip,I.mask),mask:I.mask,ad:0,out:k},{type:'L',net:I.ip,mask:'255.255.255.255',ad:0,out:k});
+ return L;
+}
+
+/* ---------- OSPF 模型 ---------- */
+const OSPF=r=>r==='ISP'?null:CFG(r).ospf;
+function ospfArea(r,k){
+ const o=OSPF(r),I=CFG(r).ifs[k];if(!o||!I.ip)return null;
+ if(I.oa&&I.oa.pid===o.pid)return I.oa.area;
+ const n=o.net.find(x=>wcMatch(I.ip,x.net,x.wc));return n?n.area:null;
+}
+const hello=I=>I.hello||10,dead=I=>I.dead||(I.hello?I.hello*4:40);
+function ifCost(r,k){const I=CFG(r).ifs[k];if(I.cost)return I.cost;const ref=(OSPF(r)&&OSPF(r).ref)||100,bw=k.startsWith('gi')?1000000:1544;return Math.max(1,Math.floor(ref*1000/bw))}
+function highestIp(r){const L=Object.entries(CFG(r).ifs).filter(([k,I])=>I.ip&&ifUp(r,k)).map(([k,I])=>I.ip);return L.sort((a,b)=>ip2n(b)-ip2n(a))[0]||''}
+const rid=r=>{const o=OSPF(r);return o?(o.arid||''):''};
+const isPassive=(r,k)=>{const o=OSPF(r);return !!o&&o.passive.includes(k)};
+/* 一條實體線兩端能不能成為鄰居 */
+function adjOf(id){
+ const L=LINKS[id];if(L.fixed)return{ok:false,why:''};
+ const [a,ak]=L.a,[b,bk]=L.b,A=CFG(a).ifs[ak],B=CFG(b).ifs[bk];
+ const F=(why,kind)=>({ok:false,why,kind,a,b,ak,bk});
+ if(!ifUp(a,ak))return F(S.cut[id]?`${L.n} 線路斷了。`:`${L.n} 的介面不通。`,'down');
+ const xa=ospfArea(a,ak),xb=ospfArea(b,bk);
+ if(xa===null||xb===null){const who=xa===null?[a,ak]:[b,bk];return F(OSPF(who[0])?`${RN[who[0]]} 的 ${pName(who[1])}（${CFG(who[0]).ifs[who[1]].ip}）沒有被任何 network 指令包含，這個介面沒有啟用 OSPF。`:`${RN[who[0]]} 還沒有啟動 OSPF（router ospf 1）。`,'off')}
+ if(isPassive(a,ak)||isPassive(b,bk)){const w=isPassive(a,ak)?[a,ak]:[b,bk];return F(`${RN[w[0]]} 把 ${pName(w[1])} 設成 passive-interface，這個介面不送 Hello，所以不會有鄰居。passive 只該用在接電腦的 LAN 介面。`,'passive')}
+ if(xa!==xb)return F(`area 不一樣：${RN[a]} 這端是 area ${xa}，${RN[b]} 那端是 area ${xb}。收到 Hello 時會報 mismatched area ID，不會成為鄰居。`,'area');
+ if(hello(A)!==hello(B)||dead(A)!==dead(B))return F(`Hello/Dead 時間不一樣：${RN[a]} ${hello(A)}/${dead(A)} 秒，${RN[b]} ${hello(B)}/${dead(B)} 秒。OSPF 不會報錯，就是默默地不成為鄰居，很難發現。`,'timer');
+ if(!rid(a)||!rid(b))return F('router-id 還沒決定。','rid');
+ if(rid(a)===rid(b))return F(`兩台的 router-id 都是 ${rid(a)}！router-id 是 OSPF 裡的身分證字號，不能重複。改好之後要 clear ip ospf process 才會生效。`,'dup');
+ return{ok:true,a,b,ak,bk,area:xa};
+}
+const ADJ=()=>Object.keys(LINKS).map(id=>({id,...adjOf(id)}));
+function spf(src){
+ const A=ADJ().filter(x=>x.ok),dist={[src]:0},fh={[src]:[]},done=new Set();
+ for(;;){
+  let u=null;for(const k in dist)if(!done.has(k)&&(u===null||dist[k]<dist[u]))u=k;
+  if(u===null)break;done.add(u);
+  for(const e of A){
+   let to,out,inK;if(e.a===u){to=e.b;out=e.ak;inK=e.bk}else if(e.b===u){to=e.a;out=e.bk;inK=e.ak}else continue;
+   const d=dist[u]+ifCost(u,out),hop=u===src?[{nh:CFG(to).ifs[inK].ip,out}]:fh[u];
+   if(dist[to]===undefined||d<dist[to]){dist[to]=d;fh[to]=hop.slice()}
+   else if(d===dist[to]&&!done.has(to))for(const h of hop)if(!fh[to].some(x=>x.nh===h.nh))fh[to].push(h);
+  }
+ }
+ return{dist,fh};
+}
+function staticBest(r){
+ const C=conn(r),out=[];
+ for(const s of CFG(r).routes){
+  let o=null;
+  if(s.ifc){if(ifUp(r,s.ifc))o=s.ifc}else{const c=C.find(x=>x.type==='C'&&inNet(s.nh,x.net,x.mask));if(c)o=c.out}
+  if(o)out.push({type:'S',net:s.net,mask:s.mask,ad:s.ad,nh:s.nh||null,out:o,ifc:s.ifc});
+ }
+ return out;
+}
+function ospfRoutes(src){
+ if(!OSPF(src)||!rid(src))return[];
+ const {dist,fh}=spf(src),best={},mine=new Set(conn(src).filter(x=>x.type==='C').map(x=>x.net+'/'+x.mask));
+ for(const X of Object.keys(dist)){
+  if(X===src||!fh[X].length)continue;
+  for(const [k,I] of Object.entries(CFG(X).ifs)){
+   if(!I.ip||!ifUp(X,k)||ospfArea(X,k)===null)continue;
+   const net=netOf(I.ip,I.mask),key=net+'/'+I.mask;if(mine.has(key))continue;
+   const m=dist[X]+ifCost(X,k);
+   if(!best[key]||m<best[key].metric)best[key]={type:'O',net,mask:I.mask,ad:110,metric:m,nhs:fh[X].slice()};
+   else if(m===best[key].metric)for(const h of fh[X])if(!best[key].nhs.some(x=>x.nh===h.nh))best[key].nhs.push(h);
+  }
+  const o=OSPF(X);
+  if(o.dio&&staticBest(X).some(s=>s.net==='0.0.0.0'&&s.mask==='0.0.0.0')){
+   const key='0.0.0.0/0.0.0.0';
+   if(!best[key]||dist[X]<best[key].via)best[key]={type:'O',e2:true,net:'0.0.0.0',mask:'0.0.0.0',ad:110,metric:1,via:dist[X],nhs:fh[X].slice()};
+  }
+ }
+ return Object.values(best).map(e=>({...e,out:e.nhs[0].out,nh:e.nhs[0].nh}));
+}
+function table(r){
+ if(r==='ISP')return[];
+ const cand=[...conn(r),...staticBest(r),...ospfRoutes(r)],best={};
+ for(const e of cand){const k=e.net+'/'+e.mask;if(!best[k]||e.ad<best[k][0].ad)best[k]=[e];else if(e.ad===best[k][0].ad&&e.type==='S'&&!best[k].some(x=>x.nh===e.nh))best[k].push(e)}
+ return Object.values(best).flat();
+}
+function lookup(r,dst){const T=table(r).filter(e=>e.type!=='L'&&inNet(dst,e.net,e.mask));if(!T.length)return null;T.sort((a,b)=>plen(b.mask)-plen(a.mask));return T[0]}
+const owns=(r,ip)=>{if(r==='ISP'&&ip===INET)return true;return Object.entries(CFG(r).ifs).some(([k,I])=>I.ip===ip&&ifUp(r,k))};
+const anyOwner=ip=>[...RT,'ISP'].find(r=>Object.values(CFG(r).ifs).some(I=>I.ip===ip))||(ip===INET?'ISP':null);
+function ispLookup(dst){
+ if(inNet(dst,'203.0.113.0',M30))return{type:'C',out:'se0/0/0'};
+ return inNet(dst,'10.0.0.0','255.0.0.0')||inNet(dst,'172.16.0.0','255.255.0.0')?{type:'S',out:'se0/0/0'}:null;
+}
+function walk(start,dst,inIp){
+ let node=start;const hops=[];if(inIp)hops.push(inIp);const seen=[];
+ for(let ttl=0;ttl<12;ttl++){
+  if(owns(node,dst)){const lh=hops[hops.length-1];if(node==='ISP'&&dst===INET)hops.push(dst);else if(lh&&anyOwner(lh)===node)hops[hops.length-1]=dst;else hops.push(dst);return{ok:true,hops,end:node}}
+  const e=node==='ISP'?ispLookup(dst):lookup(node,dst);
+  if(!e)return{ok:false,hops,at:node,noRoute:true,why:`${RN[node]} 的路由表裡沒有往 ${dst} 的路由，封包被丟掉。${hint(node,dst)}`};
+  const p=peer(node,e.out);
+  if(p&&p.host){if(PCS[p.host].ip===dst)return{ok:true,hops:[...hops,dst],end:p.host};return{ok:false,hops,at:node,why:`${dst} 在 ${RN[node]} 的直連網段，但那裡沒有這台設備。`}}
+  if(!p)return{ok:false,hops,at:node,why:`${RN[node]} 的 ${pName(e.out)} 沒有接任何東西。`};
+  seen.push(node);hops.push(CFG(p.node).ifs[p.k].ip);node=p.node;
+ }
+ const a=seen[seen.length-1],b=seen[seen.length-2];
+ return{ok:false,hops,loop:true,at:node,why:`路由迴圈：${RN[b]} 和 ${RN[a]} 互相把封包丟給對方。`};
+}
+/* 路由不見時，幫學生找原因 */
+function hint(node,dst){
+ if(node==='ISP')return '';
+ if(!OSPF(node))return `${RN[node]} 還沒有啟動 OSPF。`;
+ const bad=ADJ().filter(x=>!x.ok&&x.why&&(x.a===node||x.b===node)&&x.kind!=='down');
+ const nb=ADJ().filter(x=>x.ok&&(x.a===node||x.b===node)).length;
+ let s=nb?`它有 ${nb} 個 OSPF 鄰居，`:'它一個 OSPF 鄰居都沒有，';
+ if(bad.length)s+=bad[0].why;
+ else{
+  const owner=[...RT].find(r=>Object.entries(CFG(r).ifs).some(([k,I])=>I.ip&&inNet(dst,netOf(I.ip,I.mask),I.mask)));
+  if(dst===INET||!owner)s+=dst===INET||!inNet(dst,'10.0.0.0','255.0.0.0')?'往網際網路需要預設路由：R1 要有指向 ISP 的預設路由，並用 default-information originate 送給其他路由器。':'';
+  else{const k=Object.entries(CFG(owner).ifs).find(([k,I])=>I.ip&&inNet(dst,netOf(I.ip,I.mask),I.mask))[0];if(ospfArea(owner,k)===null)s+=`${dst} 所在的網段接在 ${RN[owner]} 的 ${pName(k)}，但那個介面沒有被 network 指令包含，所以沒有宣告出去。`}
+ }
+ return s;
+}
+function fromHost(h,dst){
+ const P=PCS[h];
+ if(dst===P.ip)return{ok:true,hops:[]};
+ if(inNet(dst,netOf(P.ip,M24),M24)){if(dst===P.gw)return{ok:ifUp(P.r,'gi0/0'),hops:[],end:P.r,why:'閘道介面不通。'};return{ok:false,hops:[],why:`同網段沒有 ${dst}。`}}
+ if(!ifUp(P.r,'gi0/0'))return{ok:false,hops:[],why:`${P.n} 到不了閘道。`};
+ return walk(P.r,dst,P.gw);
+}
+const back=(end,src)=>PCS[end]?fromHost(end,src):walk(end,src,null);
+function srcOf(r,dst){const e=lookup(r,dst);return e?CFG(r).ifs[e.out].ip:null}
+function pingCheck(from,dst){
+ const isHost=!!PCS[from],f=isHost?fromHost(from,dst):walk(from,dst,null);
+ if(!f.ok)return{ok:false,f,why:f.why};
+ const src=isHost?PCS[from].ip:srcOf(from,dst),b=back(f.end,src);
+ if(!b.ok)return{ok:false,f,b,ret:true,why:`去程到了 ${dst}，可是回不來：${b.why}`};
+ return{ok:true,f,b};
+}
+const whoIs=ip=>{const p=PCIDS.find(x=>PCS[x].ip===ip);if(p)return PCS[p].n;if(ip===INET)return '網際網路（8.8.8.8）';const r=anyOwner(ip);return r?RN[r]:ip};
+
+/* ---------- running-config ---------- */
+function runText(c){
+ const L=['!','version 15.4','service timestamps log datetime msec','no service password-encryption','!',`hostname ${c.hn}`,'!','no ip domain lookup','!'];
+ for(const [k,I] of Object.entries(c.ifs)){L.push(`interface ${pName(k)}`);if(I.desc)L.push(` description ${I.desc}`);L.push(` ip address ${I.ip} ${I.mask}`);if(I.oa)L.push(` ip ospf ${I.oa.pid} area ${I.oa.area}`);if(I.hello)L.push(` ip ospf hello-interval ${I.hello}`);if(I.dead)L.push(` ip ospf dead-interval ${I.dead}`);if(I.cost)L.push(` ip ospf cost ${I.cost}`);if(I.shut)L.push(' shutdown');L.push('!')}
+ const o=c.ospf;
+ if(o){L.push(`router ospf ${o.pid}`);if(o.rid)L.push(` router-id ${o.rid}`);if(o.ref!==100)L.push(` auto-cost reference-bandwidth ${o.ref}`);for(const p of o.passive)L.push(` passive-interface ${pName(p)}`);for(const n of o.net)L.push(` network ${n.net} ${n.wc} area ${n.area}`);if(o.dio)L.push(' default-information originate');L.push('!')}
+ L.push('ip forward-protocol nd','no ip http server','!');
+ for(const s of c.routes)L.push(`ip route ${s.net} ${s.mask} ${s.ifc?pName(s.ifc):s.nh}${s.ad!==1?' '+s.ad:''}`);
+ L.push('!','line con 0','line vty 0 4',' login','!','end');
+ return L.join('\n');
+}
+function showRoute(r,o,only){
+ const T=table(r);
+ o('Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP');
+ o('       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area');
+ o('       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2');
+ o('       E1 - OSPF external type 1, E2 - OSPF external type 2');
+ o('       * - candidate default, U - per-user static route, o - ODR');o('');
+ const dft=T.find(e=>e.net==='0.0.0.0'&&e.mask==='0.0.0.0');
+ o(dft?`Gateway of last resort is ${dft.nh||'0.0.0.0'} to network 0.0.0.0`:'Gateway of last resort is not set');o('');
+ const tail=e=>{if(e.type==='O')return e.nhs.map((h,i)=>`${i?' '.repeat(e.net==='0.0.0.0'?13:17+`${e.net}/${plen(e.mask)}`.length+1):''}[110/${e.metric}] via ${h.nh}, ${age()}, ${pName(h.out)}`).join('\n');if(e.type==='S')return e.ifc?`is directly connected, ${pName(e.ifc)}`:`[${e.ad}/0] via ${e.nh}`;return `is directly connected, ${pName(e.out)}`};
+ const list=T.filter(e=>!only||e.type===only);
+ for(const d of list.filter(e=>e.net==='0.0.0.0'&&e.mask==='0.0.0.0'))o(`${d.type==='O'?'O*E2':'S*  '}  0.0.0.0/0 ${tail(d)}`);
+ const rest=list.filter(e=>!(e.net==='0.0.0.0'&&e.mask==='0.0.0.0'));
+ const major=ip=>{const a=+ip.split('.')[0];return a<128?[ip.split('.')[0]+'.0.0.0',8]:a<192?[ip.split('.').slice(0,2).join('.')+'.0.0',16]:[ip.split('.').slice(0,3).join('.')+'.0',24]};
+ const G={},ALL={};for(const e of rest){const [m,l]=major(e.net);(G[m+'/'+l]=G[m+'/'+l]||[]).push(e)}
+ for(const e of T.filter(e=>!(e.net==='0.0.0.0'&&e.mask==='0.0.0.0'))){const [m,l]=major(e.net);(ALL[m+'/'+l]=ALL[m+'/'+l]||[]).push(e)}
+ for(const g of Object.keys(G).sort((a,b)=>ip2n(a.split('/')[0])-ip2n(b.split('/')[0]))){
+  const E=G[g].sort((a,b)=>ip2n(a.net)-ip2n(b.net)||plen(a.mask)-plen(b.mask)),ms=new Set(ALL[g].map(e=>e.mask)),nets=new Set(ALL[g].map(e=>e.net+'/'+e.mask));
+  o(ms.size>1?`      ${g} is variably subnetted, ${nets.size} subnets, ${ms.size} masks`:`      ${g.split('/')[0]}/${plen([...ms][0])} is subnetted, ${nets.size} subnets`);
+  for(const e of E)o(`${e.type.padEnd(9)}${e.net}/${plen(e.mask)} ${tail(e)}`);
+ }
+ o('');
+ return T;
+}
+
+/* ---------- 指令表 ---------- */
+const C=[];const add=(m,p,f)=>C.push({m:m.split(','),p,f});
+const DESC={'enable':'進入特權模式','disable':'回到使用者模式','exit':'離開 / 回到上一層','end':'回到特權模式','configure':'進入設定模式','configure terminal':'從終端機設定',
+ 'ping':'測試連線','traceroute':'追蹤封包路徑','show':'顯示資訊','show running-config':'目前執行中的設定','show startup-config':'NVRAM 裡的開機設定','show ip':'IP 相關資訊','show ip route':'路由表','ospf':'OSPF','show ip route ospf':'只看 OSPF 學到的路由','static':'只看靜態路由',
+ 'show ip ospf':'OSPF 資訊','show ip ospf neighbor':'OSPF 鄰居','show ip ospf interface':'啟用 OSPF 的介面','show ip ospf interface brief':'精簡列表','show ip protocols':'路由協定設定摘要','show ip interface':'介面 IP 狀態','show ip interface brief':'精簡列表',
+ 'clear':'清除','clear ip':'IP','clear ip ospf':'OSPF','clear ip ospf process':'重新啟動 OSPF（router-id 生效）',
+ 'copy':'複製檔案','copy running-config':'目前的設定','startup-config':'開機設定（NVRAM）','write':'寫入 NVRAM','write memory':'寫入 NVRAM',
+ 'router':'啟動路由協定','router ospf':'OSPF','network':'哪些介面啟用 OSPF','area':'區域','router-id':'OSPF 的身分證字號','passive-interface':'這個介面不送 Hello（網段照樣宣告）',
+ 'default-information':'預設路由','default-information originate':'把自己的預設路由送給 OSPF 鄰居','auto-cost':'cost 計算方式','auto-cost reference-bandwidth':'參考頻寬（Mbps）',
+ 'ip':'IP 設定','ip route':'新增靜態路由','ip ospf':'介面的 OSPF 設定','ip ospf cost':'這個介面的 cost','ip ospf hello-interval':'Hello 間隔（秒）','ip ospf dead-interval':'幾秒沒聽到就判定鄰居掛了',
+ 'interface':'選擇介面','ip address':'設定 IP 位址與遮罩','shutdown':'關閉介面','description':'介面描述','no':'取消某項設定','do':'在設定模式執行特權指令'};
+const ARGD={'router ospf <1-65535>':'process ID，通常用 1','network A.B.C.D':'網段','network A.B.C.D A.B.C.D':'wildcard，例如 0.0.0.255','network A.B.C.D A.B.C.D area <0-4294967295>':'area 編號，單區域用 0',
+ 'router-id A.B.C.D':'例如 1.1.1.1','ip ospf cost <1-65535>':'cost 值','ip route A.B.C.D':'目的網段','ip route A.B.C.D A.B.C.D':'遮罩','ip route A.B.C.D A.B.C.D A.B.C.D':'下一跳 IP'};
+function ifKey(w){const m=String(w).toLowerCase().match(/^([a-z]+)(\d+\/\d+(?:\/\d+)?)$/);if(!m)return null;if('gigabitethernet'.startsWith(m[1]))return 'gi'+m[2];if('serial'.startsWith(m[1]))return 'se'+m[2];return null}
+const P=IOSParser({C,DESC,ARGD,ARG:{INTF:{ok:w=>!!ifKey(w),d:'介面，例如 g0/0、s0/1/0'}},doModes:['config','if','router'],ifTypes:['gigabitethernet','serial']});
+const PROMPT={user:'>',priv:'#',config:'(config)#',if:'(config-if)#',router:'(config-router)#'};
+const R=ctx=>CFG(ctx.id);
+const rp=ctx=>R(ctx).hn+PROMPT[ctx.mode];
+const o2=(ctx,...l)=>l.forEach(x=>ctx.out(x));
+
+add('user','enable',(a,ctx)=>{ctx.mode='priv'});
+add('priv','enable',()=>{});
+add('priv','disable',(a,ctx)=>{ctx.mode='user'});
+add('user,priv','exit',(a,ctx)=>{o2(ctx,'',`${R(ctx).hn} con0 is now available`,'','Press RETURN to get started.','');ctx.mode='user'});
+add('priv','configure terminal',(a,ctx)=>{ctx.out('Enter configuration commands, one per line.  End with CNTL/Z.');ctx.mode='config'});
+add('config,if,router','end',(a,ctx)=>{ctx.mode='priv';o2(ctx,'','%SYS-5-CONFIG_I: Configured from console by console','')});
+add('config','exit',(a,ctx)=>{ctx.mode='priv'});
+add('if,router','exit',(a,ctx)=>{ctx.mode='config'});
+add('user,priv','show ip route',(a,ctx)=>{
+ const T=showRoute(ctx.id,ctx.out),O=T.filter(e=>e.type==='O');
+ if(O.filter(e=>!e.e2).length>=3)S.done.oroute=1;
+ const ecmp=O.filter(e=>e.nhs.length>1);
+ last('show ip route',true,O.length?`${RN[ctx.id]} 透過 OSPF 學到 ${O.length} 條路由（O）。[110/2] 的 110 是 AD，2 是 cost 總和。${ecmp.length?`其中 ${ecmp.map(e=>e.net+'/'+plen(e.mask)).join('、')} 有兩條一樣短的路，OSPF 會兩條同時用（等價負載平衡）。`:''}${O.some(e=>e.e2)?'O*E2 是從別台路由器送來的預設路由。':''}`:`${RN[ctx.id]} 還沒有任何 OSPF 路由。${hint(ctx.id,'10.9.9.9').replace(/往網際網路.*$/,'')}`);
+});
+add('user,priv','show ip route ospf',(a,ctx)=>showRoute(ctx.id,ctx.out,'O'));
+add('user,priv','show ip route static',(a,ctx)=>showRoute(ctx.id,ctx.out,'S'));
+add('user,priv','show ip ospf neighbor',(a,ctx)=>{
+ const o=t=>ctx.out(t),me=ctx.id;
+ if(!OSPF(me)){o('');last('show ip ospf neighbor',false,`${RN[me]} 還沒有啟動 OSPF。`);return}
+ const A=ADJ().filter(x=>x.ok&&(x.a===me||x.b===me));
+ o('');o('Neighbor ID     Pri   State           Dead Time   Address         Interface');
+ for(const x of A){const nb=x.a===me?x.b:x.a,nk=x.a===me?x.bk:x.ak,mk=x.a===me?x.ak:x.bk,role=ip2n(rid(nb))>ip2n(rid(me))?'DR':'BDR';o(rid(nb).padEnd(16)+'  1   '+`FULL/${role}`.padEnd(16)+'00:00:3'+(Math.floor(Math.random()*9))+'    '+CFG(nb).ifs[nk].ip.padEnd(16)+pName(mk))}
+ o('');
+ if(me==='R1'&&A.length>=2)S.done.nbr=1;
+ const bad=ADJ().filter(x=>!x.ok&&x.why&&(x.a===me||x.b===me)&&x.kind!=='down');
+ last('show ip ospf neighbor',A.length>0&&!bad.length,`${RN[me]} 有 ${A.length} 個鄰居${A.length?'，都是 FULL：資料庫已經同步。FULL/DR 表示對方是這條線的 DR（router-id 比較大），FULL/BDR 表示對方是 BDR':''}。${bad.length?'少了鄰居：'+bad.map(x=>x.why).join(' '):''}`);
+});
+add('user,priv','show ip ospf interface brief',(a,ctx)=>{
+ const o=t=>ctx.out(t),me=ctx.id,op=OSPF(me);if(!op){o('');return}
+ o('Interface    PID   Area            IP Address/Mask    Cost  State Nbrs F/C');
+ for(const [k,I] of Object.entries(R(ctx).ifs)){const ar=ospfArea(me,k);if(ar===null)continue;
+  const up=ifUp(me,k),nb=ADJ().filter(x=>x.ok&&((x.a===me&&x.ak===k)||(x.b===me&&x.bk===k)));
+  const st=!up?'DOWN':nb.length?(ip2n(rid(nb[0].a===me?nb[0].b:nb[0].a))>ip2n(rid(me))?'BDR':'DR'):(isPassive(me,k)?'DR':'WAIT');
+  o(sh(k).padEnd(13)+String(op.pid).padEnd(6)+String(ar).padEnd(16)+`${I.ip}/${plen(I.mask)}`.padEnd(19)+String(ifCost(me,k)).padEnd(6)+st.padEnd(6)+`${nb.length}/${nb.length}`)}
+ o('');
+});
+add('user,priv','show ip protocols',(a,ctx)=>{
+ const o=t=>ctx.out(t),op=OSPF(ctx.id);if(!op){o('');return}
+ o(`*** IP Routing is NSF aware ***`);o('');o(`Routing Protocol is "ospf ${op.pid}"`);o('  Outgoing update filter list for all interfaces is not set');o('  Incoming update filter list for all interfaces is not set');
+ o(`  Router ID ${rid(ctx.id)}`);o('  Number of areas in this router is 1. 1 normal 0 stub 0 nssa');o('  Maximum path: 4');o('  Routing for Networks:');
+ for(const n of op.net)o(`    ${n.net} ${n.wc} area ${n.area}`);
+ if(op.passive.length){o('  Passive Interface(s):');for(const p of op.passive)o(`    ${pName(p)}`)}
+ o('  Routing Information Sources:');o('    Gateway         Distance      Last Update');
+ for(const x of ADJ().filter(x=>x.ok&&(x.a===ctx.id||x.b===ctx.id))){const nb=x.a===ctx.id?x.b:x.a;o(`    ${rid(nb).padEnd(16)}110           ${age()}`)}
+ o('  Distance: (default is 110)');o('');
+});
+add('user,priv','show ip interface brief',(a,ctx)=>{
+ ctx.out('Interface              IP-Address      OK? Method Status                Protocol');
+ for(const [k,I] of Object.entries(R(ctx).ifs)){const up=ifUp(ctx.id,k);ctx.out(pName(k).padEnd(23)+I.ip.padEnd(16)+'YES manual '+(I.shut?'administratively down':up?'up':'down').padEnd(22)+(up?'up':'down'))}
+ ctx.out('');
+});
+add('priv','show running-config',(a,ctx)=>{const t=runText(R(ctx));o2(ctx,'Building configuration...','',`Current configuration : ${t.length} bytes`,t,'')});
+add('priv','show startup-config',(a,ctx)=>{const st=S.dev[ctx.id].start;if(st){const t=runText(st);o2(ctx,`Using ${t.length} out of 262136 bytes`,t,'')}else o2(ctx,'startup-config is not present','')});
+const doSave=ctx=>{o2(ctx,'Building configuration...','[OK]','');S.dev[ctx.id].start=clone(R(ctx))};
+add('priv','copy running-config startup-config',(a,ctx)=>{ctx.ask={prompt:'Destination filename [startup-config]? ',cb:()=>doSave(ctx)}});
+add('priv','write',(a,ctx)=>doSave(ctx));add('priv','write memory',(a,ctx)=>doSave(ctx));
+add('user,priv','ping A.B.C.D',(a,ctx)=>rPing(ctx,a[0]));
+add('user,priv','traceroute A.B.C.D',(a,ctx)=>rTrace(ctx,a[0]));
+add('priv','clear ip ospf process',(a,ctx)=>{ctx.ask={prompt:'Reset ALL OSPF processes? [no]: ',cb:l=>{if(!/^y/i.test(l.trim()))return;const o=OSPF(ctx.id);if(!o)return;
+ const before=o.arid,nb=ADJ().filter(x=>x.ok&&(x.a===ctx.id||x.b===ctx.id));
+ for(const x of nb){const other=x.a===ctx.id?x.b:x.a,ok=x.a===ctx.id?x.bk:x.ak,mk=x.a===ctx.id?x.ak:x.bk;ctx.out(`%OSPF-5-ADJCHG: Process ${o.pid}, Nbr ${rid(other)} on ${pName(mk)} from FULL to DOWN, Neighbor Down: Interface down or detached`);CT[other].out('');CT[other].out(`%OSPF-5-ADJCHG: Process ${OSPF(other).pid}, Nbr ${before} on ${pName(ok)} from FULL to DOWN, Neighbor Down: Interface down or detached`)}
+ o.arid=o.rid||highestIp(ctx.id);
+ for(const x of ADJ().filter(x=>x.ok&&(x.a===ctx.id||x.b===ctx.id))){const other=x.a===ctx.id?x.b:x.a,ok=x.a===ctx.id?x.bk:x.ak,mk=x.a===ctx.id?x.ak:x.bk;ctx.out(`%OSPF-5-ADJCHG: Process ${o.pid}, Nbr ${rid(other)} on ${pName(mk)} from LOADING to FULL, Loading Done`);CT[other].out(`%OSPF-5-ADJCHG: Process ${OSPF(other).pid}, Nbr ${o.arid} on ${pName(ok)} from LOADING to FULL, Loading Done`)}
+ last('clear ip ospf process',true,`OSPF 重新啟動，鄰居會先斷掉再重新建立。router-id ${before===o.arid?`還是 ${o.arid}`:`從 ${before} 變成 ${o.arid}`}。`)}}});
+
+/* 全域：OSPF、靜態路由 */
+add('config','router ospf <1-65535>',(a,ctx)=>{
+ const c=R(ctx),pid=+a[0];
+ if(c.ospf&&c.ospf.pid!==pid){o2(ctx,`% 這個實作每台只跑一個 OSPF process（目前是 ${c.ospf.pid}）。`,'');return}
+ if(!c.ospf){c.ospf={pid,rid:'',arid:highestIp(ctx.id),net:[],passive:[],dio:false,ref:100}}
+ ctx.mode='router';
+});
+add('config','no router ospf <1-65535>',(a,ctx)=>{const c=R(ctx);if(c.ospf&&c.ospf.pid===+a[0]){c.ospf=null;for(const I of Object.values(c.ifs))I.oa=null}});
+function addRoute(ctx,net,mask,nh,ad){
+ if(!maskOk(mask)||netOf(net,mask)!==net){o2(ctx,'%Inconsistent address and mask','');return}
+ if(Object.values(R(ctx).ifs).some(I=>I.ip===nh)){o2(ctx,'%Invalid next hop address (it\'s this router)','');return}
+ const c=R(ctx);if(!c.routes.some(s=>s.net===net&&s.mask===mask&&s.nh===nh))c.routes.push({net,mask,nh,ad});
+ if(ctx.id!=='R1'||net!=='0.0.0.0')last('ip route',true,`這個實作的重點是 OSPF，除了 R1 指向 ISP 的預設路由，其他路都交給 OSPF 吧。靜態路由 AD 1 會蓋過 OSPF（AD 110）。`);
+ else last('ip route',true,'R1 有預設路由了，但台中、高雄還不知道。在 router ospf 1 下面加 default-information originate，R1 就會把它送出去。');
+}
+add('config','ip route A.B.C.D A.B.C.D A.B.C.D',(a,ctx)=>addRoute(ctx,a[0],a[1],a[2],1));
+add('config','ip route A.B.C.D A.B.C.D A.B.C.D <1-255>',(a,ctx)=>addRoute(ctx,a[0],a[1],a[2],+a[3]));
+add('config','no ip route A.B.C.D A.B.C.D A.B.C.D',(a,ctx)=>{const c=R(ctx);c.routes=c.routes.filter(s=>!(s.net===a[0]&&s.mask===a[1]&&s.nh===a[2]))});
+add('config','no ip route A.B.C.D A.B.C.D',(a,ctx)=>{const c=R(ctx);c.routes=c.routes.filter(s=>!(s.net===a[0]&&s.mask===a[1]))});
+add('config,if,router','interface INTF',(a,ctx)=>{const k=ifKey(a[0]);if(!R(ctx).ifs[k]){o2(ctx,'%Invalid interface type and number','');return}ctx.cur=k;ctx.mode='if'});
+
+/* router ospf 底下 */
+const OP=ctx=>R(ctx).ospf;
+function addNet(ctx,net,wc,area){
+ const op=OP(ctx);let w=wc,conv=false;
+ if(maskOk(wc)&&wc!=='0.0.0.0'&&(ip2n(wc)>>>31)){w=wc.split('.').map(x=>255-x).join('.');conv=true}
+ const n=n2ip((ip2n(net)&~ip2n(w))>>>0);
+ if(!op.net.some(x=>x.net===n&&x.wc===w&&x.area===area))op.net.push({net:n,wc:w,area});
+ const hit=Object.entries(R(ctx).ifs).filter(([k,I])=>wcMatch(I.ip,n,w)).map(([k,I])=>`${sh(k)}（${I.ip}）`);
+ let msg=hit.length?`這行讓 ${hit.join('、')} 啟用 OSPF，放進 area ${area}。`:`沒有任何介面的 IP 落在 ${n} ${w} 這個範圍，這行不會啟用任何介面。檢查網段或 wildcard 有沒有打錯。`;
+ if(conv)msg=`你輸入的 ${wc} 是遮罩，IOS 自動換成 wildcard ${w}（running-config 會顯示 ${w}）。考試要會寫 wildcard。`+msg;
+ if(area!==0)msg+=' 注意：這個實作是單區域，大家都用 area 0。';
+ last(`network ${n} ${w} area ${area}`,hit.length>0&&area===0,msg);
+}
+add('router','network A.B.C.D A.B.C.D area <0-4294967295>',(a,ctx)=>addNet(ctx,a[0],a[1],+a[2]));
+add('router','network A.B.C.D A.B.C.D area A.B.C.D',(a,ctx)=>addNet(ctx,a[0],a[1],ip2n(a[2])));
+add('router','no network A.B.C.D A.B.C.D area <0-4294967295>',(a,ctx)=>{const op=OP(ctx),n=a[0];op.net=op.net.filter(x=>!(x.net===n&&x.wc===a[1]&&x.area===+a[2]))});
+add('router','router-id A.B.C.D',(a,ctx)=>{
+ const op=OP(ctx);op.rid=a[0];
+ const hasNb=ADJ().some(x=>x.ok&&(x.a===ctx.id||x.b===ctx.id));
+ if(!hasNb||!op.arid){op.arid=a[0];last('router-id',true,`router-id 設成 ${a[0]}。它只是一個「長得像 IP 的編號」，不用真的存在。習慣上 R1 用 1.1.1.1，一眼就認得出是誰。`);return}
+ if(op.arid!==a[0]){o2(ctx,'% OSPF: Reload or use "clear ip ospf process" command, for this to take effect','');last('router-id 還沒生效',false,`OSPF 已經在用 ${op.arid} 跟鄰居溝通了，新的 router-id 要等重新啟動。回到特權模式執行 clear ip ospf process（回答 yes）。所以最好一開始就先設 router-id。`)}
+});
+add('router','no router-id',(a,ctx)=>{OP(ctx).rid=''});
+add('router','passive-interface INTF',(a,ctx)=>{const k=ifKey(a[0]),op=OP(ctx);if(!R(ctx).ifs[k]){o2(ctx,'%Invalid interface type and number','');return}if(!op.passive.includes(k))op.passive.push(k);
+ last(`passive-interface ${sh(k)}`,k==='gi0/0',k==='gi0/0'?'LAN 介面不再送 Hello（電腦不需要，也避免有人接一台路由器進來偷學路由），但這個網段照樣會被宣告給其他路由器。':`${sh(k)} 接的是另一台路由器！設成 passive 之後不送 Hello，鄰居會斷掉。用 no passive-interface ${sh(k).toLowerCase()} 取消。`)});
+add('router','no passive-interface INTF',(a,ctx)=>{const k=ifKey(a[0]),op=OP(ctx);op.passive=op.passive.filter(x=>x!==k)});
+add('router','default-information originate',(a,ctx)=>{OP(ctx).dio=true;const has=staticBest(ctx.id).some(s=>s.net==='0.0.0.0');last('default-information originate',has,has?'R1 會把自己的預設路由用 OSPF 送給所有鄰居，在它們的路由表裡顯示成 O*E2。':'設好了，但這台自己還沒有預設路由，沒東西可以送。先 ip route 0.0.0.0 0.0.0.0 203.0.113.1。')});
+add('router','no default-information originate',(a,ctx)=>{OP(ctx).dio=false});
+add('router','auto-cost reference-bandwidth <1-4294967>',(a,ctx)=>{OP(ctx).ref=+a[0];o2(ctx,'% OSPF: Reference bandwidth is changed.','        Please ensure reference bandwidth is consistent across all routers.','');last('auto-cost',true,`參考頻寬改成 ${a[0]} Mbps，Gigabit 介面的 cost 變成 ${Math.max(1,Math.floor(+a[0]*1000/1000000))}。所有路由器都要設一樣，否則各算各的。`)});
+
+/* 介面底下 */
+const CI=ctx=>R(ctx).ifs[ctx.cur];
+add('if','ip ospf cost <1-65535>',(a,ctx)=>{CI(ctx).cost=+a[0];last(`ip ospf cost ${a[0]}`,true,`${RN[ctx.id]} ${sh(ctx.cur)} 的 cost 改成 ${a[0]}。cost 只影響「從這個介面送出去」的方向，對面的路由器要不要也改，看你希望兩個方向是否一致。`)});
+add('if','no ip ospf cost',(a,ctx)=>{CI(ctx).cost=null});
+add('if','ip ospf hello-interval <1-65535>',(a,ctx)=>{CI(ctx).hello=+a[0]});
+add('if','no ip ospf hello-interval',(a,ctx)=>{CI(ctx).hello=null});
+add('if','ip ospf dead-interval <1-65535>',(a,ctx)=>{CI(ctx).dead=+a[0]});
+add('if','no ip ospf dead-interval',(a,ctx)=>{CI(ctx).dead=null});
+add('if','ip ospf <1-65535> area <0-4294967295>',(a,ctx)=>{const c=R(ctx);if(!c.ospf){c.ospf={pid:+a[0],rid:'',arid:highestIp(ctx.id),net:[],passive:[],dio:false,ref:100}}CI(ctx).oa={pid:+a[0],area:+a[1]}});
+add('if','no ip ospf <1-65535> area <0-4294967295>',(a,ctx)=>{CI(ctx).oa=null});
+add('if','shutdown',(a,ctx)=>{const I=CI(ctx);if(I.shut)return;I.shut=true;o2(ctx,`%LINK-5-CHANGED: Interface ${pName(ctx.cur)}, changed state to administratively down`,`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(ctx.cur)}, changed state to down`)});
+add('if','no shutdown',(a,ctx)=>{const I=CI(ctx);if(!I.shut)return;I.shut=false;const up=ifUp(ctx.id,ctx.cur);o2(ctx,`%LINK-5-CHANGED: Interface ${pName(ctx.cur)}, changed state to ${up?'up':'down'}`);if(up)o2(ctx,`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(ctx.cur)}, changed state to up`)});
+add('if','ip address A.B.C.D A.B.C.D',(a,ctx)=>{o2(ctx,'% 這個實作的介面 IP 已經設好了，請不要修改。','')});
+add('if','description LINE',(a,ctx)=>{CI(ctx).desc=a[0]});
+
+/* ---------- 鄰居變化訊息 ---------- */
+let prevAdj={},prevArea={},prevDup={};
+function adjSnap(){const o={};for(const x of ADJ())o[x.id]=x;return o}
+function watch(first){
+ const now=adjSnap();
+ for(const [id,x] of Object.entries(now)){
+  const was=prevAdj[id];
+  if(!first&&x.ok&&!(was&&was.ok)){
+   for(const [me,mk,nb] of [[x.a,x.ak,x.b],[x.b,x.bk,x.a]]){const o=CT[me].out;o('');o(`%OSPF-5-ADJCHG: Process ${OSPF(me).pid}, Nbr ${rid(nb)} on ${pName(mk)} from LOADING to FULL, Loading Done`)}
+   last(`${LINKS[id].n} 成為 OSPF 鄰居`,true,`${RN[x.a]} 和 ${RN[x.b]} 交換 Hello、同步資料庫，走到 FULL 了。兩台的主控台都會跳出 ADJCHG 訊息。`);
+  }
+  if(!first&&was&&was.ok&&!x.ok){
+   const reason=x.kind==='down'?'Interface down or detached':x.kind==='timer'?'Dead timer expired':'Neighbor Down';
+   for(const [me,mk,nb] of [[was.a,was.ak,was.b],[was.b,was.bk,was.a]]){if(!OSPF(me))continue;const o=CT[me].out;o('');o(`%OSPF-5-ADJCHG: Process ${OSPF(me).pid}, Nbr ${rid(nb)||'0.0.0.0'} on ${pName(mk)} from FULL to DOWN, Neighbor Down: ${reason}`)}
+   last(`${LINKS[id].n} 鄰居斷了`,false,x.kind==='down'?`${x.why} 兩端立刻偵測到介面 down，OSPF 馬上重算 SPF，有其他路就自動改走。`:x.why);
+  }
+  if(!first&&x.kind==='area'&&!prevArea[id]){const o=CT[x.b].out;o('');o(`%OSPF-4-ERRRCV: Received invalid packet: mismatched area ID from backbone area must be virtual-link but not found from ${CFG(x.a).ifs[x.ak].ip}, ${pName(x.bk)}`);last('area 不一致',false,x.why)}
+  if(!first&&x.kind==='dup'&&!prevDup[id]){for(const me of [x.a,x.b]){const o=CT[me].out;o('');o(`%OSPF-4-DUP_RTRID_NBR: OSPF detected duplicate router-id ${rid(me)} from ${CFG(me===x.a?x.b:x.a).ifs[me===x.a?x.bk:x.ak].ip} on interface ${pName(me===x.a?x.ak:x.bk)}`)}last('router-id 重複',false,x.why)}
+  prevArea[id]=x.kind==='area';prevDup[id]=x.kind==='dup';
+ }
+ prevAdj=now;
+}
+
+/* ---------- ping / traceroute ---------- */
+const BUF={},HIST={},CT={};
+let dev='R1',hi=-1,busy=false,PATH=null,pathT=0;
+function showPath(f){PATH=f&&(f.ok||f.hops.length)?f:null;clearTimeout(pathT);pathT=setTimeout(()=>{PATH=null;draw()},7000)}
+const viaR2=f=>f.hops.includes('172.16.12.2');
+function note(from,dst,r){
+ const fromN=PCS[from]?PCS[from].n:RN[from],to=whoIs(dst);
+ if(r.ok){
+  const tp=PCIDS.find(x=>PCS[x].ip===dst);
+  if(PCS[from]&&tp)S.done['pr'+[from,tp].sort().join('')]=1;
+  if(PCS[from]&&dst===INET&&from!=='P1')S.done.inet=1;
+  if(from==='P1'&&dst==='10.3.3.10'&&S.cut.L12)S.done.reroute=1;
+  const path=r.f.hops.filter(h=>h!==dst).map(whoIs);
+  last(`${fromN} → ${to}`,true,`成功！去程經過：${path.length?path.join(' → '):'（直接到達）'}。${from==='P1'&&dst==='10.3.3.10'&&S.cut.L12?'台北—台中斷線了，OSPF 自動算出新路徑：直接走台北—高雄（cost 10），你什麼設定都不用改。':''}`);
+ }else last(`${fromN} → ${to}`,false,r.why);
+}
+async function rPing(ctx,dst){
+ const o=t=>ctx.out(t),r=pingCheck(ctx.id,dst);
+ o('Type escape sequence to abort.');o(`Sending 5, 100-byte ICMP Echos to ${dst}, timeout is 2 seconds:`);
+ busy=true;sync();await wait(600);
+ o(r.ok?'!!!!!':'.....');o(`Success rate is ${r.ok?100:0} percent (${r.ok?5:0}/5)${r.ok?', round-trip min/avg/max = 1/2/4 ms':''}`);o('');
+ note(ctx.id,dst,r);showPath(r.f);busy=false;refresh();
+}
+async function rTrace(ctx,dst){
+ const o=t=>ctx.out(t),f=walk(ctx.id,dst,null);
+ o('Type escape sequence to abort.');o(`Tracing the route to ${dst}`);o('VRF info: (vrf in name/id, vrf out name/id)');
+ busy=true;sync();
+ const H=f.hops.slice(0,10);
+ for(let i=0;i<H.length;i++){await wait(250);o(`  ${String(i+1).padStart(2)} ${H[i]} ${1+i} msec ${i} msec ${1+i} msec`)}
+ if(!f.ok){await wait(250);o(`  ${String(H.length+1).padStart(2)}  *  *  *`)}
+ o('');last(`${RN[ctx.id]} traceroute ${dst}`,f.ok,f.ok?`路徑：${f.hops.map(whoIs).join(' → ')}。`:f.why);
+ showPath(f);busy=false;refresh();
+}
+const pcOut=(id,t)=>{for(const l of String(t).split('\n'))BUF[id].push(l)};
+async function pcPing(id,dst){
+ const o=t=>pcOut(id,t),r=pingCheck(id,dst);
+ o(`Pinging ${dst} with 32 bytes of data:`);o('');
+ busy=true;sync();
+ const un=!r.ok&&!r.ret&&r.f.noRoute;
+ for(let i=0;i<4;i++){await wait(220);o(r.ok?`Reply from ${dst}: bytes=32 time=${2+r.f.hops.length}ms TTL=${128-r.f.hops.length}`:un?`Reply from ${r.f.hops[r.f.hops.length-1]||PCS[id].gw}: Destination net unreachable.`:'Request timed out.')}
+ const rec=r.ok||un;
+ o('');o(`Ping statistics for ${dst}:`);o(`    Packets: Sent = 4, Received = ${rec?4:0}, Lost = ${rec?0:4} (${rec?0:100}% loss),`);o('');
+ note(id,dst,r);showPath(r.f);busy=false;refresh();
+}
+async function pcTrace(id,dst){
+ const o=t=>pcOut(id,t),f=fromHost(id,dst);
+ o('');o(`Tracing route to ${dst} over a maximum of 30 hops`);o('');
+ busy=true;sync();
+ const H=f.hops.slice(0,10);
+ for(let i=0;i<H.length;i++){await wait(250);o(`  ${String(i+1).padStart(2)}    ${1+i} ms    ${1+i} ms    ${1+i} ms  ${H[i]}`)}
+ if(f.noRoute){await wait(250);o(`  ${String(H.length+1).padStart(2)}  ${H[H.length-1]||PCS[id].gw}  reports: Destination net unreachable.`)}
+ else if(!f.ok){await wait(250);o(`  ${String(H.length+1).padStart(2)}     *        *        *     Request timed out.`)}
+ o('');o('Trace complete.');o('');
+ if(f.ok&&id==='P1'&&dst==='10.3.3.10'&&!S.cut.L12&&!S.cut.L13&&viaR2(f))S.done.viaR2=1;
+ let why=f.ok?`路徑：${f.hops.map(whoIs).join(' → ')}。`:f.why;
+ if(f.ok&&id==='P1'&&dst==='10.3.3.10')why+=viaR2(f)?' OSPF 算過了：直走 cost 10，繞台中 1+1=2，所以繞台中比較「短」。':' 直走這條線 cost 最小，所以走它。';
+ last(`${PCS[id].n} tracert ${dst}`,f.ok,why);
+ showPath(f);busy=false;refresh();
+}
+function execPC(id,line){
+ const o=t=>pcOut(id,t),X=PCS[id];
+ o('C:\\>'+line);
+ const w=line.trim().split(/\s+/).filter(Boolean);if(!w.length)return;
+ const c=w[0].toLowerCase();
+ if(c==='ipconfig'){o('');o('Ethernet adapter 乙太網路:');o('');o(`   IPv4 Address. . . . . . . . . . . : ${X.ip}`);o(`   Subnet Mask . . . . . . . . . . . : ${M24}`);o(`   Default Gateway . . . . . . . . . : ${X.gw}`);o('');return}
+ if(c==='ping'||c==='tracert'){if(!w[1]||ip2n(w[1])===null){o(`用法：${c} IP位址`);o('');return}const d=w[1].split('.').map(Number).join('.');if(c==='ping')pcPing(id,d);else pcTrace(id,d);return}
+ if(c==='cls'){BUF[id]=[];return}
+ if(c==='help'||c==='?'){['ipconfig              顯示 IP 設定','ping IP               測試連線','tracert IP            看封包經過哪些路由器','cls                   清除畫面','','三地電腦：台北 10.1.1.10、台中 10.2.2.10、高雄 10.3.3.10','網際網路：8.8.8.8',''].forEach(o);return}
+ o(`'${w[0]}' 不是內部或外部命令、可執行的程式或批次檔。`);o('');
+}
+
+/* ---------- 終端機 ---------- */
+function initTerms(){
+ for(const id of RT){BUF[id]=[];HIST[id]=[];CT[id]={id,mode:'user',cur:null,ask:null,out:t=>{for(const l of String(t).split('\n'))BUF[id].push(l)}};o2(CT[id],'',`${id} con0 is now available`,'','Press RETURN to get started.','')}
+ for(const id of PCIDS){BUF[id]=[`${PCS[id].n}（模擬的命令提示字元）`,'輸入 help 查看可用指令。',''];HIST[id]=[]}
+}
+initTerms();
+function execCtx(ctx,line){
+ if(ctx.ask){const a=ctx.ask;ctx.ask=null;ctx.out(a.prompt+line);a.cb(line);return}
+ const p0=rp(ctx);ctx.out(p0+line);
+ if(!line.trim())return;
+ if(/\?\s*$/.test(line)){$('#cmd').value=P.help(ctx.mode,line,ctx.out);return}
+ const r=P.exec(ctx.mode,line,p0.length,ctx.out,ctx);
+ if(r.bad!==undefined){r.caret();
+  if(/^\s*net/i.test(line)&&ctx.mode!=='router')last('network 要在 router 模式',false,'network 指令要先進入 router ospf 1，提示字元會變成 (config-router)#。');
+  else if(/^\s*net/i.test(line))last('network 的格式',false,'格式是 network 網段 wildcard area 0，例如 network 10.1.1.0 0.0.0.255 area 0，三個部分都不能少。');
+  else if(/^\s*(router-id|passive|default-info)/i.test(line))last('要在 router 模式',false,'這個指令要先進入 router ospf 1。');
+ }
+}
+
+/* ---------- 拓樸圖 ---------- */
+const POS={R1:[390,80],P1:[150,80],ISP:[640,80],R2:[220,235],R3:[560,235],P2:[220,330],P3:[560,330]};
+const NS='http://www.w3.org/2000/svg';
+function el(t,a,txt){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e}
+function draw(){
+ const svg=$('#net');svg.innerHTML='';
+ const seg=(a,b,cls)=>svg.append(el('line',{x1:POS[a][0],y1:POS[a][1],x2:POS[b][0],y2:POS[b][1],class:cls||''}));
+ const A=adjSnap();
+ const lk=(id,a,b,lx,ly)=>{const L=LINKS[id],up=ifUp(L.a[0],L.a[1]),x=A[id];seg(a,b,up?'':'off');
+  svg.append(el('text',{x:lx,y:ly,'text-anchor':'middle',class:!up?'cut':x.ok?'adj':'noadj'},!up?'✂ '+L.n+' 斷線':x.ok?'OSPF FULL':'沒有鄰居'));
+  const ca=ifCost(L.a[0],L.a[1]),cb=ifCost(L.b[0],L.b[1]),[ax,ay]=POS[a],[bx,by]=POS[b];
+  if(up){svg.append(el('text',{x:ax+(bx-ax)*.27,y:ay+(by-ay)*.27+(id==='L23'?-8:0),'text-anchor':'middle',class:'cst'},`cost ${ca}`),el('text',{x:ax+(bx-ax)*.73,y:ay+(by-ay)*.73+(id==='L23'?-8:0),'text-anchor':'middle',class:'cst'},`cost ${cb}`))}
+ };
+ seg('P1','R1');seg('R2','P2');seg('R3','P3');
+ lk('L12','R1','R2',262,150);lk('L13','R1','R3',518,150);lk('L23','R2','R3',390,252);
+ seg('R1','ISP');svg.append(el('text',{x:515,y:70,'text-anchor':'middle',class:'m'},'203.0.113.0/30'));
+ if(PATH){
+  const nodeOf=ip=>{const p=PCIDS.find(x=>PCS[x].ip===ip);return p||anyOwner(ip)};
+  const pts=[],first=PCIDS.find(x=>PCS[x].gw===PATH.hops[0]);if(first)pts.push(first);
+  for(const h of PATH.hops){const n=nodeOf(h);if(n&&POS[n]&&pts[pts.length-1]!==n)pts.push(n)}
+  for(let i=0;i<pts.length-1;i++)svg.append(el('line',{x1:POS[pts[i]][0],y1:POS[pts[i]][1],x2:POS[pts[i+1]][0],y2:POS[pts[i+1]][1],class:'path'}));
+ }
+ const box=(id,label,sub,cls,w=124,h=48)=>{const [x,y]=POS[id],g=el('g',{class:'nd '+cls+(dev===id?' sel':''),'data-n':id});g.append(el('rect',{x:x-w/2,y:y-h/2,width:w,height:h,rx:10}),el('text',{x,y:y+(sub?-3:6),'text-anchor':'middle'},label));if(sub)g.append(el('text',{x,y:y+15,'text-anchor':'middle',class:'m'},sub));svg.append(g)};
+ for(const r of RT)box(r,RN[r],OSPF(r)?`RID ${rid(r)||'?'}`:'OSPF 未啟動','',130);
+ box('ISP','ISP / 網際網路','8.8.8.8','isp np',150);
+ for(const id of PCIDS)box(id,PCS[id].n,PCS[id].ip,'pc');
+ svg.append(el('text',{x:POS.P1[0],y:POS.P1[1]+42,'text-anchor':'middle',class:'m'},'10.1.1.0/24'),el('text',{x:POS.R2[0]-70,y:290,'text-anchor':'end',class:'m'},'10.2.2.0/24'),el('text',{x:POS.R3[0]+70,y:290,class:'m'},'10.3.3.0/24'));
+ $$('#net .nd:not(.np)').forEach(g=>g.onclick=()=>selectDev(g.dataset.n));
+}
+
+/* ---------- 任務 ---------- */
+const RIDS={R1:'1.1.1.1',R2:'2.2.2.2',R3:'3.3.3.3'};
+const enabledAll=r=>rid(r)===RIDS[r]&&Object.keys(CFG(r).ifs).filter(k=>k.startsWith('gi')).every(k=>ospfArea(r,k)===0);
+const saved=id=>{const d=S.dev[id];return !!d.start&&runText(d.start)===runText(d.run)};
+const TASKS=[
+ ['① 啟動 OSPF'],
+ ['台北 R1：啟動 OSPF，router-id 1.1.1.1，宣告三個介面','R1：\nenable\nconfigure terminal\nrouter ospf 1\nrouter-id 1.1.1.1\nnetwork 10.1.1.0 0.0.0.255 area 0\nnetwork 172.16.12.0 0.0.0.3 area 0\nnetwork 172.16.13.0 0.0.0.3 area 0\n（不要宣告 ISP 那條線）',()=>enabledAll('R1')],
+ ['台中 R2、高雄 R3 也啟動（router-id 2.2.2.2、3.3.3.3）','R2：\nrouter ospf 1\nrouter-id 2.2.2.2\nnetwork 10.2.2.0 0.0.0.255 area 0\nnetwork 172.16.12.0 0.0.0.3 area 0\nnetwork 172.16.23.0 0.0.0.3 area 0\nR3 類似：10.3.3.0、172.16.13.0、172.16.23.0\n設的同時注意主控台跳出的 ADJCHG 訊息',()=>enabledAll('R2')&&enabledAll('R3')],
+ ['在 R1 用 show ip ospf neighbor 看到兩個 FULL 的鄰居','R1：show ip ospf neighbor\n（在設定模式加 do）',()=>!!S.done.nbr],
+ ['用 show ip route 看 OSPF 學到的路由','任何一台：show ip route\n找代碼 O 的那幾行',()=>!!S.done.oroute],
+ ['三地電腦互 ping 都成功','台北 → 台中、台北 → 高雄、台中 → 高雄\n（一條靜態路由都沒寫！）',()=>S.done.prP1P2&&S.done.prP1P3&&S.done.prP2P3],
+ ['② 調整'],
+ ['三台的 LAN 介面 G0/0 都設成 passive','router ospf 1\npassive-interface g0/0\n（三台都要）',()=>RT.every(r=>isPassive(r,'gi0/0'))],
+ ['R1 把上網的預設路由送給大家，台中電腦 ping 8.8.8.8','R1：\nip route 0.0.0.0 0.0.0.0 203.0.113.1\nrouter ospf 1\ndefault-information originate\n台中電腦：ping 8.8.8.8\n（到 R2 看 show ip route 的 O*E2）',()=>!!S.done.inet],
+ ['③ Cost 與自動改道'],
+ ['台北—高雄是便宜的慢線路：兩端 cost 改成 10','R1：\ninterface g0/2\nip ospf cost 10\nR3：\ninterface g0/1\nip ospf cost 10',()=>CFG('R1').ifs['gi0/2'].cost===10&&CFG('R3').ifs['gi0/1'].cost===10],
+ ['台北電腦 tracert 高雄，確認改走台中','台北電腦：tracert 10.3.3.10\n（先猜猜看：直走 cost 10，繞台中是多少？）',()=>!!S.done.viaR2],
+ ['按「台北—台中」斷線，台北 ping 高雄仍然成功','按上面的「台北—台中」按鈕\n台北電腦：ping 10.3.3.10\n不用改任何設定！',()=>!!S.done.reroute],
+ ['接回線路，三台都存檔','再按一次接回\nend\ncopy running-config startup-config\n（三台都要）',()=>!S.cut.L12&&RT.every(saved)]
+];
+$('#tasks').innerHTML=TASKS.map(t=>t.length===1?`<li class="grp">${t[0]}</li>`:`<li class="t"><span class="chk"></span><div><div class="tt">${t[0]}</div><details><summary>提示</summary><pre>${esc(t[1])}</pre></details></div></li>`).join('');
+function renderTasks(){
+ const real=TASKS.filter(t=>t.length>1),ok=real.map(t=>!!t[2]()),n=ok.filter(Boolean).length;
+ $$('#tasks li.t').forEach((li,i)=>li.classList.toggle('ok',ok[i]));
+ $('#cnt').textContent=`${n} / ${real.length} 完成`;$('#barI').style.width=n/real.length*100+'%';
+ $('#win').hidden=n<real.length;
+ const L=S.last;
+ $('#diagB').innerHTML=L?`<p><span class="chip ${L.ok?'y':'n'}">${L.ok?'結果':'注意'}</span><b>${esc(L.title)}</b></p><p>${esc(L.why)}</p>`:'<p style="color:var(--mute)">測試結果和原因會顯示在這裡。</p>';
+}
+
+/* ---------- 介面 ---------- */
+const isR=d=>RT.includes(d);
+$('#devs').innerHTML=RT.map(r=>`<button role="tab" data-d="${r}">${RN[r]}</button>`).join('')+PCIDS.map(id=>`<button role="tab" class="pc" data-d="${id}">${PCS[id].n}</button>`).join('');
+$('#cuts').innerHTML+=['L12','L13','L23'].map(id=>`<button data-l="${id}" aria-pressed="false">${LINKS[id].n}</button>`).join('');
+$$('#cuts button').forEach(b=>b.onclick=()=>{
+ if(busy)return;const id=b.dataset.l;S.cut[id]=!S.cut[id];
+ const L=LINKS[id],st=S.cut[id]?'down':'up';
+ for(const [r,k] of [L.a,L.b]){if(CFG(r).ifs[k].shut)continue;CT[r].out('');CT[r].out(`%LINK-3-UPDOWN: Interface ${pName(k)}, changed state to ${st}`);CT[r].out(`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(k)}, changed state to ${st}`)}
+ last(`${L.n} ${S.cut[id]?'斷線':'接回'}`,!S.cut[id],S.cut[id]?'兩端介面 down，鄰居立刻斷掉，所有路由器重跑 SPF。':'線路恢復，Hello 重新往來，鄰居再次 FULL，路徑又會依 cost 重新計算。');
+ refresh();
+});
+function curPrompt(){if(isR(dev)){const c=CT[dev];return c.ask?c.ask.prompt:rp(c)}return 'C:\\>'}
+function sync(){
+ $('#out').textContent=BUF[dev].slice(-700).join('\n');
+ $('#pr').textContent=curPrompt();
+ $('#cmd').disabled=busy;
+ $$('#cuts button').forEach(b=>{const on=S.cut[b.dataset.l];b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.textContent=(on?'接回 ':'')+LINKS[b.dataset.l].n;b.disabled=busy});
+ const t=$('#term');t.scrollTop=t.scrollHeight;
+}
+function refresh(){watch();save();draw();renderTasks();sync()}
+function selectDev(d){
+ dev=d;hi=-1;
+ $$('#devs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.d===d));
+ $('#keys').textContent=isR(d)?'Tab 補完 · ↑↓ 歷史指令 · 輸入 ? 看可用指令 · 可以縮寫，例如 conf t、router os 1、sh ip os nei、do sh ip ro':`${PCS[d].n}：${PCS[d].ip}，閘道 ${PCS[d].gw}。可用指令：ipconfig、ping、tracert、cls、help`;
+ draw();sync();if(!busy)$('#cmd').focus({preventScroll:true});
+}
+$$('#devs button').forEach(b=>b.onclick=()=>selectDev(b.dataset.d));
+$('#term').addEventListener('click',()=>{if(!getSelection().toString())$('#cmd').focus()});
+$('#cli').addEventListener('submit',e=>{
+ e.preventDefault();if(busy)return;
+ const inp=$('#cmd'),v=inp.value;inp.value='';hi=-1;
+ if(v.trim())HIST[dev].push(v);
+ if(isR(dev))execCtx(CT[dev],v);else execPC(dev,v);
+ refresh();
+});
+$('#cmd').addEventListener('keydown',e=>{
+ const inp=e.target,H=HIST[dev],ctx=isR(dev)?CT[dev]:null;
+ if(e.key==='Tab'){e.preventDefault();if(ctx&&!ctx.ask){const v=P.tab(ctx.mode,inp.value);if(v)inp.value=v}else if(!ctx){const m=['ipconfig','ping','tracert','help','cls'].filter(x=>x.startsWith(inp.value.trim().toLowerCase()));if(inp.value.trim()&&m.length===1)inp.value=m[0]+' '}}
+ else if(e.key==='ArrowUp'){if(!H.length)return;e.preventDefault();hi=hi<0?H.length-1:Math.max(0,hi-1);inp.value=H[hi]}
+ else if(e.key==='ArrowDown'){if(hi<0)return;e.preventDefault();hi++;if(hi>=H.length){hi=-1;inp.value=''}else inp.value=H[hi]}
+ else if(e.ctrlKey&&(e.key==='z'||e.key==='Z')&&ctx&&['config','if','router'].includes(ctx.mode)){e.preventDefault();ctx.out(rp(ctx)+'^Z');ctx.mode='priv';ctx.out('%SYS-5-CONFIG_I: Configured from console by console');ctx.out('');refresh()}
+});
+let armed=0;
+$('#reset').onclick=()=>{
+ const b=$('#reset');
+ if(!armed){armed=1;b.textContent='再按一次確認重設';setTimeout(()=>{armed=0;b.textContent='重設實驗'},3000);return}
+ armed=0;b.textContent='重設實驗';S=fresh();PATH=null;initTerms();watch(true);selectDev('R1');refresh();
+};
+window.__lab={exec:(d,l)=>{selectDev(d);if(isR(d))execCtx(CT[d],l);else execPC(d,l);refresh()},cut:id=>$(`#cuts button[data-l="${id}"]`).click(),S:()=>S,busy:()=>busy,buf:d=>BUF[d],table,ADJ,spf};
+watch(true);selectDev('R1');refresh();
+})();
+</script>
+<script src="../assets/nav.js"></script>
+</body>
+</html>
