@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>選修：BGP 觀念</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+.fig{overflow-x:auto;margin:8px 0}
+.fig svg{display:block;width:100%;min-width:620px;max-width:900px;height:auto;margin:0 auto}
+.fig text{font:600 14px Figtree,"Noto Sans TC",sans-serif;fill:var(--ink)}
+.fig text.m{font:12px "JetBrains Mono",monospace;fill:var(--mute)}
+.fig text.p{font:600 12px "JetBrains Mono",monospace;fill:var(--ok)}
+.fig text.x{font:600 12px "JetBrains Mono",monospace;fill:var(--red)}
+.fig .as rect{fill:var(--bg);stroke:var(--ink);stroke-width:2}
+.fig .as.org rect{fill:var(--zA);stroke:var(--blue);stroke-width:3}
+.fig .as.has rect{stroke:var(--ok);stroke-width:3}
+.fig .as.new rect{fill:var(--zB);stroke:var(--amber);stroke-width:4}
+.fig .as.you rect{stroke-dasharray:5 4}
+.fig line{stroke:var(--ink);stroke-width:3}
+.fig line.off{stroke:var(--red);stroke-dasharray:8 7}
+.fig line.msg{stroke:var(--amber);stroke-width:7;opacity:.7}
+.fig line.wd{stroke:var(--red);stroke-width:7;opacity:.55}
+.fig .lk{cursor:pointer}
+.fig .lk line.hit{stroke:transparent;stroke-width:22}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.ctl button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600}
+.ctl button.pri{background:var(--red);border-color:var(--red);color:#fff}
+.ctl button:disabled{opacity:.45}
+.log{background:var(--bg);border-radius:10px;padding:10px 14px;font-size:15px;min-height:3.2em}
+.rib{font:13px/1.6 "JetBrains Mono",monospace;background:var(--bg);border-radius:10px;padding:10px 14px;margin-top:10px;white-space:pre-wrap;overflow-x:auto}
+.fb .stages{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.fb .stages button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600}
+.fb .stages button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.fb .say{background:var(--bg);border-radius:10px;padding:12px 14px;font-size:15px}
+.fb .say b.t{color:var(--red)}
+.term{background:#0b0e13;color:#d6dde7;border-radius:12px;padding:12px 14px;font:14px/1.5 "JetBrains Mono",monospace;margin-top:10px;white-space:pre-wrap;min-height:8em}
+.fig .nd rect{fill:var(--bg);stroke:var(--ink);stroke-width:2}
+.fig .nd.bad rect{stroke:var(--red);stroke-width:3}
+.fig .nd.ok rect{stroke:var(--ok);stroke-width:3}
+</style>
+</head>
+<body data-root="../" data-page="labs/bgp.html">
+<main class="doc">
+  <p class="crumb">CCNA 情境實作 · 選修</p>
+  <h1>BGP：網際網路之間怎麼找路</h1>
+  <p class="lead">OSPF 讓一家公司裡的路由器互相找路。但網際網路是幾萬個不同組織的網路接在一起：電信公司、雲端業者、大學、Meta、Google……它們不會把內部地圖給彼此看，只會互相說「這些網段在我這邊，走我這裡可以到」。負責這件事的協定叫 <b>BGP</b>，它是整個網際網路的地圖。</p>
+
+  <div class="note"><b>這是選修單元：</b>BGP 屬於 CCNP 的範圍，CCNA 考試不會考設定。這頁只講觀念，讓你知道新聞裡「BGP 設定錯誤導致大當機」是怎麼一回事。</div>
+
+  <div class="goal"><b>看完這頁你會知道</b>
+    <ul>
+      <li>什麼是自治系統（AS）、AS 編號</li>
+      <li>IGP（OSPF）和 EGP（BGP）的分工</li>
+      <li>BGP 怎麼宣告網段、AS_PATH 怎麼長出來、怎麼避免迴圈</li>
+      <li>2021 年 Facebook、Instagram、WhatsApp 全球斷線 6 小時的原因</li>
+    </ul>
+  </div>
+
+  <h2>自治系統（AS）</h2>
+  <p>一個組織自己管理的整個網路叫一個<b>自治系統</b>（Autonomous System），每個 AS 有一個全球唯一的 <b>AS 編號</b>（ASN），由區域網路註冊機構分配，台灣是 TWNIC。幾個例子：</p>
+  <div class="scroll"><table>
+    <thead><tr><th>AS 編號</th><th>組織</th></tr></thead>
+    <tbody>
+      <tr><td>AS3462</td><td>中華電信 HiNet</td></tr>
+      <tr><td>AS15169</td><td>Google</td></tr>
+      <tr><td>AS13335</td><td>Cloudflare</td></tr>
+      <tr><td>AS32934</td><td>Meta（Facebook）</td></tr>
+      <tr><td>AS3356、AS174、AS2914</td><td>Lumen、Cogent、NTT：跨國骨幹業者（Tier 1）</td></tr>
+      <tr><td>AS64512～65534</td><td>私有 AS 編號，像私有 IP 一樣在內部使用</td></tr>
+    </tbody>
+  </table></div>
+  <div class="scroll"><table>
+    <thead><tr><th></th><th>IGP（內部路由協定）</th><th>EGP（外部路由協定）</th></tr></thead>
+    <tbody>
+      <tr><td>用在</td><td>一個 AS 裡面</td><td>AS 和 AS 之間</td></tr>
+      <tr><td>例子</td><td>OSPF、EIGRP、RIP</td><td>BGP（現在唯一在用的 EGP）</td></tr>
+      <tr><td>選路依據</td><td>cost，追求最快</td><td>路徑屬性和<b>商業政策</b>（誰是客戶、誰要付錢）</td></tr>
+      <tr><td>規模</td><td>幾十到幾千條路由</td><td>全球路由表超過 100 萬條</td></tr>
+      <tr><td>怎麼找鄰居</td><td>Hello 自動發現</td><td>手動指定，用 <b>TCP 179</b> 建立連線</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>互動：一個網段怎麼傳遍全世界</h2>
+  <p>Meta（AS32934）要讓全世界知道 <code>157.240.0.0/16</code> 在它那裡。它告訴鄰居，鄰居在 <b>AS_PATH</b> 前面加上自己的編號再告訴下一個鄰居，一回合一回合傳出去。每個 AS 從好幾條路裡挑 <b>AS_PATH 最短</b>的那條（真實的 BGP 還會先看本地偏好等商業設定，這裡簡化）。</p>
+  <ul>
+    <li>按「宣告」，再一直按「下一回合」，看路徑怎麼長出來。黃色的是這一回合收到更新的 AS。</li>
+    <li><b>點一下連線可以切斷或接回</b>，再按下一回合，看 BGP 怎麼改道。</li>
+    <li>按「撤回」，看「這個網段不見了」怎麼傳遍全世界。注意中間有幾回合，有些 AS 會改走「更長的舊路」，等那條也被撤回才放棄。這叫 <b>path hunting</b>，也是 BGP 收斂慢的原因之一。</li>
+  </ul>
+  <div class="try">
+    <div class="ctl">
+      <button class="pri" id="bAnn">宣告 157.240.0.0/16</button>
+      <button id="bStep" disabled>下一回合</button>
+      <button id="bAuto" disabled>自動播放</button>
+      <button id="bWd" disabled>撤回宣告</button>
+      <button id="bReset">重設</button>
+    </div>
+    <div class="fig"><svg id="asg" viewBox="0 0 800 400" role="img" aria-label="AS 拓樸：Meta 連到 Lumen 和 NTT；Lumen 連 Cogent 和 NTT；Cogent 和 NTT 連 HiNet；HiNet 連你的公司"></svg></div>
+    <div class="log" id="asLog" aria-live="polite">按「宣告」開始。</div>
+    <div class="rib" id="asRib"></div>
+  </div>
+  <div class="note"><b>BGP 怎麼防止迴圈：</b>收到的 AS_PATH 裡如果已經有自己的編號，代表這條路繞了一圈回來，直接丟掉。比 OSPF 的方法簡單得多。</div>
+
+  <h3>BGP 劫持：最長前綴比對的副作用</h3>
+  <p>記得實作 9 的<b>最長前綴比對</b>嗎？2008 年，巴基斯坦電信想在國內封鎖 YouTube，就宣告了 YouTube 網段裡一個更小的 /24。結果這個宣告不小心傳到國外，全世界的路由器都覺得「/24 比 YouTube 自己宣告的 /22 更精確」，於是把 YouTube 的流量都送去巴基斯坦，YouTube 斷線約兩小時。現在業界用 <b>RPKI</b> 數位簽章來驗證「誰有權宣告哪個網段」。</p>
+
+  <h2>案例：2021 年 Facebook 全球斷線</h2>
+  <p>2021 年 10 月 4 日（台灣時間深夜到隔天清晨），Facebook、Instagram、WhatsApp 全部連不上，大約 6 小時。問題不是被駭，而是一連串自動化機制剛好接在一起。一步一步看，每一步都可以按「查詢」試試看：</p>
+  <div class="try fb">
+    <div class="stages" id="fbS"></div>
+    <div class="fig"><svg id="fbg" viewBox="0 0 800 300" role="img" aria-label="Facebook 斷線事件示意圖"></svg></div>
+    <div class="say" id="fbSay"></div>
+    <div class="ctl"><button class="pri" id="fbQ">在台灣的電腦執行 nslookup www.facebook.com</button></div>
+    <div class="term" id="fbT">C:\&gt;</div>
+  </div>
+  <div class="sum"><b>從這個事件學到的事</b>
+    <ul>
+      <li>DNS 伺服器所在的網段一消失，就算資料中心後來恢復，也沒有人找得到它。網路的各層是串在一起的。</li>
+      <li>「自動保護機制」本身也可能放大故障。設計時要想好最壞情況。</li>
+      <li>管理介面（遠端登入、門禁）不要完全依賴正式網路，要有<b>頻外管理</b>（out-of-band）。</li>
+    </ul>
+  </div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>AS 是一個組織管理的網路，有唯一的 AS 編號。AS 內部用 IGP（OSPF），AS 之間用 BGP。</li>
+      <li>BGP 鄰居要手動設定，用 TCP 179 連線。</li>
+      <li>BGP 宣告的是「網段 + AS_PATH」；路徑裡有自己的編號就丟掉，以此防止迴圈。</li>
+      <li>撤回宣告會像宣告一樣傳遍全世界，網段就從網際網路上「消失」。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="1" data-e="AS 內部用 IGP（例如 OSPF），AS 之間用 BGP。"><p>1. 中華電信和 Google 之間交換路由，用的是？</p><button>OSPF</button><button>BGP</button><button>RIP</button></div>
+    <div class="q" data-a="2" data-e="BGP 用 TCP 179 建立鄰居連線，需要可靠傳輸。"><p>2. BGP 鄰居之間用什麼建立連線？</p><button>群播 224.0.0.5</button><button>UDP 520</button><button>TCP 179</button></div>
+    <div class="q" data-a="0" data-e="收到的 AS_PATH 中如果有自己的 AS 編號，就代表繞回來了，丟棄。"><p>3. AS3462 收到一條 AS_PATH 為「2914 3462 32934」的路由，它會？</p><button>丟掉，因為路徑裡有自己</button><button>接受，因為比較短</button><button>轉送給所有鄰居</button></div>
+    <div class="q" data-a="1" data-e="DNS 伺服器所在網段的 BGP 宣告被撤回，全世界找不到 Facebook 的 DNS，網域名稱解析失敗。"><p>4. 2021 年 Facebook 斷線時，為什麼連 DNS 都查不到？</p><button>DNS 伺服器被駭客攻擊</button><button>DNS 伺服器所在網段的 BGP 宣告被撤回</button><button>全世界的 DNS 快取都被清掉</button></div>
+  </div>
+</main>
+<script>
+(()=>{
+const $=q=>document.querySelector(q);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const NS='http://www.w3.org/2000/svg';
+function el(t,a,txt){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e}
+
+/* ---------- BGP 傳播模擬 ---------- */
+const AS={
+ 32934:{n:'Meta',x:110,y:200},
+ 3356:{n:'Lumen',x:320,y:80},
+ 2914:{n:'NTT',x:320,y:320},
+ 174:{n:'Cogent',x:530,y:80},
+ 3462:{n:'HiNet',x:560,y:270},
+ 64500:{n:'你的公司',x:720,y:190}
+};
+const ORIGIN='32934',PFX='157.240.0.0/16';
+const LINKS=[['32934','3356'],['32934','2914'],['3356','174'],['3356','2914'],['174','3462'],['2914','3462'],['3462','64500']];
+let cut=new Set(),rib={},best={},pending=new Set(),fresh=new Set(),msgs=[],round=0,announced=false,timer=0;
+const lid=(a,b)=>[a,b].sort().join('-');
+const nbrs=a=>LINKS.filter(l=>l.includes(a)&&!cut.has(lid(...l))).map(l=>l[0]===a?l[1]:l[0]);
+const allNbrs=a=>LINKS.filter(l=>l.includes(a)).map(l=>l[0]===a?l[1]:l[0]);
+function reset(){rib={};best={};for(const a in AS)rib[a]={};pending=new Set();fresh=new Set();msgs=[];round=0;announced=false;clearInterval(timer);timer=0}
+function pick(a){
+ if(a===ORIGIN)return announced?[]:null;
+ const c=Object.entries(rib[a]).filter(([n,p])=>p&&nbrs(a).includes(n)).map(([n,p])=>[n,...p]);
+ if(!c.length)return null;
+ c.sort((x,y)=>x.length-y.length||(+x[0])-(+y[0]));return c[0];
+}
+const same=(x,y)=>JSON.stringify(x)===JSON.stringify(y);
+function step(){
+ const send=[...pending];pending=new Set();fresh=new Set();msgs=[];
+ const notes=[];
+ for(const a of send){
+  for(const n of allNbrs(a)){
+   if(cut.has(lid(a,n))){if(rib[n][a]){delete rib[n][a]}continue}
+   const p=best[a];
+   if(p){
+    const adv=[a,...p];
+    if(adv.includes(n)){if(rib[n][a]){delete rib[n][a];msgs.push([a,n,'wd'])}notes.push(`AS${n} 收到 AS${a} 的路徑 ${adv.join(' ')}，裡面有自己的編號，丟掉（防迴圈）。`);continue}
+    if(rib[n][a]===undefined||!same(rib[n][a],p)){rib[n][a]=p.slice();msgs.push([a,n,'msg'])}
+   }else if(rib[n][a]){delete rib[n][a];msgs.push([a,n,'wd'])}
+  }
+ }
+ for(const a in AS){
+  for(const n of Object.keys(rib[a]))if(cut.has(lid(a,n)))delete rib[a][n];
+  const b=pick(a);
+  const prev=best[a]||null;
+  if(!same(prev,b)){best[a]=b;if(!b)delete best[a];pending.add(a);fresh.add(a)}
+ }
+ round++;
+ const got=[...fresh].map(a=>best[a]?`AS${a} 改走 ${best[a].join(' ')}`:`AS${a} 失去這條路`);
+ $('#asLog').innerHTML=`<b>第 ${round} 回合：</b>`+(got.length?esc(got.join('；'))+'。':'沒有任何 AS 的最佳路徑改變，全網<b>收斂</b>了。')+(notes.length?'<br>'+esc(notes[0]):'');
+ draw();
+ return got.length>0;
+}
+function ribText(){
+ const L=[`${PFX} 在各 AS 的路由表（> 是選中的最佳路徑）`,''];
+ for(const a of Object.keys(AS)){
+  const head=`AS${a} ${AS[a].n}`.padEnd(16);
+  if(a===ORIGIN){L.push(head+(announced?'> i（自己宣告的）':'（還沒宣告）'));continue}
+  const c=Object.entries(rib[a]).filter(([n])=>!cut.has(lid(a,n))).map(([n,p])=>[n,...p]);
+  if(!c.length){L.push(head+'（沒有路）');continue}
+  c.sort((x,y)=>x.length-y.length||(+x[0])-(+y[0]));
+  c.forEach((p,i)=>L.push((i?' '.repeat(16):head)+(same(p,best[a])?'> ':'  ')+p.join(' ')+`  （${p.length} 個 AS）`));
+ }
+ return L.join('\n');
+}
+function draw(){
+ const svg=$('#asg');svg.innerHTML='';
+ for(const [a,b] of LINKS){
+  const g=el('g',{class:'lk',tabindex:0,role:'button','aria-label':`切換 AS${a} 和 AS${b} 之間的線路`});
+  const off=cut.has(lid(a,b));
+  g.append(el('line',{x1:AS[a].x,y1:AS[a].y,x2:AS[b].x,y2:AS[b].y,class:off?'off':''}),el('line',{x1:AS[a].x,y1:AS[a].y,x2:AS[b].x,y2:AS[b].y,class:'hit'}));
+  if(off)g.append(el('text',{x:(AS[a].x+AS[b].x)/2,y:(AS[a].y+AS[b].y)/2-6,'text-anchor':'middle',class:'x'},'✂ 斷線'));
+  const tog=()=>{if(cut.has(lid(a,b)))cut.delete(lid(a,b));else cut.add(lid(a,b));pending.add(a);pending.add(b);if(announced||Object.keys(best).length){$('#bStep').disabled=false;$('#bAuto').disabled=false}$('#asLog').innerHTML=`AS${a}—AS${b} 的線路${cut.has(lid(a,b))?'<b>斷了</b>：兩邊的 BGP 連線（TCP 179）中斷，從對方學到的路全部作廢':'<b>接回</b>了：BGP 連線重新建立，互相送出路由'}。按「下一回合」看影響怎麼擴散。`;draw()};
+  g.onclick=tog;g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tog()}};
+  svg.append(g);
+ }
+ for(const [a,b,k] of msgs)svg.append(el('line',{x1:AS[a].x,y1:AS[a].y,x2:AS[b].x,y2:AS[b].y,class:k}));
+ for(const [a,v] of Object.entries(AS)){
+  const cls='as'+(a===ORIGIN?' org':fresh.has(a)?' new':best[a]?' has':'')+(a==='64500'?' you':'');
+  const g=el('g',{class:cls});
+  g.append(el('rect',{x:v.x-66,y:v.y-26,width:132,height:52,rx:10}),el('text',{x:v.x,y:v.y-4,'text-anchor':'middle'},`AS${a}`),el('text',{x:v.x,y:v.y+14,'text-anchor':'middle',class:'m'},v.n));
+  const p=a===ORIGIN?(announced?PFX:'未宣告'):best[a]?'路徑 '+best[a].join(' '):'沒有路';
+  g.append(el('text',{x:v.x,y:v.y+44,'text-anchor':'middle',class:best[a]||(a===ORIGIN&&announced)?'p':'x'},p));
+  svg.append(g);
+ }
+ $('#asRib').textContent=ribText();
+ $('#bWd').disabled=!announced;$('#bAnn').disabled=announced;
+}
+$('#bAnn').onclick=()=>{announced=true;best[ORIGIN]=[];pending=new Set([ORIGIN]);fresh=new Set([ORIGIN]);msgs=[];$('#bStep').disabled=false;$('#bAuto').disabled=false;$('#asLog').innerHTML=`AS32934（Meta）開始宣告 <b>${PFX}</b>，AS_PATH 只有自己。按「下一回合」，看它告訴鄰居。`;draw()};
+$('#bStep').onclick=()=>{const moved=step();if(!moved&&!pending.size){$('#bStep').disabled=true;$('#bAuto').disabled=true;clearInterval(timer);timer=0}};
+$('#bAuto').onclick=()=>{if(timer){clearInterval(timer);timer=0;$('#bAuto').textContent='自動播放';return}$('#bAuto').textContent='暫停';timer=setInterval(()=>{$('#bStep').click();if($('#bStep').disabled){clearInterval(timer);timer=0;$('#bAuto').textContent='自動播放'}},1100)};
+$('#bWd').onclick=()=>{announced=false;delete best[ORIGIN];pending=new Set([ORIGIN]);fresh=new Set([ORIGIN]);msgs=[];$('#bStep').disabled=false;$('#bAuto').disabled=false;$('#asLog').innerHTML=`AS32934 <b>撤回</b> ${PFX}：送出 withdraw 訊息「這個網段我這裡沒有了」。按「下一回合」看它傳開。`;draw()};
+$('#bReset').onclick=()=>{reset();cut=new Set();$('#bStep').disabled=true;$('#bAuto').disabled=true;$('#bAuto').textContent='自動播放';$('#asLog').textContent='按「宣告」開始。';draw()};
+reset();draw();
+
+/* ---------- Facebook 斷線事件 ---------- */
+const ST=[
+ {t:'① 平常',s:'使用者查詢 www.facebook.com：台灣 ISP 的 DNS 伺服器去問 <b>Facebook 自己的 DNS 伺服器</b>。這幾台 DNS 伺服器所在的網段，是 Facebook（AS32934）用 BGP 宣告給全世界的。查到 IP 之後，連到 Facebook 的資料中心。',bb:1,ann:1,dc:1},
+ {t:'② 維護指令出錯',s:'工程師執行一個例行的維護指令，本來是要評估骨幹網路的容量，結果意外地把<b>連接各資料中心的骨幹網路全部斷開</b>。原本應該攔下這種指令的稽核工具，剛好有 bug 沒有攔住。',bb:0,ann:1,dc:1},
+ {t:'③ DNS 伺服器自動撤回',s:'Facebook 的 DNS 伺服器有一個<b>保護機制</b>：如果自己連不到資料中心，代表自己狀況不好，就<b>撤回自己網段的 BGP 宣告</b>，讓使用者改去找其他健康的 DNS 伺服器。問題是這次<b>每一台</b>都連不到資料中心，所以全部同時撤回。',bb:0,ann:0,dc:1},
+ {t:'④ 全世界都找不到',s:'撤回的訊息像上面的互動一樣，幾分鐘內傳遍全世界。所有 ISP 的路由表裡都沒有 Facebook DNS 伺服器的網段了，<b>連 DNS 都查不到</b>。全世界的手機 App 一直重試，各家 DNS 伺服器的查詢量暴增。更糟的是 Facebook 內部的工具也靠同一套網路，<b>工程師連遠端登入都不行</b>，據報導連部分門禁系統都受影響。',bb:0,ann:0,dc:1,q:1},
+ {t:'⑤ 到現場修復',s:'工程師只好<b>親自到資料中心</b>，在實體設備上修復骨幹網路。網路恢復後 DNS 伺服器重新宣告，服務才陸續恢復。因為一下子湧回大量流量和電力負載，他們還是分批慢慢開放。從斷線到恢復大約 <b>6 小時</b>。',bb:1,ann:1,dc:1}
+];
+let fb=0;
+const fbOut=['C:\\>'];
+$('#fbS').innerHTML=ST.map((x,i)=>`<button data-i="${i}" aria-pressed="${i===0}">${x.t}</button>`).join('');
+document.querySelectorAll('#fbS button').forEach(b=>b.onclick=()=>{fb=+b.dataset.i;fbDraw()});
+function fbDraw(){
+ const s=ST[fb];
+ document.querySelectorAll('#fbS button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.i===fb));
+ $('#fbSay').innerHTML=s.s;
+ const svg=$('#fbg');svg.innerHTML='';
+ const P={pc:[80,150],isp:[250,150],net:[420,150],dns:[600,80],dc:[600,230]};
+ const ln=(a,b,cls)=>svg.append(el('line',{x1:P[a][0],y1:P[a][1],x2:P[b][0],y2:P[b][1],class:cls||''}));
+ ln('pc','isp');ln('isp','net');ln('net','dns',s.ann?'':'off');ln('net','dc');
+ svg.append(el('line',{x1:P.dns[0],y1:P.dns[1],x2:P.dc[0],y2:P.dc[1],class:s.bb?'':'off'}));
+ svg.append(el('text',{x:612,y:160,class:s.bb?'m':'x'},s.bb?'內部骨幹網路':'✂ 骨幹斷開'));
+ svg.append(el('text',{x:500,y:100,'text-anchor':'middle',class:s.ann?'p':'x'},s.ann?'BGP 宣告中':'BGP 已撤回'));
+ const box=(k,label,sub,cls,w=140)=>{const [x,y]=P[k],g=el('g',{class:'nd '+(cls||'')});g.append(el('rect',{x:x-w/2,y:y-28,width:w,height:56,rx:10}),el('text',{x,y:y-4,'text-anchor':'middle'},label),el('text',{x,y:y+15,'text-anchor':'middle',class:'m'},sub));svg.append(g)};
+ box('pc','你的電腦','台灣');box('isp','ISP 的 DNS','代替你去查');box('net','網際網路','各 ISP 的路由表',s.ann?'':'bad');
+ box('dns','Facebook DNS','AS32934',s.ann&&s.bb?'ok':'bad',150);box('dc','資料中心','facebook.com 主機',s.bb?'ok':'bad',150);
+}
+$('#fbQ').onclick=()=>{
+ const s=ST[fb];fbOut.length=0;
+ fbOut.push('C:\\>nslookup www.facebook.com');
+ if(s.ann&&s.bb){fbOut.push('伺服器:  dns.hinet.net','Address:  168.95.1.1','','未經授權的回答:','名稱:    star-mini.c10r.facebook.com','Addresses:  2a03:2880:f10c:83:face:b00c:0:25de','          157.240.7.35','Aliases:  www.facebook.com','','→ 查得到 IP，可以正常連線。')}
+ else if(s.ann&&!s.bb){fbOut.push('伺服器:  dns.hinet.net','Address:  168.95.1.1','','名稱:    star-mini.c10r.facebook.com','Address:  157.240.7.35','','→ DNS 還查得到（也可能是快取），但連過去資料中心沒有回應：網頁轉圈圈打不開。')}
+ else fbOut.push('伺服器:  dns.hinet.net','Address:  168.95.1.1','','*** dns.hinet.net 找不到 www.facebook.com: Server failed','','→ 全世界的路由表都沒有 Facebook DNS 伺服器的網段，連「facebook.com 在哪」都問不到。');
+ $('#fbT').textContent=fbOut.join('\n');
+};
+fbDraw();
+window.__b={step:()=>$('#bStep').click(),best:()=>best,rib:()=>rib,cut:(a,b)=>{cut.add(lid(a,b));pending.add(a);pending.add(b);$('#bStep').disabled=false},ann:()=>$('#bAnn').click(),wd:()=>$('#bWd').click()};
+})();
+</script>
+<script src="../assets/nav.js"></script>
+</body>
+</html>
