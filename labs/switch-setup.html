@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>實作 3：新交換器開箱設定</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+.doc{max-width:1180px}
+.fig{overflow-x:auto;margin:6px 0 4px}
+.fig svg{display:block;width:100%;min-width:560px;max-width:820px;height:auto;margin:0 auto}
+.fig text{font:600 15px Figtree,"Noto Sans TC",sans-serif;fill:var(--ink)}
+.fig text.m{font:13px "JetBrains Mono",monospace;fill:var(--mute)}
+.fig .nd rect{fill:var(--bg);stroke:var(--ink);stroke-width:2}
+.fig .nd.cl{cursor:pointer}
+.fig .nd.sel rect{stroke:var(--red);stroke-width:3}
+.fig line{stroke:var(--ink);stroke-width:3}
+.fig line.off{stroke:var(--rule);stroke-dasharray:6 6}
+.fig path.con{fill:none;stroke:var(--blue);stroke-width:2.5;stroke-dasharray:3 5}
+.labgrid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:900px){.labgrid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border-radius:14px;padding:16px}
+.dev{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.dev button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600}
+.dev button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.term{background:#0b0e13;color:#d6dde7;border-radius:12px;padding:12px 14px;font:14px/1.5 "JetBrains Mono",monospace;height:440px;overflow:auto;cursor:text}
+.term:focus-within{outline:2px solid var(--blue)}
+.term pre{margin:0;white-space:pre-wrap;word-break:break-all;font:inherit;background:none;padding:0;color:inherit}
+.inl{display:flex;align-items:baseline}
+.inl span{white-space:pre;color:#fff}
+.inl input{flex:1;min-width:0;background:none;border:0;color:#fff;font:16px "JetBrains Mono",monospace;padding:0;outline:none;caret-color:#ffb400}
+.keys{font-size:13px;color:var(--mute);margin:8px 0 0}
+.prog{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.prog h3{margin:0}
+.prog span{color:var(--mute);font-size:14px;white-space:nowrap}
+.bar{height:8px;background:var(--rule);border-radius:4px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .4s}
+.tasks{list-style:none;margin:6px 0 0;padding:0}
+.tasks .grp{font-size:13px;font-weight:800;color:var(--mute);padding:12px 0 2px;display:block}
+.tasks li.t{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--rule)}
+.chk{width:24px;height:24px;border-radius:50%;border:2px solid var(--mute);display:grid;place-items:center;margin-top:2px}
+.tasks li.ok .chk{background:var(--ok);border-color:var(--ok)}
+.tasks li.ok .chk::after{content:"";width:10px;height:6px;border:solid #fff;border-width:0 0 2.5px 2.5px;transform:translateY(-1px) rotate(-45deg)}
+.tasks li.ok .tt{color:var(--mute)}
+.tasks details summary{cursor:pointer;color:var(--blue);font-size:14px}
+.tasks details pre{background:var(--bg);border-radius:8px;padding:8px 10px;margin:6px 0 0;font:13px/1.5 "JetBrains Mono",monospace;overflow-x:auto}
+.diag,.files{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--bg)}
+.diag h4,.files h4{margin:0 0 4px;font-size:15px}
+.diag p{margin:6px 0 0;font-size:15px}
+.files ul{margin:4px 0 0;padding-left:1.2em;font:13px "JetBrains Mono",monospace}
+.chip{display:inline-block;padding:1px 10px;border-radius:999px;font-size:13px;font-weight:700;color:#fff;margin-right:6px}
+.chip.y{background:var(--ok)}
+.chip.n{background:var(--red)}
+.win{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--ok);color:#fff;font-weight:600}
+.pbtn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600;margin-top:14px}
+</style>
+</head>
+<body data-root="../" data-page="labs/switch-setup.html">
+<main class="doc">
+  <p class="crumb">CCNA 情境實作 · 實作 3</p>
+  <h1>新交換器開箱設定</h1>
+  <p class="lead">公司買了一台新的 Cisco 2960 交換器。你拿主控台線（console）接上筆電，從開機畫面開始，把它設定成一台<b>安全、可以遠端管理、設定有備份</b>的設備。這是每個網管第一天上班就會做的事。</p>
+
+  <div class="goal"><b>這個實作會練到</b>
+    <ul>
+      <li>IOS 的模式：使用者 <code>&gt;</code>、特權 <code>#</code>、全域設定 <code>(config)#</code>、介面和 line 設定</li>
+      <li>保護設備：enable secret、主控台密碼、登入警告 banner、密碼加密</li>
+      <li>遠端管理：管理 IP、預設閘道、用 <b>SSH</b> 取代 Telnet</li>
+      <li>設定檔管理：running-config 和 startup-config 的差別、存檔、TFTP 備份、重開機驗證</li>
+    </ul>
+  </div>
+
+  <h2>先懂兩個觀念</h2>
+  <h3>1. 兩份設定檔</h3>
+  <div class="scroll"><table>
+    <thead><tr><th></th><th>running-config</th><th>startup-config</th></tr></thead>
+    <tbody>
+      <tr><td>存在哪</td><td>記憶體（RAM）</td><td>NVRAM（斷電不會不見）</td></tr>
+      <tr><td>內容</td><td>正在使用的設定，你每打一行指令就立刻改變</td><td>開機時載入的設定</td></tr>
+      <tr><td>重開機後</td><td><b>消失</b></td><td>還在，會被載入變成新的 running-config</td></tr>
+    </tbody>
+  </table></div>
+  <p>所以改完設定一定要 <code>copy running-config startup-config</code>。網管界最常見的慘劇就是「設定了一整天，停電之後全部不見」。</p>
+  <h3>2. 為什麼用 SSH 不用 Telnet</h3>
+  <p>單元 8 的竊聽實驗看過了：Telnet 跟 FTP 一樣是<b>明文</b>，你登入交換器的帳號密碼路上任何人都看得到。SSH 會加密，但需要多幾個步驟：設定網域名稱、產生 RSA 金鑰、建立使用者帳號、讓 vty（遠端登入的虛擬線路）只接受 SSH。</p>
+
+  <h2>動手實作</h2>
+  <p>左邊預設是交換器的<b>主控台</b>，也就是用 console 線直接接在交換器上。設好管理 IP 和 SSH 之後，切到「管理員筆電」用網路遠端登入。照著右邊的任務做，不確定時打 <code>?</code>。</p>
+
+  <div class="tool">
+    <div class="fig"><svg id="net" viewBox="0 0 700 250" role="img" aria-label="拓樸：管理員筆電和 TFTP 伺服器接到交換器 SW1，SW1 上行接到路由器 R1；筆電另有一條主控台線接到 SW1"></svg></div>
+    <div class="labgrid">
+      <div>
+        <div class="dev" role="tablist" aria-label="選擇裝置">
+          <button role="tab" data-d="SW" aria-selected="true">交換器主控台（console 線）</button>
+          <button role="tab" data-d="PC" aria-selected="false">管理員筆電（網路）</button>
+        </div>
+        <div class="term" id="term">
+          <pre id="out"></pre>
+          <form class="inl" id="cli"><span id="pr"></span><input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="輸入指令"></form>
+        </div>
+        <p class="keys" id="keys"></p>
+      </div>
+      <div class="card">
+        <div class="prog"><h3>任務</h3><span id="cnt"></span></div>
+        <div class="bar"><i id="barI"></i></div>
+        <div class="win" id="win" hidden>全部完成！這台交換器已經安全、能遠端管理，而且設定有存檔和備份。</div>
+        <ul class="tasks" id="tasks"></ul>
+        <div class="diag"><h4>說明</h4><div id="diagB"></div></div>
+        <div class="files"><h4>TFTP 伺服器 192.168.1.100 上的檔案</h4><ul id="files"></ul></div>
+        <button class="pbtn" id="reset">重設實驗（交換器回到出廠狀態）</button>
+      </div>
+    </div>
+  </div>
+
+  <h2>常用指令整理</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>目的</th><th>指令</th><th>模式</th></tr></thead>
+    <tbody>
+      <tr><td>進入特權 / 設定模式</td><td><code>enable</code>、<code>configure terminal</code></td><td>&gt; / #</td></tr>
+      <tr><td>特權密碼（加密存放）</td><td><code>enable secret 密碼</code></td><td>config</td></tr>
+      <tr><td>主控台密碼</td><td><code>line console 0</code> → <code>password 密碼</code> → <code>login</code></td><td>config-line</td></tr>
+      <tr><td>登入警告</td><td><code>banner motd #文字#</code></td><td>config</td></tr>
+      <tr><td>管理 IP</td><td><code>interface vlan 1</code> → <code>ip address …</code> → <code>no shutdown</code>；<code>ip default-gateway …</code></td><td>config</td></tr>
+      <tr><td>SSH</td><td><code>ip domain-name</code>、<code>username … secret …</code>、<code>crypto key generate rsa</code>、<code>line vty 0 15</code> → <code>login local</code>、<code>transport input ssh</code></td><td>config</td></tr>
+      <tr><td>加密明文密碼</td><td><code>service password-encryption</code></td><td>config</td></tr>
+      <tr><td>打錯字不要卡住</td><td><code>no ip domain-lookup</code></td><td>config</td></tr>
+      <tr><td>存檔 / 備份 / 重開</td><td><code>copy running-config startup-config</code>、<code>copy running-config tftp:</code>、<code>reload</code></td><td>#</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><b>enable secret 和 enable password 的差別：</b>兩個都設的話只有 secret 有效。password 是明文（service password-encryption 也只是很弱的 type 7，網路上隨便就能解開），secret 是雜湊過的，永遠用 secret。</div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>running-config 在記憶體、重開就沒了；startup-config 在 NVRAM。改完要存檔。</li>
+      <li>交換器是二層設備，管理 IP 設在 <code>interface vlan 1</code>，跨網段管理要設 <code>ip default-gateway</code>。</li>
+      <li>SSH 四件事：網域名稱、RSA 金鑰（建議 1024 位元以上）、本機帳號、vty 設 <code>login local</code> + <code>transport input ssh</code>。</li>
+      <li>設定要定期備份到 TFTP（或 SCP）伺服器，設備壞了才能快速還原。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="1" data-e="running-config 在 RAM，斷電就消失；沒有存到 startup-config，重開機後是舊設定。"><p>1. 設定完交換器沒有存檔就重開機，會怎樣？</p><button>設定都還在</button><button>剛剛的設定全部不見</button><button>交換器無法開機</button></div>
+    <div class="q" data-a="2" data-e="交換器的管理 IP 設在 SVI，也就是 interface vlan 1（或其他管理 VLAN）。"><p>2. 二層交換器的管理 IP 要設在哪裡？</p><button>interface FastEthernet0/1</button><button>line vty 0 15</button><button>interface vlan 1</button></div>
+    <div class="q" data-a="0" data-e="產生 RSA 金鑰時，金鑰名稱由 hostname 和網域名稱組成，所以兩個都要先設好。"><p>3. 執行 crypto key generate rsa 前，一定要先設定什麼？</p><button>hostname 和 ip domain-name</button><button>enable secret</button><button>banner motd</button></div>
+    <div class="q" data-a="1" data-e="打錯的單字會被當成主機名稱，IOS 試著用 DNS 查詢並 telnet 過去，所以會卡住一段時間。"><p>4. 在交換器上打錯指令，畫面出現 Translating… 卡了好幾秒，可以用哪個指令避免？</p><button>no shutdown</button><button>no ip domain-lookup</button><button>service password-encryption</button></div>
+  </div>
+</main>
+<script src="../assets/ios.js"></script>
+<script>
+(()=>{
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait=ms=>new Promise(r=>setTimeout(r,reduce?Math.min(ms,50):ms));
+const ip2n=s=>{const p=String(s).trim().split('.');if(p.length!==4)return null;let n=0;for(const x of p){if(!/^\d{1,3}$/.test(x)||+x>255)return null;n=n*256+(+x)}return n};
+const n2ip=n=>[24,16,8,0].map(b=>(n>>>b)&255).join('.');
+const maskOk=m=>{const n=ip2n(m);if(n===null||n===0)return false;const inv=(~n)>>>0;return ((inv+1)&inv)===0};
+const plen=m=>{const n=ip2n(m);let c=0;for(let i=31;i>=0;i--){if((n>>>i)&1)c++;else break}return c};
+const same=(a,b,m)=>!!a&&!!b&&!!m&&((ip2n(a)&ip2n(m))>>>0)===((ip2n(b)&ip2n(m))>>>0);
+const clone=o=>JSON.parse(JSON.stringify(o));
+
+/* ---------- 環境 ---------- */
+const PCIP='192.168.1.10',TFTPIP='192.168.1.100',R1IP='192.168.1.1',MASK='255.255.255.0';
+const HOSTS={[PCIP]:{name:'管理員筆電',port:'fa0/1'},[TFTPIP]:{name:'TFTP 伺服器',port:'fa0/2'},[R1IP]:{name:'R1',port:'gi0/1'}};
+const PORTS=[...Array.from({length:24},(_,i)=>'fa0/'+(i+1)),'gi0/1','gi0/2'];
+const CABLED=new Set(['fa0/1','fa0/2','gi0/1']);
+const pName=k=>(k.startsWith('fa')?'FastEthernet':'GigabitEthernet')+k.slice(2);
+
+/* ---------- 狀態 ---------- */
+const KEY='ccna-l3-switch-v1';
+const freshCfg=()=>({hn:'Switch',secret:'',enpw:'',spe:false,banner:'',domain:'',lookup:true,sshv:0,key:0,users:{},
+ con:{pw:'',login:'',sync:false},vty:{pw:'',login:'line',transport:'all'},vty2:{pw:'',login:'line',transport:'all'},
+ vlan1:{ip:'',mask:'',up:false},gw:'',ifs:{}});
+const fresh=()=>({run:freshCfg(),start:null,files:{},done:{},last:null,dialog:false});
+const load=()=>{try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.run&&j.files)return j}catch(e){}return null};
+let S=load()||fresh();
+const R=()=>S.run;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const BUF={SW:[],PC:['管理員筆電 192.168.1.10（模擬的命令提示字元）','輸入 help 查看可用指令。','']};
+const HIST={SW:[],PC:[]};
+let dev='SW',hi=-1,busy=false;
+const CON={kind:'con',mode:'boot',cur:null,lines:null,ask:null,out:t=>{for(const l of String(t).split('\n'))BUF.SW.push(l)}};
+const PCX={ask:null,sess:null};
+const pcOut=t=>{for(const l of String(t).split('\n'))BUF.PC.push(l)};
+
+/* ---------- 雜湊（示意用） ---------- */
+function h5(s){const c='./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';let h=7,r='';for(let i=0;i<22;i++){h=(h*31+s.charCodeAt(i%s.length)+i)%2147483647;r+=c[h%64]}return '$1$mERr$'+r}
+function h7(s){let r='0822';for(let i=0;i<s.length;i++)r+=((s.charCodeAt(i)^(0x4d+i*7))&255).toString(16).toUpperCase().padStart(2,'0');return r}
+const pwText=p=>R().spe?`7 ${h7(p)}`:p;
+
+/* ---------- running-config ---------- */
+function runText(c=R()){
+ const L=['!','version 15.0','no service pad','service timestamps log datetime msec',c.spe?'service password-encryption':'no service password-encryption','!',`hostname ${c.hn}`,'!'];
+ if(c.secret)L.push(`enable secret 5 ${h5(c.secret)}`);
+ if(c.enpw)L.push(`enable password ${c.spe?'7 '+h7(c.enpw):c.enpw}`);
+ L.push('!');
+ for(const [u,v] of Object.entries(c.users))L.push(`username ${u}${v.priv!==1?' privilege '+v.priv:''} ${v.secret?'secret 5 '+h5(v.pw):'password '+(c.spe?'7 '+h7(v.pw):'0 '+v.pw)}`);
+ if(!c.lookup)L.push('no ip domain-lookup');
+ if(c.domain)L.push(`ip domain-name ${c.domain}`);
+ if(c.sshv)L.push(`ip ssh version ${c.sshv}`);
+ L.push('!','spanning-tree mode pvst','spanning-tree extend system-id','!');
+ for(const k of PORTS){const I=c.ifs[k]||{};L.push(`interface ${pName(k)}`);if(I.desc)L.push(` description ${I.desc}`);if(I.shut)L.push(' shutdown');L.push('!')}
+ L.push('interface Vlan1');L.push(c.vlan1.ip?` ip address ${c.vlan1.ip} ${c.vlan1.mask}`:' no ip address');if(!c.vlan1.up)L.push(' shutdown');L.push('!');
+ if(c.gw)L.push(`ip default-gateway ${c.gw}`);
+ L.push('!');
+ if(c.banner)L.push(`banner motd ^C${c.banner}^C`);
+ L.push('!');
+ const line=(name,x)=>{L.push(name);if(x.sync)L.push(' logging synchronous');if(x.pw)L.push(` password ${c.spe?'7 '+h7(x.pw):x.pw}`);if(x.login==='line')L.push(' login');if(x.login==='local')L.push(' login local');if(x.transport&&x.transport!=='all')L.push(` transport input ${x.transport}`)};
+ line('line con 0',c.con);line('line vty 0 4',c.vty);line('line vty 5 15',c.vty2);
+ L.push('!','end');
+ return L.join('\n');
+}
+
+/* ---------- 連線 ---------- */
+const portUp=k=>!(R().ifs[k]||{}).shut;
+function swReach(dst){
+ const v=R().vlan1;
+ if(!v.ip||!v.up)return{ok:false,why:`交換器的管理介面 VLAN 1 ${!v.ip?'還沒有 IP':'還是 shutdown'}，交換器自己沒辦法收發 IP 封包。`};
+ if(same(v.ip,dst,v.mask)){
+  const h=HOSTS[dst];
+  if(!h)return{ok:false,why:`同網段裡沒有 ${dst} 這台主機。`};
+  if(!portUp(h.port))return{ok:false,why:`${h.name} 接在 ${pName(h.port)}，但這個埠被 shutdown 了。`};
+  if(!same(dst,v.ip,MASK))return{ok:false,why:`${h.name} 的網段是 192.168.1.0/24，跟交換器的遮罩設定不一致。`};
+  return{ok:true};
+ }
+ if(!R().gw)return{ok:false,why:`${dst} 不在管理網段，交換器需要 ip default-gateway 才能送出去。`};
+ return{ok:false,why:`封包交給預設閘道 ${R().gw} 了，但這個模擬環境只有 192.168.1.0/24 這個網段。`};
+}
+function pcReach(){
+ const v=R().vlan1;
+ if(!portUp('fa0/1'))return{ok:false,why:'筆電接在 FastEthernet0/1，但這個埠被 shutdown 了。'};
+ if(!v.ip)return{ok:false,why:'交換器的 VLAN 1 還沒有 IP 位址，筆電沒有對象可以連。'};
+ if(!v.up)return{ok:false,why:'交換器的 VLAN 1 還是 shutdown，記得在 interface vlan 1 下 no shutdown。'};
+ if(!same(v.ip,PCIP,MASK)||!same(v.ip,PCIP,v.mask))return{ok:false,why:`交換器的管理 IP ${v.ip} 跟筆電（192.168.1.10/24）不在同一個網段。`};
+ return{ok:true};
+}
+const last=(title,ok,why)=>{S.last={title,ok,why}};
+
+/* ---------- 開機與登入 ---------- */
+function bootText(o){
+ o('C2960 Boot Loader (C2960-HBOOT-M) Version 12.2(25r)FX, RELEASE SOFTWARE (fc4)');
+ o('Cisco WS-C2960-24TT-L (RC32300) processor (revision C0) with 65536K bytes of memory.');
+ o('Loading "flash:/2960-lanbasek9-mz.150-2.SE4.bin"...########################################');
+ o('');o('Cisco IOS Software, C2960 Software (C2960-LANBASEK9-M), Version 15.0(2)SE4, RELEASE SOFTWARE (fc1)');
+ o('Copyright (c) 1986-2013 by Cisco Systems, Inc.');o('');
+}
+function boot(){
+ Object.assign(CON,{mode:'boot',cur:null,lines:null,ask:null});
+ bootText(CON.out);
+ if(!S.start&&!S.dialog){
+  CON.out('         --- System Configuration Dialog ---');CON.out('');
+  const q=()=>{CON.ask={prompt:'Would you like to enter the initial configuration dialog? [yes/no]: ',cb:l=>{
+   const a=l.trim().toLowerCase();
+   if(a==='no'||a==='n'){S.dialog=true;CON.out('');pressReturn()}
+   else{if(a==='yes'||a==='y')CON.out('% 模擬器沒有做設定精靈。實務上大家也都直接輸入 no，自己一行一行設定。');else CON.out('% Please answer \'yes\' or \'no\'.');q()}
+  }}};
+  q();
+ }else pressReturn();
+}
+function pressReturn(){CON.out('Press RETURN to get started!');CON.out('');CON.ask={prompt:'',cb:()=>conStart()}}
+function conStart(){
+ CON.mode='user';
+ if(R().banner){CON.out('');CON.out(R().banner);CON.out('')}
+ const c=R().con;
+ if(c.login==='line'&&c.pw){CON.out('User Access Verification');CON.out('');askPw(CON,c.pw,()=>{CON.mode='user'},()=>{pressReturn()})}
+ else if(c.login==='local'){CON.out('User Access Verification');CON.out('');askLocal(CON,u=>{CON.mode=u.priv===15?'priv':'user'},()=>pressReturn())}
+}
+function askPw(ctx,pw,ok,fail,tries=3){
+ ctx.ask={prompt:'Password: ',mask:true,cb:l=>{
+  if(l===pw){ok();return}
+  if(tries>1){askPw(ctx,pw,ok,fail,tries-1);return}
+  ctx.out('% Bad passwords');ctx.out('');fail();
+ }};
+}
+function askLocal(ctx,ok,fail){
+ ctx.ask={prompt:'Username: ',cb:u=>{
+  ctx.ask={prompt:'Password: ',mask:true,cb:p=>{
+   const x=R().users[u];
+   if(x&&x.pw===p){ok({...x,name:u});return}
+   ctx.out('');ctx.out('% Login invalid');ctx.out('');fail();
+  }};
+ }};
+}
+
+/* ---------- 指令表 ---------- */
+const C=[];const add=(m,p,f)=>C.push({m:m.split(','),p,f});
+const DESC={
+ 'enable':'進入特權模式','config:enable':'設定特權模式密碼','disable':'回到使用者模式','exit':'離開 / 回到上一層','end':'回到特權模式','logout':'登出',
+ 'configure':'進入設定模式','configure terminal':'從終端機設定','ping':'測試連線','reload':'重新開機','erase':'清除檔案','erase startup-config':'清除開機設定（回到出廠）',
+ 'show':'顯示資訊','show running-config':'目前執行中的設定','show startup-config':'NVRAM 裡的開機設定','show version':'系統版本、開機時間','show flash:':'快閃記憶體裡的檔案',
+ 'show ip':'IP 相關資訊','show ip interface':'介面 IP 狀態','show ip interface brief':'精簡列表','show ip ssh':'SSH 狀態','show users':'目前登入的使用者','show history':'剛打過的指令',
+ 'copy':'複製檔案','copy running-config':'目前的設定','copy startup-config':'開機設定','copy tftp:':'從 TFTP 伺服器','startup-config':'開機設定（NVRAM）','tftp:':'TFTP 伺服器','running-config':'目前執行中的設定',
+ 'write':'寫入 NVRAM','write memory':'寫入 NVRAM',
+ 'hostname':'設定裝置名稱','enable secret':'加密的特權密碼（建議）','enable password':'明文的特權密碼（不建議）',
+ 'service':'系統服務','service password-encryption':'把設定檔裡的明文密碼加密','banner':'登入時顯示的訊息','banner motd':'今日訊息（登入警告）',
+ 'ip':'IP 設定','ip domain-name':'網域名稱（產生 SSH 金鑰要用）','ip domain-lookup':'打錯指令時用 DNS 查','ip default-gateway':'管理用的預設閘道','ip ssh':'SSH 設定','ip ssh version':'SSH 版本',
+ 'crypto':'加密設定','crypto key':'金鑰','crypto key generate':'產生金鑰','crypto key generate rsa':'產生 RSA 金鑰（啟用 SSH）',
+ 'username':'建立本機帳號','secret':'加密的密碼','password':'密碼','privilege':'權限等級（15 = 最高）',
+ 'interface':'選擇介面','vlan':'VLAN 介面（SVI）','line':'設定登入線路','console':'主控台（console 線）','vty':'遠端登入的虛擬線路（Telnet/SSH）',
+ 'login':'登入時要驗證','login local':'用本機帳號（username）驗證','transport':'允許的連線方式','transport input':'允許哪些協定連進來','ssh':'只允許 SSH','telnet':'只允許 Telnet','all':'全部允許','none':'全部不允許',
+ 'logging':'訊息設定','logging synchronous':'系統訊息不會打斷你正在打的字','exec-timeout':'閒置多久自動登出',
+ 'ip address':'設定 IP 位址與遮罩','shutdown':'關閉介面','description':'介面描述','no':'取消某項設定','do':'在設定模式執行特權指令'
+};
+const ARGD={'hostname WORD':'裝置名稱，例如 SW1','enable secret WORD':'密碼','ip domain-name WORD':'網域名稱，例如 lab.local','username WORD':'帳號名稱',
+ 'ip address A.B.C.D':'IP 位址','ip address A.B.C.D A.B.C.D':'子網路遮罩','ip default-gateway A.B.C.D':'閘道 IP','banner motd LINE':'#訊息內容#（前後用同一個符號包起來）','password WORD':'密碼'};
+const INTF={ok:w=>!!ifKey(w),d:'介面，例如 fa0/1、g0/1、vlan1'};
+function ifKey(w){
+ const m=String(w).toLowerCase().match(/^([a-z]+)(\d+(?:\/\d+)?)$/);if(!m)return null;
+ if('vlan'.startsWith(m[1])&&m[1].length>=1&&/^\d+$/.test(m[2]))return 'vlan'+m[2];
+ if(!m[2].includes('/'))return null;
+ if('fastethernet'.startsWith(m[1]))return 'fa'+m[2];
+ if('gigabitethernet'.startsWith(m[1]))return 'gi'+m[2];
+ return null;
+}
+const P=IOSParser({C,DESC,ARGD,ARG:{INTF},doModes:['config','if','line']});
+const inc=ctx=>{ctx.out('% Incomplete command.');ctx.out('')};
+const PROMPT={user:'>',priv:'#',config:'(config)#',if:'(config-if)#',line:'(config-line)#'};
+const rp=ctx=>R().hn+PROMPT[ctx.mode];
+
+/* 使用者 / 特權 */
+add('user','enable',(a,ctx)=>{
+ const c=R();const pw=c.secret||c.enpw;
+ if(pw)askPw(ctx,pw,()=>{ctx.mode='priv';if(ctx===CON)S.done.priv=1},()=>{});
+ else if(ctx.kind==='vty'){ctx.out('% No password set');ctx.out('');last('遠端 enable',false,'從 vty（SSH/Telnet）登入時，如果沒有設定 enable secret，IOS 不讓你進特權模式，這是安全設計。先回主控台設定 enable secret。')}
+ else{ctx.mode='priv';S.done.priv=1}
+});
+add('priv','enable',()=>{});
+add('priv','disable',(a,ctx)=>{ctx.mode='user'});
+const leave=(a,ctx)=>{
+ if(ctx.kind==='vty'){closeSess();return}
+ ctx.out('');ctx.out(`${R().hn} con0 is now available`);ctx.out('');ctx.out('');ctx.out('');pressReturn();
+};
+add('user,priv','exit',leave);add('user,priv','logout',leave);
+add('user,priv','ping A.B.C.D',(a,ctx)=>swPing(ctx,a[0]));
+add('user,priv','show version',(a,ctx)=>{const o=ctx.out;o('Cisco IOS Software, C2960 Software (C2960-LANBASEK9-M), Version 15.0(2)SE4, RELEASE SOFTWARE (fc1)');o('');o(`${R().hn} uptime is ${uptime()}`);o('System image file is "flash:2960-lanbasek9-mz.150-2.SE4.bin"');o('');o('cisco WS-C2960-24TT-L (PowerPC405) processor (revision B0) with 65536K bytes of memory.');o('24 FastEthernet interfaces');o('2 Gigabit Ethernet interfaces');o('64K bytes of flash-simulated non-volatile configuration memory.');o('Base ethernet MAC Address       : 00:1A:2B:3C:4D:00');o('');o('Configuration register is 0xF');o('')});
+add('user,priv','show ip interface brief',(a,ctx)=>{const o=ctx.out;o('Interface              IP-Address      OK? Method Status                Protocol');
+ for(const k of PORTS){const sh=!portUp(k),st=sh?'administratively down':CABLED.has(k)?'up':'down';o(pName(k).padEnd(23)+'unassigned      YES manual '+st.padEnd(22)+(!sh&&CABLED.has(k)?'up':'down'))}
+ const v=R().vlan1;o('Vlan1'.padEnd(23)+(v.ip||'unassigned').padEnd(16)+'YES '+(v.ip?'manual':'unset ').padEnd(7)+(v.up?'up':'administratively down').padEnd(22)+(v.up?'up':'down'));o('')});
+add('priv','show running-config',(a,ctx)=>{const t=runText();ctx.out('Building configuration...');ctx.out('');ctx.out(`Current configuration : ${t.length} bytes`);ctx.out(t);ctx.out('')});
+add('priv','show startup-config',(a,ctx)=>{if(S.start){const t=runText(S.start);ctx.out(`Using ${t.length} out of 65536 bytes`);ctx.out(t)}else ctx.out('startup-config is not present');ctx.out('')});
+add('priv','show flash:',(a,ctx)=>{const o=ctx.out;o('Directory of flash:/');o('');o('    1  -rwx     4414921   <no date>  2960-lanbasek9-mz.150-2.SE4.bin');o('    2  -rwx         616   <no date>  vlan.dat');if(S.start)o(`    3  -rwx        ${String(runText(S.start).length).padStart(4)}   <no date>  config.text`);o('');o('64016384 bytes total (59601463 bytes free)');o('')});
+add('priv','show ip ssh',(a,ctx)=>{const k=R().key;ctx.out(`SSH ${k?'Enabled':'Disabled'} - version ${R().sshv===2?'2.0':'1.99'}`);if(!k)ctx.out('%Please create RSA keys to enable SSH (and of atleast 768 bits for SSH v2).');ctx.out('Authentication timeout: 120 secs; Authentication retries: 3');ctx.out('')});
+add('user,priv','show users',(a,ctx)=>{ctx.out('    Line       User       Host(s)              Idle       Location');ctx.out(`${ctx===CON?'*':' '}  0 con 0                idle                 00:00:00`);if(PCX.sess)ctx.out(`${ctx.kind==='vty'?'*':' '}  1 vty 0     ${(PCX.sess.user||'').padEnd(10)} idle                 00:00:00 ${PCIP}`);ctx.out('')});
+add('user,priv','show history',(a,ctx)=>{const H=ctx===CON?HIST.SW:HIST.PC;H.slice(-10).forEach(l=>ctx.out('  '+l));ctx.out('')});
+add('priv','configure terminal',(a,ctx)=>{ctx.out('Enter configuration commands, one per line.  End with CNTL/Z.');ctx.mode='config'});
+const doSave=(ctx)=>{ctx.out('Building configuration...');ctx.out('[OK]');ctx.out('');S.start=clone(R())};
+add('priv','copy running-config startup-config',(a,ctx)=>{ctx.ask={prompt:'Destination filename [startup-config]? ',cb:()=>doSave(ctx)}});
+add('priv','write',(a,ctx)=>doSave(ctx));add('priv','write memory',(a,ctx)=>doSave(ctx));
+function toTftp(ctx,what){
+ if(what==='start'&&!S.start){ctx.out('%Error opening nvram:/startup-config (No such file or directory)');ctx.out('');return}
+ ctx.ask={prompt:'Address or name of remote host []? ',cb:h=>{
+  h=h.trim();if(!h){ctx.out('%Error parsing filename (Invalid argument)');ctx.out('');return}
+  const def=R().hn.toLowerCase()+'-confg';
+  ctx.ask={prompt:`Destination filename [${def}]? `,cb:f=>{
+   f=f.trim()||def;
+   const r=ip2n(h)===null?{ok:false,why:`${h} 不是 IP 位址，交換器也沒有 DNS 可以查。`}:swReach(h);
+   if(!r.ok||h!==TFTPIP){ctx.out(`Writing ${f}.....`);ctx.out(`%Error opening tftp://${h}/${f} (Timed out)`);ctx.out('');last('備份到 TFTP',false,r.ok?`${h} 不是 TFTP 伺服器，TFTP 伺服器是 ${TFTPIP}。`:r.why);return}
+   const cfg=what==='start'?S.start:R();const t=runText(cfg);
+   S.files[f]={cfg:clone(cfg),bytes:t.length};S.done.tftp=1;
+   ctx.out(`Writing ${f}...!!`);ctx.out(`[OK - ${t.length} bytes]`);ctx.out('');ctx.out(`${t.length} bytes copied in 0.05 secs`);ctx.out('');
+   last('備份到 TFTP',true,`設定檔 ${f} 已經用 TFTP（UDP 69）存到 ${TFTPIP}。交換器哪天壞了，換一台新的再用 copy tftp: running-config 就能還原。`);
+  }};
+ }};
+}
+add('priv','copy running-config tftp:',(a,ctx)=>toTftp(ctx,'run'));
+add('priv','copy startup-config tftp:',(a,ctx)=>toTftp(ctx,'start'));
+add('priv','copy tftp: running-config',(a,ctx)=>{
+ ctx.ask={prompt:'Address or name of remote host []? ',cb:h=>{h=h.trim();
+  ctx.ask={prompt:'Source filename []? ',cb:f=>{f=f.trim();
+   ctx.ask={prompt:'Destination filename [running-config]? ',cb:()=>{
+    const r=ip2n(h)===null?{ok:false}:swReach(h);
+    if(!r.ok||h!==TFTPIP||!S.files[f]){ctx.out(`Accessing tftp://${h}/${f}...`);ctx.out(`%Error opening tftp://${h}/${f} (${r.ok&&h===TFTPIP?'No such file or directory':'Timed out'})`);ctx.out('');return}
+    ctx.out(`Accessing tftp://${h}/${f}...`);ctx.out(`Loading ${f} from ${h}: !`);ctx.out(`[OK - ${S.files[f].bytes} bytes]`);ctx.out('');
+    S.run=clone(S.files[f].cfg);ctx.out(`%SYS-5-CONFIG_I: Configured from tftp://${h}/${f}`);ctx.out('');
+    last('從 TFTP 還原',true,`已經把 ${f} 載入成 running-config。記得再 copy running-config startup-config 存起來。`);
+   }};
+  }};
+ }};
+});
+add('priv','erase startup-config',(a,ctx)=>{ctx.ask={prompt:'Erasing the nvram filesystem will remove all configuration files! Continue? [confirm]',cb:l=>{if(/^n/i.test(l.trim())){ctx.out('');return}S.start=null;ctx.out('[OK]');ctx.out('Erase of nvram: complete');ctx.out('')}}});
+add('priv','reload',(a,ctx)=>{
+ const go=()=>{ctx.ask={prompt:'Proceed with reload? [confirm]',cb:l=>{if(/^n/i.test(l.trim())){ctx.out('');return}doReload()}}};
+ if(JSON.stringify(R())!==JSON.stringify(S.start||freshCfg())){
+  ctx.ask={prompt:'System configuration has been modified. Save? [yes/no]: ',cb:l=>{const x=l.trim().toLowerCase();if(x==='yes'||x==='y'){doSave(ctx)}else if(x!=='no'&&x!=='n'){ctx.out('% Please answer \'yes\' or \'no\'.');return}go()}};
+ }else go();
+});
+function doReload(){
+ if(PCX.sess)closeSess();
+ const before=R().hn;
+ S.run=S.start?clone(S.start):freshCfg();
+ BUF.SW.push('');BUF.SW.push('%SYS-5-RELOAD: Reload requested by console. Reload Reason: Reload Command.');BUF.SW.push('');
+ boot();
+ if(S.start&&S.start.hn==='SW1')S.done.reload=1;
+ last('重新開機',!!S.start,S.start?`開機時從 NVRAM 載入 startup-config，所以設定都還在（hostname 是 ${R().hn}）。`:`沒有 startup-config，交換器回到出廠設定，剛剛設定的 ${before} 全部不見了，又跳出初始設定對話。`);
+ refresh();
+}
+let bootT=Date.now();
+function uptime(){const m=Math.floor((Date.now()-bootT)/60000);return `${m} minute${m===1?'':'s'}`}
+
+/* 全域設定 */
+add('config','hostname WORD',(a,ctx)=>{if(!/^[A-Za-z]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(a[0])){ctx.out('% Hostname contains one or more illegal characters.');ctx.out('');return}R().hn=a[0]});
+add('config','no hostname',()=>{R().hn='Switch'});
+add('config','enable secret WORD',a=>{R().secret=a[0]});
+add('config','enable password WORD',a=>{R().enpw=a[0]});
+add('config','no enable secret',()=>{R().secret=''});
+add('config','no enable password',()=>{R().enpw=''});
+add('config','service password-encryption',()=>{R().spe=true});
+add('config','no service password-encryption',()=>{R().spe=false});
+add('config','banner motd LINE',(a,ctx)=>{
+ const s=a[0],d=s[0],rest=s.slice(1),i=rest.indexOf(d);
+ if(i>=0){R().banner=rest.slice(0,i).trim();return}
+ ctx.out(`Enter TEXT message.  End with the character '${d}'.`);
+ const buf=rest?[rest]:[];
+ const more=()=>{ctx.ask={prompt:'',cb:l=>{const j=l.indexOf(d);if(j>=0){buf.push(l.slice(0,j));R().banner=buf.join('\n').trim()}else{buf.push(l);more()}}}};
+ more();
+});
+add('config','no banner motd',()=>{R().banner=''});
+add('config','ip domain-name WORD',a=>{R().domain=a[0]});
+add('config','no ip domain-name',()=>{R().domain=''});
+add('config','no ip domain-lookup',()=>{R().lookup=false});
+add('config','ip domain-lookup',()=>{R().lookup=true});
+add('config','ip default-gateway A.B.C.D',a=>{R().gw=n2ip(ip2n(a[0]))});
+add('config','no ip default-gateway',()=>{R().gw=''});
+add('config','ip ssh version <1-2>',(a,ctx)=>{if(+a[0]===2&&R().key&&R().key<768){ctx.out('Please create RSA keys (of atleast 768 bits size) to enable SSH v2.');ctx.out('');return}R().sshv=+a[0]});
+function genKey(ctx,bits){
+ const c=R();
+ if(c.hn==='Switch'){ctx.out('% Please define a hostname other than Switch.');ctx.out('');return false}
+ if(!c.domain){ctx.out('% Please define a domain-name first.');ctx.out('');return false}
+ c.key=bits;ctx.out(`% Generating ${bits} bit RSA keys, keys will be non-exportable...[OK]`);ctx.out('');ctx.out('*Mar 1 00:12:03.112: %SSH-5-ENABLED: SSH 1.99 has been enabled');ctx.out('');
+ return true;
+}
+add('config','crypto key generate rsa',(a,ctx)=>{
+ const c=R();
+ if(c.hn==='Switch'||!c.domain){genKey(ctx,0);return}
+ ctx.out(`The name for the keys will be: ${c.hn}.${c.domain}`);
+ ctx.out('Choose the size of the key modulus in the range of 360 to 4096 for your\n  General Purpose Keys. Choosing a key modulus greater than 512 may take\n  a few minutes.');ctx.out('');
+ ctx.ask={prompt:'How many bits in the modulus [512]: ',cb:l=>{const n=l.trim()?+l.trim():512;if(!(n>=360&&n<=4096)){ctx.out('% A decimal number between 360 and 4096.');ctx.out('');return}genKey(ctx,n)}};
+});
+add('config','crypto key generate rsa general-keys modulus <360-4096>',(a,ctx)=>{genKey(ctx,+a[0])});
+const addUser=(n,priv,secret,pw)=>{R().users[n]={priv,secret,pw}};
+add('config','username WORD secret WORD',a=>addUser(a[0],1,true,a[1]));
+add('config','username WORD password WORD',a=>addUser(a[0],1,false,a[1]));
+add('config','username WORD privilege <0-15> secret WORD',a=>addUser(a[0],+a[1],true,a[2]));
+add('config','username WORD privilege <0-15> password WORD',a=>addUser(a[0],+a[1],false,a[2]));
+add('config','no username WORD',a=>{delete R().users[a[0]]});
+add('config,if,line','interface INTF',(a,ctx)=>{
+ const k=ifKey(a[0]);
+ if(k.startsWith('vlan')){if(k!=='vlan1'){ctx.out('% 這個實作只用 VLAN 1 當管理介面（VLAN 會在下一個實作教）。');ctx.out('');return}ctx.cur='vlan1';ctx.mode='if';return}
+ if(!PORTS.includes(k)){ctx.out('%Invalid interface type and number');ctx.out('');return}
+ ctx.cur=k;ctx.mode='if';
+});
+add('config,if,line','interface vlan <1-4094>',(a,ctx)=>{if(a[0]!=='1'){ctx.out('% 這個實作只用 VLAN 1 當管理介面（VLAN 會在下一個實作教）。');ctx.out('');return}ctx.cur='vlan1';ctx.mode='if'});
+add('config,if,line','line console <0-0>',(a,ctx)=>{ctx.lines=['con'];ctx.mode='line'});
+const vtySel=(a,b)=>{const L=[];if(a<=4)L.push('vty');if((b??a)>=5)L.push('vty2');return L};
+add('config,if,line','line vty <0-15>',(a,ctx)=>{ctx.lines=vtySel(+a[0]);ctx.mode='line'});
+add('config,if,line','line vty <0-15> <0-15>',(a,ctx)=>{if(+a[1]<+a[0]){ctx.out('% Invalid range');ctx.out('');return}ctx.lines=vtySel(+a[0],+a[1]);ctx.mode='line'});
+add('config,if,line','end',(a,ctx)=>{ctx.mode='priv';ctx.out('');ctx.out('%SYS-5-CONFIG_I: Configured from console by console');ctx.out('')});
+add('config','exit',(a,ctx)=>{ctx.mode='priv'});
+add('if,line','exit',(a,ctx)=>{ctx.mode='config'});
+
+/* 介面 */
+const CI=ctx=>ctx.cur==='vlan1'?R().vlan1:(R().ifs[ctx.cur]=R().ifs[ctx.cur]||{});
+add('if','ip address A.B.C.D A.B.C.D',(a,ctx)=>{
+ if(ctx.cur!=='vlan1'){ctx.out('% 二層交換器的實體埠不能設 IP，管理 IP 要設在 interface vlan 1。');ctx.out('');return}
+ if(!maskOk(a[1])){ctx.out('% Inconsistent address and mask');ctx.out('');return}
+ const an=ip2n(a[0]),mn=ip2n(a[1]),nt=(an&mn)>>>0,bc=(nt|(~mn>>>0))>>>0;
+ if(an===nt||an===bc){ctx.out(`Bad mask /${plen(a[1])} for address ${a[0]}`);ctx.out('');return}
+ if(HOSTS[n2ip(an)]){ctx.out(`%IP-4-DUPADDR: Duplicate address ${n2ip(an)} on Vlan1, sourced by ${HOSTS[n2ip(an)].name}`);ctx.out('')}
+ R().vlan1.ip=n2ip(an);R().vlan1.mask=n2ip(mn);
+});
+add('if','no ip address',(a,ctx)=>{if(ctx.cur==='vlan1'){R().vlan1.ip='';R().vlan1.mask=''}});
+add('if','shutdown',(a,ctx)=>{
+ if(ctx.cur==='vlan1'){if(!R().vlan1.up)return;R().vlan1.up=false;ctx.out('');ctx.out('%LINK-5-CHANGED: Interface Vlan1, changed state to administratively down');ctx.out('');return}
+ const I=CI(ctx);if(I.shut)return;I.shut=true;ctx.out('');ctx.out(`%LINK-5-CHANGED: Interface ${pName(ctx.cur)}, changed state to administratively down`);ctx.out('');
+ if(ctx.kind==='vty'&&ctx.cur==='fa0/1')setTimeout(()=>{if(PCX.sess){pcOut('');pcOut('[Connection to 192.168.1.2 closed by foreign host]');PCX.sess=null;last('把自己關在外面',false,'你從筆電 SSH 進來，卻把筆電接的 Fa0/1 關掉了，連線當場中斷。只能回到主控台把它 no shutdown。遠端改設定時要特別小心這種事。');refresh()}},50);
+});
+add('if','no shutdown',(a,ctx)=>{
+ if(ctx.cur==='vlan1'){if(R().vlan1.up)return;R().vlan1.up=true;ctx.out('');ctx.out('%LINK-5-CHANGED: Interface Vlan1, changed state to up');ctx.out('%LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan1, changed state to up');ctx.out('');return}
+ const I=CI(ctx);if(!I.shut)return;I.shut=false;ctx.out('');ctx.out(`%LINK-5-CHANGED: Interface ${pName(ctx.cur)}, changed state to ${CABLED.has(ctx.cur)?'up':'down'}`);ctx.out('');
+});
+add('if','description LINE',(a,ctx)=>{if(ctx.cur!=='vlan1')CI(ctx).desc=a[0]});
+add('if','no description',(a,ctx)=>{if(ctx.cur!=='vlan1')CI(ctx).desc=''});
+
+/* line */
+const each=(ctx,f)=>ctx.lines.forEach(n=>f(R()[n]));
+add('line','password WORD',(a,ctx)=>each(ctx,x=>{x.pw=a[0]}));
+add('line','no password',(a,ctx)=>each(ctx,x=>{x.pw=''}));
+add('line','login',(a,ctx)=>{each(ctx,x=>{x.login='line'});if(ctx.lines.includes('con')&&!R().con.pw){ctx.out('% Login disabled on line 0, until \'password\' is set');ctx.out('')}});
+add('line','login local',(a,ctx)=>each(ctx,x=>{x.login='local'}));
+add('line','no login',(a,ctx)=>each(ctx,x=>{x.login=''}));
+for(const t of ['ssh','telnet','all','none'])add('line',`transport input ${t}`,(a,ctx)=>each(ctx,x=>{x.transport=t}));
+add('line','transport input telnet ssh',(a,ctx)=>each(ctx,x=>{x.transport='all'}));
+add('line','transport input ssh telnet',(a,ctx)=>each(ctx,x=>{x.transport='all'}));
+add('line','logging synchronous',(a,ctx)=>each(ctx,x=>{x.sync=true}));
+add('line','exec-timeout <0-35791>',()=>{});
+add('line','exec-timeout <0-35791> <0-2147483>',()=>{});
+
+/* ---------- 交換器 ping ---------- */
+async function swPing(ctx,a){
+ const r=swReach(a);
+ ctx.out('Type escape sequence to abort.');ctx.out(`Sending 5, 100-byte ICMP Echos to ${a}, timeout is 2 seconds:`);
+ busy=true;sync();await wait(500);
+ ctx.out(r.ok?'.!!!!':'.....');ctx.out(`Success rate is ${r.ok?80:0} percent (${r.ok?4:0}/5)${r.ok?', round-trip min/avg/max = 0/0/1 ms':''}`);ctx.out('');
+ last(`${R().hn} ping ${a}`,r.ok,r.ok?`${HOSTS[a].name}有回應。第一個點是 ARP 在找對方 MAC，正常。`:r.why);
+ busy=false;refresh();
+}
+/* ---------- 打錯字：DNS 查詢 ---------- */
+async function typo(ctx,w){
+ if(!R().lookup){ctx.out(`Translating "${w}"`);ctx.out('% Unknown command or computer name, or unable to find computer address');ctx.out('');return}
+ ctx.out(`Translating "${w}"...domain server (255.255.255.255)`);
+ busy=true;sync();await wait(2500);
+ ctx.out('% Unknown command or computer name, or unable to find computer address');ctx.out('');
+ last(`打錯字：${w}`,false,`IOS 把不認得的單字當成「主機名稱」，想用 DNS 查詢後 telnet 過去，所以卡住好幾秒（真的設備上會更久）。在設定模式輸入 no ip domain-lookup 就不會這樣了。`);
+ busy=false;refresh();
+}
+
+/* ---------- 共用執行 ---------- */
+function execCtx(ctx,line){
+ if(ctx.ask){const a=ctx.ask;ctx.ask=null;ctx.out(a.prompt+(a.mask?'':line));a.cb(line);return}
+ if(ctx.mode==='boot')return;
+ const p0=rp(ctx);ctx.out(p0+line);
+ if(!line.trim())return;
+ if(/\?\s*$/.test(line)){$('#cmd').value=P.help(ctx.mode,line,ctx.out);return}
+ const r=P.exec(ctx.mode,line,p0.length,ctx.out,ctx);
+ if(r.bad!==undefined){
+  if(r.bad===0&&r.toks.length===1&&(r.md==='user'||r.md==='priv')&&ctx.mode===r.md){typo(ctx,r.tok.w);return}
+  r.caret();
+ }
+}
+
+/* ---------- 筆電 ---------- */
+function closeSess(){
+ if(!PCX.sess)return;
+ pcOut('');pcOut(`[Connection to 192.168.1.2 closed by foreign host]`);pcOut('');
+ PCX.sess=null;
+}
+function remoteLogin(proto,user){
+ const r=pcReach(),c=R(),v=c.vty;
+ const fail=(msg,why)=>{pcOut(msg);pcOut('');last(`${proto==='ssh'?'SSH':'Telnet'} 登入 192.168.1.2`,false,why)};
+ if(!r.ok)return fail('% Connection timed out; remote host not responding',r.why);
+ if(proto==='ssh'){
+  if(!c.key)return fail('% Connection refused by remote host','交換器還沒有 RSA 金鑰，SSH 沒有啟用。需要 hostname（不能是 Switch）、ip domain-name，再 crypto key generate rsa。');
+  if(c.key<768)return fail('% Connection refused by remote host',`RSA 金鑰只有 ${c.key} 位元，太短了，SSH v2 至少要 768，建議 1024 以上。再執行一次 crypto key generate rsa 換一把長的。`);
+  if(!['all','ssh'].includes(v.transport))return fail('% Connection refused by remote host',`vty 的 transport input 是 ${v.transport}，不接受 SSH。`);
+ }else{
+  if(!['all','telnet'].includes(v.transport))return fail('% Connection refused by remote host','vty 只允許 SSH，Telnet 被拒絕了。這正是我們想要的：明文的 Telnet 不能用。');
+ }
+ const sess={kind:'vty',mode:'user',cur:null,lines:null,ask:null,out:pcOut,user:''};
+ const enter=(u)=>{
+  sess.user=u?u.name:'';PCX.sess=sess;sess.mode=u&&u.priv===15?'priv':'user';
+  if(proto==='ssh'){S.done.ssh=1;last('SSH 登入 192.168.1.2',true,`登入成功！整段連線（包含你剛輸入的密碼）都經過加密。${sess.mode==='priv'?'帳號是 privilege 15，所以直接進入特權模式。':'要進特權模式還是要輸入 enable secret。'}輸入 exit 可以離開。`)}
+  else last('Telnet 登入 192.168.1.2',true,'Telnet 登入成功，但整段連線都是明文，帳號密碼路上看得一清二楚。建議把 vty 設成 transport input ssh。');
+  refresh();
+ };
+ if(proto==='telnet'){pcOut(`Trying 192.168.1.2 ...Open`);pcOut('')}
+ if(c.banner){pcOut(c.banner);pcOut('')}
+ if(v.login===''){enter(null);last(`${proto} 登入`,true,'vty 設成 no login：任何人連進來都不用密碼！非常危險，請改成 login local。');return}
+ if(v.login==='line'){
+  if(!v.pw)return fail(proto==='ssh'?'% Connection refused by remote host\n[Connection to 192.168.1.2 closed by foreign host]':'Password required, but none set\n\n[Connection to 192.168.1.2 closed by foreign host]','vty 預設是 login 但沒有密碼，IOS 乾脆拒絕所有遠端登入。設定 username 之後，在 line vty 0 15 用 login local。');
+  pcOut('User Access Verification');pcOut('');
+  askPw(PCX,v.pw,()=>enter(null),()=>{pcOut('[Connection to 192.168.1.2 closed by foreign host]');pcOut('')});
+  return;
+ }
+ if(proto==='ssh'){
+  pcOut('');
+  PCX.ask={prompt:'Password: ',mask:true,cb:p=>{const x=c.users[user];if(x&&x.pw===p)enter({...x,name:user});else{pcOut('% Authentication failed.');pcOut('');last('SSH 登入',false,x?'密碼錯誤。':`交換器上沒有 ${user} 這個帳號。用 username ${user} secret 密碼 建立。`)}refresh()}};
+ }else{
+  pcOut('User Access Verification');pcOut('');
+  askLocal(PCX,u=>enter(u),()=>{pcOut('[Connection to 192.168.1.2 closed by foreign host]');pcOut('')});
+ }
+}
+async function pcPing(a){
+ pcOut(`Pinging ${a} with 32 bytes of data:`);pcOut('');
+ const v=R().vlan1;let r;
+ if(a===PCIP)r={ok:true};
+ else if(a===TFTPIP)r={ok:true};
+ else if(a===R1IP)r=portUp('gi0/1')?{ok:true}:{ok:false,why:'R1 接在 Gi0/1，但這個埠被 shutdown 了。'};
+ else if(v.ip===a)r=pcReach();
+ else r={ok:false,why:`這個網段裡沒有 ${a}。${v.ip?'':'交換器的管理 IP 還沒設定。'}`};
+ busy=true;sync();
+ for(let i=0;i<4;i++){await wait(220);pcOut(r.ok?`Reply from ${a}: bytes=32 time<1ms TTL=255`:'Request timed out.')}
+ pcOut('');pcOut(`Ping statistics for ${a}:`);pcOut(`    Packets: Sent = 4, Received = ${r.ok?4:0}, Lost = ${r.ok?0:4} (${r.ok?0:100}% loss),`);pcOut('');
+ if(r.ok&&a===v.ip)S.done.ping=1;
+ last(`筆電 ping ${a}`,r.ok,r.ok?(a===v.ip?'交換器的管理 IP 通了，可以準備遠端管理。':'有回應。'):r.why);
+ busy=false;refresh();
+}
+function execPC(line){
+ if(PCX.ask){const a=PCX.ask;PCX.ask=null;pcOut(a.prompt+(a.mask?'':line));a.cb(line);return}
+ if(PCX.sess){execCtx(PCX.sess,line);return}
+ pcOut('C:\\>'+line);
+ const w=line.trim().split(/\s+/).filter(Boolean);if(!w.length)return;
+ const c=w[0].toLowerCase();
+ if(c==='ipconfig'){pcOut('');pcOut('FastEthernet0 Connection:(default port)');pcOut('');pcOut(`   IPv4 Address....................: ${PCIP}`);pcOut(`   Subnet Mask.....................: ${MASK}`);pcOut(`   Default Gateway.................: ${R1IP}`);pcOut('');return}
+ if(c==='ping'){if(!w[1]||ip2n(w[1])===null){pcOut('用法：ping IP位址');pcOut('');return}pcPing(n2ip(ip2n(w[1])));return}
+ if(c==='ssh'){
+  const i=w.indexOf('-l');let user=i>0?w[i+1]:'',host=w[w.length-1];
+  if(host&&host.includes('@')){[user,host]=host.split('@')}
+  if(!user||!host||host==='-l'||host===user&&i>0&&w.length<4){pcOut('用法：ssh -l 帳號 IP位址');pcOut('');return}
+  if(host!==R().vlan1.ip||!R().vlan1.ip){pcOut('% Connection timed out; remote host not responding');pcOut('');last('SSH 登入 '+host,false,R().vlan1.ip?`交換器的管理 IP 是 ${R().vlan1.ip}，不是 ${host}。`:'交換器還沒有管理 IP。');return}
+  remoteLogin('ssh',user);return;
+ }
+ if(c==='telnet'){
+  const host=w[1];if(!host){pcOut('用法：telnet IP位址');pcOut('');return}
+  if(host!==R().vlan1.ip||!R().vlan1.ip){pcOut(`Trying ${host} ...`);pcOut('% Connection timed out; remote host not responding');pcOut('');return}
+  remoteLogin('telnet');return;
+ }
+ if(c==='cls'){BUF.PC=[];return}
+ if(c==='help'||c==='?'){['ipconfig                 顯示筆電的 IP 設定','ping IP                  測試連線','ssh -l 帳號 IP           用 SSH 加密登入設備','telnet IP                用 Telnet 登入（明文，不建議）','cls                      清除畫面',''].forEach(pcOut);return}
+ pcOut('Invalid Command.');pcOut('');
+}
+
+/* ---------- 拓樸圖 ---------- */
+const POS={PC:[90,60],TF:[90,195],SW:[350,128],R1:[600,128]};
+const NS='http://www.w3.org/2000/svg';
+function el(t,a,txt){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e}
+function draw(){
+ const svg=$('#net');svg.innerHTML='';
+ const L=(a,b,on)=>svg.append(el('line',{x1:POS[a][0],y1:POS[a][1],x2:POS[b][0],y2:POS[b][1],class:on?'':'off'}));
+ L('PC','SW',portUp('fa0/1'));L('TF','SW',portUp('fa0/2'));L('SW','R1',portUp('gi0/1'));
+ svg.append(el('path',{d:`M${POS.PC[0]+50},${POS.PC[1]-12} C 220,-10 320,40 ${POS.SW[0]-20},${POS.SW[1]-24}`,class:'con'}));
+ svg.append(el('text',{x:220,y:28,class:'m'},'主控台線'));
+ const box=(id,label,sub,cl,w=110)=>{const [x,y]=POS[id],g=el('g',{class:'nd'+(cl?' cl':'')+((dev===id||(dev==='SW'&&id==='SW'))?' sel':''),'data-n':id});
+  g.append(el('rect',{x:x-w/2,y:y-22,width:w,height:44,rx:10}),el('text',{x,y:y+6,'text-anchor':'middle'},label));
+  if(sub)g.append(el('text',{x,y:y+40,'text-anchor':'middle',class:'m'},sub));svg.append(g)};
+ box('PC','管理員筆電',PCIP,1,120);box('TF','TFTP 伺服器',TFTPIP,0,120);
+ box('SW',R().hn,`VLAN1 ${R().vlan1.ip||'未設定'}${R().vlan1.ip&&!R().vlan1.up?'（關閉）':''}`,1);box('R1','R1',R1IP,0,80);
+ svg.append(el('text',{x:POS.SW[0]-62,y:POS.SW[1]-30,'text-anchor':'end',class:'m'},'Fa0/1'),el('text',{x:POS.SW[0]-62,y:POS.SW[1]+36,'text-anchor':'end',class:'m'},'Fa0/2'),el('text',{x:POS.SW[0]+62,y:POS.SW[1]-8,class:'m'},'Gi0/1'));
+ $$('#net .nd.cl').forEach(g=>g.onclick=()=>selectDev(g.dataset.n==='PC'?'PC':'SW'));
+}
+
+/* ---------- 任務 ---------- */
+const TASKS=[
+ ['① 開機與基本保護'],
+ ['跳過初始設定對話，進入特權模式','按 Enter 讓畫面出現問題後輸入\nno\n再按 Enter，然後\nenable',()=>!!S.done.priv],
+ ['命名為 SW1','configure terminal\nhostname SW1',()=>R().hn==='SW1'],
+ ['設定 enable secret','enable secret Cisco123',()=>!!R().secret],
+ ['主控台要輸入密碼才能用','line console 0\npassword Con123\nlogin\nexit',()=>!!R().con.pw&&R().con.login!==''],
+ ['設定登入警告 banner','banner motd #Authorized access only!#',()=>!!R().banner],
+ ['② 遠端管理'],
+ ['管理 IP：VLAN 1 = 192.168.1.2/24，預設閘道 192.168.1.1','interface vlan 1\nip address 192.168.1.2 255.255.255.0\nno shutdown\nexit\nip default-gateway 192.168.1.1',()=>{const v=R().vlan1;return v.ip==='192.168.1.2'&&v.mask===MASK&&v.up&&R().gw===R1IP}],
+ ['從筆電 ping 192.168.1.2 成功','切到「管理員筆電」，輸入\nping 192.168.1.2',()=>!!S.done.ping],
+ ['SSH 準備：網域名稱、本機帳號、1024 位元 RSA 金鑰','ip domain-name lab.local\nusername admin secret Admin123\ncrypto key generate rsa\n（問位元數時輸入 1024）\nip ssh version 2',()=>!!R().domain&&Object.keys(R().users).length>0&&R().key>=1024],
+ ['vty 只允許 SSH，用本機帳號登入','line vty 0 15\nlogin local\ntransport input ssh\nexit',()=>R().vty.login==='local'&&R().vty.transport==='ssh'&&R().vty2.login==='local'&&R().vty2.transport==='ssh'],
+ ['從筆電用 SSH 登入 SW1','切到「管理員筆電」，輸入\nssh -l admin 192.168.1.2\n（再試試 telnet 192.168.1.2，應該要被拒絕）',()=>!!S.done.ssh],
+ ['③ 加密、存檔與備份'],
+ ['把設定檔裡的明文密碼加密','service password-encryption\n（之前跟之後各看一次 show running-config 比較）',()=>R().spe],
+ ['存檔','end\ncopy running-config startup-config',()=>!!S.start&&JSON.stringify(S.start)===JSON.stringify(R())],
+ ['備份設定到 TFTP 伺服器','copy running-config tftp:\n主機輸入 192.168.1.100\n檔名直接按 Enter',()=>!!S.done.tftp],
+ ['重開機，確認設定還在','reload\n（問 Proceed with reload? 時按 Enter）',()=>!!S.done.reload]
+];
+$('#tasks').innerHTML=TASKS.map(t=>t.length===1?`<li class="grp">${t[0]}</li>`:`<li class="t"><span class="chk"></span><div><div class="tt">${t[0]}</div><details><summary>提示</summary><pre>${esc(t[1])}</pre></details></div></li>`).join('');
+function renderTasks(){
+ const real=TASKS.filter(t=>t.length>1),ok=real.map(t=>!!t[2]()),n=ok.filter(Boolean).length;
+ $$('#tasks li.t').forEach((li,i)=>li.classList.toggle('ok',ok[i]));
+ $('#cnt').textContent=`${n} / ${real.length} 完成`;$('#barI').style.width=n/real.length*100+'%';
+ $('#win').hidden=n<real.length;
+ const L=S.last;
+ $('#diagB').innerHTML=L?`<p><span class="chip ${L.ok?'y':'n'}">${L.ok?'成功':'注意'}</span><b>${esc(L.title)}</b></p><p>${esc(L.why)}</p>`:'<p style="color:var(--mute)">測試結果和原因會顯示在這裡。</p>';
+ const f=Object.entries(S.files);
+ $('#files').innerHTML=f.length?f.map(([n,x])=>`<li>${esc(n)}（${x.bytes} bytes）</li>`).join(''):'<li style="list-style:none;margin-left:-1.2em;color:var(--mute)">（還沒有檔案）</li>';
+}
+
+/* ---------- 介面 ---------- */
+function curPrompt(){
+ if(dev==='SW')return CON.ask?CON.ask.prompt:CON.mode==='boot'?'':rp(CON);
+ if(PCX.ask)return PCX.ask.prompt;
+ if(PCX.sess)return PCX.sess.ask?PCX.sess.ask.prompt:rp(PCX.sess);
+ return 'C:\\>';
+}
+function curAsk(){return dev==='SW'?CON.ask:(PCX.ask||(PCX.sess&&PCX.sess.ask))}
+function sync(){
+ $('#out').textContent=BUF[dev].slice(-700).join('\n');
+ $('#pr').textContent=curPrompt();
+ const inp=$('#cmd'),a=curAsk();inp.disabled=busy;inp.type=a&&a.mask?'password':'text';
+ const t=$('#term');t.scrollTop=t.scrollHeight;
+}
+function refresh(){save();draw();renderTasks();sync()}
+function selectDev(d){
+ dev=d;hi=-1;
+ $$('.dev button').forEach(b=>b.setAttribute('aria-selected',b.dataset.d===d));
+ $('#keys').textContent=d==='SW'?'Tab 補完 · ↑↓ 歷史指令 · 輸入 ? 看可用指令 · 可以縮寫，例如 conf t、int vlan 1、line con 0':(PCX.sess?'你正透過 SSH/Telnet 操作交換器，輸入 exit 離開。':'可用指令：ipconfig、ping、ssh -l 帳號 IP、telnet IP、cls、help');
+ draw();sync();if(!busy)$('#cmd').focus({preventScroll:true});
+}
+$$('.dev button').forEach(b=>b.onclick=()=>selectDev(b.dataset.d));
+$('#term').addEventListener('click',()=>{if(!getSelection().toString())$('#cmd').focus()});
+$('#cli').addEventListener('submit',e=>{
+ e.preventDefault();if(busy)return;
+ const inp=$('#cmd'),v=inp.value;inp.value='';hi=-1;
+ if(v.trim()&&!(curAsk()&&curAsk().mask))HIST[dev].push(v);
+ if(dev==='SW')execCtx(CON,v);else execPC(v);
+ if(dev==='PC')$('#keys').textContent=PCX.sess?'你正透過 SSH/Telnet 操作交換器，輸入 exit 離開。':'可用指令：ipconfig、ping、ssh -l 帳號 IP、telnet IP、cls、help';
+ refresh();
+});
+$('#cmd').addEventListener('keydown',e=>{
+ const inp=e.target,H=HIST[dev];
+ const ctx=dev==='SW'?CON:PCX.sess;
+ if(e.key==='Tab'){e.preventDefault();if(ctx&&!curAsk()&&ctx.mode!=='boot'){const v=P.tab(ctx.mode,inp.value);if(v)inp.value=v}else if(dev==='PC'&&!PCX.sess){const m=['ipconfig','ping','ssh','telnet','help','cls'].filter(x=>x.startsWith(inp.value.trim().toLowerCase()));if(inp.value.trim()&&m.length===1)inp.value=m[0]+' '}}
+ else if(e.key==='ArrowUp'){if(!H.length)return;e.preventDefault();hi=hi<0?H.length-1:Math.max(0,hi-1);inp.value=H[hi]}
+ else if(e.key==='ArrowDown'){if(hi<0)return;e.preventDefault();hi++;if(hi>=H.length){hi=-1;inp.value=''}else inp.value=H[hi]}
+ else if(e.ctrlKey&&(e.key==='z'||e.key==='Z')&&ctx&&['config','if','line'].includes(ctx.mode)){e.preventDefault();ctx.out(rp(ctx)+'^Z');ctx.mode='priv';ctx.out('%SYS-5-CONFIG_I: Configured from console by console');ctx.out('');refresh()}
+});
+let armed=0;
+$('#reset').onclick=()=>{
+ const b=$('#reset');
+ if(!armed){armed=1;b.textContent='再按一次確認重設';setTimeout(()=>{armed=0;b.textContent='重設實驗（交換器回到出廠狀態）'},3000);return}
+ armed=0;b.textContent='重設實驗（交換器回到出廠狀態）';
+ S=fresh();PCX.ask=null;PCX.sess=null;BUF.SW=[];BUF.PC=['C:\\> （已重設）',''];bootT=Date.now();
+ boot();selectDev('SW');refresh();
+};
+window.__lab={exec:(d,l)=>{selectDev(d);if(d==='SW')execCtx(CON,l);else execPC(l);refresh()},S:()=>S,busy:()=>busy,buf:d=>BUF[d]};
+if(S.dialog||S.start){bootText(CON.out);pressReturn()}else boot();
+selectDev('SW');refresh();
+})();
+</script>
+<script src="../assets/nav.js"></script>
+</body>
+</html>
