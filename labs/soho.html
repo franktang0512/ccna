@@ -79,7 +79,7 @@
   <div class="scroll"><table>
     <thead><tr><th>項目</th><th>設定</th><th>說明</th></tr></thead>
     <tbody>
-      <tr><td>辦公室網段</td><td><code>192.168.1.0/24</code></td><td>私有 IP，單元 4 學過</td></tr>
+      <tr><td>辦公室網段</td><td><code>192.168.1.0/24</code></td><td>私有 IP，單元 5 學過</td></tr>
       <tr><td>R1 的 G0/0（對內）</td><td><code>192.168.1.1</code></td><td>辦公室電腦的預設閘道</td></tr>
       <tr><td>保留不發的位址</td><td><code>192.168.1.1</code> ～ <code>192.168.1.10</code></td><td>留給路由器、印表機這些要固定 IP 的設備</td></tr>
       <tr><td>DNS 伺服器</td><td><code>8.8.8.8</code></td><td>讓電腦可以用網址上網</td></tr>
@@ -87,7 +87,7 @@
       <tr><td>ISP 那端</td><td><code>203.0.113.1</code></td><td>出去的封包都交給它</td></tr>
     </tbody>
   </table></div>
-  <div class="note"><b>為什麼需要 NAT？</b>192.168.x.x 全世界每個家庭、辦公室都在用，網際網路上的路由器不會把封包送回私有 IP。所以封包出門前，R1 要把來源換成自己的公有 IP 203.0.113.2，回來時再換回去。很多台電腦共用一個公有 IP、用 Port 號區分，叫做 <b>PAT</b>（也叫 NAT overload）。忘記的話可以回頭看<a href="../intro/a5.html">單元 5</a>。</div>
+  <div class="note"><b>為什麼需要 NAT？</b>192.168.x.x 全世界每個家庭、辦公室都在用，網際網路上的路由器不會把封包送回私有 IP。所以封包出門前，R1 要把來源換成自己的公有 IP 203.0.113.2，回來時再換回去。很多台電腦共用一個公有 IP、用 Port 號區分，叫做 <b>PAT</b>（也叫 NAT overload）。忘記的話可以回頭看<a href="../intro/a5.html">單元 6</a>。</div>
 
   <h2>動手實作</h2>
   <p>點拓樸圖上的 R1、PC1、PC2，或用按鈕切換主控台。右邊有任務清單，每一項都有提示。不確定指令時，輸入 <code>?</code> 看看有哪些選項。</p>

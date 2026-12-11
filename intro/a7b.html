@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>8. HTTP、檔案傳輸與電子郵件</title>
+<title>9. HTTP、檔案傳輸與電子郵件</title>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/site.css">
 <style>
@@ -56,9 +56,9 @@
 </head>
 <body data-root="../" data-page="intro/a7b.html">
 <main class="doc">
-  <p class="crumb">網際網路概論 · 單元 8</p>
+  <p class="crumb">網際網路概論 · 單元 9</p>
   <h1>HTTP、檔案傳輸與電子郵件</h1>
-  <p class="lead">單元 7 帶過了 HTTP 的基本樣子。這一單元把每天都會碰到的應用層協定一次講清楚：網頁的請求和狀態碼、傳檔案的 FTP 和 SFTP、寄信收信的 SMTP、POP3、IMAP。網管面試很常問這些協定用哪個 Port、有沒有加密。</p>
+  <p class="lead">單元 8 帶過了 HTTP 的基本樣子。這一單元把每天都會碰到的應用層協定一次講清楚：網頁的請求和狀態碼、傳檔案的 FTP 和 SFTP、寄信收信的 SMTP、POP3、IMAP。網管面試很常問這些協定用哪個 Port、有沒有加密。</p>
 
   <div class="goal"><b>學習目標</b>
     <ul>
@@ -153,7 +153,7 @@
   <div class="note"><b>容易搞混：</b>SFTP 不是「加密版的 FTP」，它是 SSH 的檔案傳輸功能；加密版的 FTP 叫 FTPS。面試很愛考這一題。</div>
 
   <h2>三、電子郵件：寄信和收信用不同的協定</h2>
-  <p>寄信用 <b>SMTP</b>，收信用 <b>POP3</b> 或 <b>IMAP</b>。中間還會用到單元 7 的 <b>DNS</b>：寄件伺服器要查收件網域的 <b>MX 紀錄</b>，才知道信該送去哪台伺服器。按「下一步」看一封信怎麼從阿明送到小美手上：</p>
+  <p>寄信用 <b>SMTP</b>，收信用 <b>POP3</b> 或 <b>IMAP</b>。中間還會用到單元 8 的 <b>DNS</b>：寄件伺服器要查收件網域的 <b>MX 紀錄</b>，才知道信該送去哪台伺服器。按「下一步」看一封信怎麼從阿明送到小美手上：</p>
   <div class="stepper">
     <div class="step" data-say="阿明在 Outlook 按下寄出。Outlook 用 <b>SMTP</b> 把信交給<b>自己公司的郵件伺服器</b>，用 Port <b>587</b>（加密並且要登入，才不會被拿去亂寄垃圾信）。">
       <div class="chain"><span class="nd hot">阿明的 Outlook</span><span class="ln"></span><span class="nd hot">mail.amin.com</span><span class="ln"></span><span class="nd">DNS</span><span class="ln"></span><span class="nd">mail.mei.com</span><span class="ln"></span><span class="nd">小美的手機</span></div></div>

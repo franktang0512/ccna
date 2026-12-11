@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>5. 路由、閘道與 NAT</title>
+<title>6. 路由、閘道與 NAT</title>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/site.css">
 </head>
 <body data-root="../" data-page="intro/a5.html">
 <main class="doc">
-  <p class="crumb">網際網路概論 · 單元 5</p>
+  <p class="crumb">網際網路概論 · 單元 6</p>
   <h1>路由、閘道與 NAT</h1>
   <p class="lead">上一單元說：目的地在別的網段，就要交給預設閘道。這一單元看閘道（路由器）接下來做了什麼，以及你家那台分享器如何讓全家共用一個對外 IP。</p>
 
@@ -26,7 +26,7 @@
   <div class="note"><b>打個比方：</b>大樓住戶寄信給同棟鄰居，自己拿過去就好；寄到外縣市，就丟到一樓收發室。收發室就是預設閘道，它會決定交給哪家郵局。</div>
 
   <h3>ARP：知道 IP，問出 MAC</h3>
-  <p>電腦知道閘道的 IP，但第 2 層的訊框要填 MAC 位址。所以它先送出一個<b>廣播</b>問：「誰是 192.168.1.1？請告訴我你的 MAC。」閘道回覆後，電腦把答案存進 <b>ARP 快取</b>，下次就不用再問。這就是單元 3 用 <code>arp -a</code> 看到的那張表。</p>
+  <p>電腦知道閘道的 IP，但第 2 層的訊框要填 MAC 位址。所以它先送出一個<b>廣播</b>問：「誰是 192.168.1.1？請告訴我你的 MAC。」閘道回覆後，電腦把答案存進 <b>ARP 快取</b>，下次就不用再問。這就是單元 4 用 <code>arp -a</code> 看到的那張表。</p>
 
   <h2>路由表：路由器的地圖</h2>
   <p>路由器收到封包後，看<b>目的 IP</b>，查自己的<b>路由表</b>決定從哪個介面送出去。一台家用分享器的路由表大概長這樣：</p>

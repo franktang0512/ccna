@@ -74,7 +74,7 @@ pre.src .ln.err{background:rgba(230,38,31,.5);border-left-color:#ff5a4f;color:#f
 </head>
 <body data-root="../" data-page="intro/a6s.html">
 <main class="doc">
-  <p class="crumb">網際網路概論 · 單元 6 延伸 <span class="opt">選修</span></p>
+  <p class="crumb">網際網路概論 · 單元 7 延伸 <span class="opt">選修</span></p>
   <h1>Socket 聊天程式：邊看程式邊聊天</h1>
   <p class="lead">上一單元說「IP + Port = socket」。這一單元在網頁上跑一個真正會動的聊天程式：你在對話框打字送出，旁邊的程式碼會亮起<b>現在執行到哪一行</b>，下面會列出底下跑了哪些封包。</p>
 
@@ -165,7 +165,7 @@ pre.src .ln.err{background:rgba(230,38,31,.5);border-left-color:#ff5a4f;color:#f
   TCP    127.0.0.1:5000         127.0.0.1:53120        ESTABLISHED
   TCP    127.0.0.1:53120        127.0.0.1:5000         ESTABLISHED</pre>
     <p>同一條連線出現兩次：一次從伺服器看、一次從用戶端看。53120 是系統隨機給用戶端的 Port，你的數字會不一樣。以上是範例輸出。</p>
-    <p>兩個版本都是「一行一則訊息、UTF-8」，所以 <b>Python 伺服器可以配 Java 用戶端</b>，反過來也行。網路只認規則（協定），不管程式用什麼語言寫。想跟同一個 Wi‑Fi 的朋友聊，用 <code>ipconfig</code> 查伺服器那台的 IP 填進用戶端；連不上通常是 Windows 防火牆擋住了 Port 5000（單元 10）。</p>
+    <p>兩個版本都是「一行一則訊息、UTF-8」，所以 <b>Python 伺服器可以配 Java 用戶端</b>，反過來也行。網路只認規則（協定），不管程式用什麼語言寫。想跟同一個 Wi‑Fi 的朋友聊，用 <code>ipconfig</code> 查伺服器那台的 IP 填進用戶端；連不上通常是 Windows 防火牆擋住了 Port 5000（單元 11）。</p>
   </div>
 
   <div class="sum"><b>重點整理</b>

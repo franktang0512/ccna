@@ -3,17 +3,18 @@ const MENU=[
  ['開始',[['index.html','課程介紹與學習方式'],['roadmap.html','課程地圖（完整規劃）']]],
  ['網際網路概論',[
   ['intro/a1.html','1. 網際網路是什麼'],
-  ['intro/a2.html','2. 網路分層模型'],
-  ['intro/a3.html','3. 線路、MAC 與交換器'],
-  ['intro/a4.html','4. IP 位址'],
-  ['intro/a5.html','5. 路由、閘道與 NAT'],
-  ['intro/a6.html','6. TCP、UDP 與連接埠'],
-  ['intro/a6s.html','6+ 選修：Socket 聊天程式'],
-  ['intro/a7.html','7. DNS、DHCP 與網頁'],
-  ['intro/a7b.html','8. HTTP、檔案傳輸與電子郵件'],
-  ['intro/a7c.html','9. Client-Server 與三層式架構'],
-  ['intro/a8.html','10. 網路安全基礎'],
-  ['intro/cmd.html','11. 網路指令：Windows 與 Linux']
+  ['intro/cmd.html','2. 網路指令：Windows 與 Linux'],
+  ['intro/a2.html','3. 網路分層模型'],
+  ['intro/a3.html','4. 線路、MAC 與交換器'],
+  ['intro/a4.html','5. IP 位址'],
+  ['intro/subnet.html','5+ 子網切割練習'],
+  ['intro/a5.html','6. 路由、閘道與 NAT'],
+  ['intro/a6.html','7. TCP、UDP 與連接埠'],
+  ['intro/a6s.html','7+ 選修：Socket 聊天程式'],
+  ['intro/a7.html','8. DNS、DHCP 與網頁'],
+  ['intro/a7b.html','9. HTTP、檔案傳輸與電子郵件'],
+  ['intro/a7c.html','10. Client-Server 與三層式架構'],
+  ['intro/a8.html','11. 網路安全基礎']
  ]],
  ['動手實作',[['prototype/index.html','實作 1：封包的旅程'],['labs/soho.html','實作 2：小型辦公室上網'],['labs/switch-setup.html','實作 3：新交換器開箱設定']]]
 ];

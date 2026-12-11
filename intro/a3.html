@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>3. 線路、MAC 與交換器</title>
+<title>4. 線路、MAC 與交換器</title>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/site.css">
 </head>
 <body data-root="../" data-page="intro/a3.html">
 <main class="doc">
-  <p class="crumb">網際網路概論 · 單元 3</p>
+  <p class="crumb">網際網路概論 · 單元 4</p>
   <h1>線路、MAC 與交換器</h1>
   <p class="lead">這一單元看最底下的兩層：資料怎麼在線上跑（第 1 層），以及同一個網路裡，怎麼把資料送到對的那台設備（第 2 層）。</p>
 
@@ -49,7 +49,7 @@
       <div class="step" data-say="A 傳資料給 C。交換器看<b>來源 MAC</b>，學到「…AA 在 Port 1」。但它還不知道 C 在哪，只好<b>送往其他所有連接埠</b>（叫做泛洪 flooding）。B 收到後發現不是給自己的，就丟掉。"><div class="chain"><span class="nd hot">A<small>送出</small></span><span class="go">→</span><span class="nd">B<small>收到後丟掉</small></span><span class="nd">C<small>收到</small></span></div><div class="scroll"><table><thead><tr><th>MAC 位址</th><th>連接埠</th></tr></thead><tbody><tr><td><code>…AA</code></td><td>Port 1 <span class="no">新學到</span></td></tr></tbody></table></div></div>
       <div class="step" data-say="C 回覆給 A。交換器又學到「…CC 在 Port 3」。這次它<b>查得到 A 在 Port 1</b>，所以只從 Port 1 送出，B 完全不會收到。"><div class="chain"><span class="nd">A<small>收到</small></span><span class="nd">B<small>沒收到</small></span><span class="go">←</span><span class="nd hot">C<small>送出</small></span></div><div class="scroll"><table><thead><tr><th>MAC 位址</th><th>連接埠</th></tr></thead><tbody><tr><td><code>…AA</code></td><td>Port 1</td></tr><tr><td><code>…CC</code></td><td>Port 3 <span class="no">新學到</span></td></tr></tbody></table></div></div>
       <div class="step" data-say="之後 A 和 C 之間的資料都是<b>點對點</b>直接轉送。這張表的每一筆大約 5 分鐘沒用到就會被刪掉，設備換位置時才能重新學。"><div class="chain"><span class="nd hot">A</span><span class="go">⇄</span><span class="nd hot">C</span><span class="nd">B<small>不受打擾</small></span></div><div class="scroll"><table><thead><tr><th>MAC 位址</th><th>連接埠</th></tr></thead><tbody><tr><td><code>…AA</code></td><td>Port 1</td></tr><tr><td><code>…CC</code></td><td>Port 3</td></tr></tbody></table></div></div>
-      <div class="step" data-say="有一種訊框一定會送給所有人：目的 MAC 是 <code>FF-FF-FF-FF-FF-FF</code> 的<b>廣播</b>。例如「誰是 192.168.1.1？」這種問題（ARP，第 5 單元會再看到）。廣播能到達的範圍叫<b>廣播網域</b>，路由器會擋住廣播。"><div class="chain"><span class="nd hot">A<small>廣播</small></span><span class="go">→</span><span class="nd">B<small>收到</small></span><span class="nd">C<small>收到</small></span></div></div>
+      <div class="step" data-say="有一種訊框一定會送給所有人：目的 MAC 是 <code>FF-FF-FF-FF-FF-FF</code> 的<b>廣播</b>。例如「誰是 192.168.1.1？」這種問題（ARP，第 6 單元會再看到）。廣播能到達的範圍叫<b>廣播網域</b>，路由器會擋住廣播。"><div class="chain"><span class="nd hot">A<small>廣播</small></span><span class="go">→</span><span class="nd">B<small>收到</small></span><span class="nd">C<small>收到</small></span></div></div>
     </div>
   </div>
 

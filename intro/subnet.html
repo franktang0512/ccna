@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5+ 子網切割練習</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+.doc{max-width:1000px}
+.pbtn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600}
+.pbtn.go{background:var(--red);border-color:var(--red);color:#fff}
+.pbtn[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pbtn:disabled{opacity:.4;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row .lbl{font-size:14px;color:var(--mute)}
+.qbox{margin-top:12px;padding:16px;border-radius:12px;background:var(--panel)}
+.qbox .qt{font-size:19px;font-weight:700;line-height:1.5}
+.qbox .qt code{font-size:19px}
+.ansrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.ansrow input{font:18px "JetBrains Mono",monospace;padding:8px 12px;border:2px solid var(--rule);border-radius:10px;background:var(--bg);color:var(--ink);min-height:48px;flex:1;min-width:10em}
+.ansrow input.ok{border-color:var(--ok)}
+.ansrow input.bad{border-color:var(--red)}
+.steps{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--bg);font-size:15px}
+.steps ol{margin:6px 0 0;padding-left:1.4em}
+.steps li{margin:4px 0}
+.verdict{font-weight:800;font-size:17px}
+.verdict.y{color:var(--ok)}.verdict.n{color:var(--red)}
+.score{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--mute);margin-top:10px}
+.score b{color:var(--ink);font-size:18px}
+.bits{font:15px/1.7 "JetBrains Mono",monospace;overflow-x:auto;white-space:nowrap;margin:8px 0}
+.bits .n{color:var(--blue);font-weight:600}
+.bits .h{color:var(--amberInk);font-weight:600}
+.solve .fields{margin-bottom:10px}
+.vt td,.vt th{white-space:nowrap}
+.vt input{font:14px "JetBrains Mono",monospace;padding:6px 8px;border:2px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);width:10em;min-height:38px}
+.vt input.pf{width:4.5em}
+.vt input.ok{border-color:var(--ok)}
+.vt input.bad{border-color:var(--red)}
+.space{display:flex;height:46px;border-radius:10px;overflow:hidden;border:1px solid var(--rule);margin-top:12px}
+.space div{display:flex;align-items:center;justify-content:center;font:11px "JetBrains Mono",monospace;color:#fff;overflow:hidden;white-space:nowrap;border-right:1px solid rgba(255,255,255,.5)}
+.space .free{background:var(--panel);color:var(--mute)}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:13px;margin-top:6px}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;background:var(--c)}
+</style>
+</head>
+<body data-root="../" data-page="intro/subnet.html">
+<main class="doc">
+  <p class="crumb">網際網路概論 · 單元 5 延伸練習</p>
+  <h1>子網切割練習</h1>
+  <p class="lead">子網切割是 CCNA 考試和網管面試最常出現的題目，也是最多人卡關的地方。好消息是它有固定的解法，練到變成反射動作就好。這一頁先教一個不用畫二進位的快速算法，再給你無限題目練習，最後挑戰 VLSM。</p>
+
+  <div class="goal"><b>學習目標</b>
+    <ul>
+      <li>用「區塊大小」在 30 秒內算出網路位址、廣播位址、可用主機範圍</li>
+      <li>根據需要的主機數選出適合的遮罩</li>
+      <li>用 VLSM 把一個網段切給不同大小的部門，不浪費位址</li>
+    </ul>
+  </div>
+
+  <h2>一、快速算法：區塊大小</h2>
+  <p>先背下這張表。只要記得 <b>/25 到 /30</b> 的最後一段，其他的都是同樣的規律往前推：</p>
+  <div class="scroll"><table>
+    <thead><tr><th>長度</th><th>遮罩最後一段</th><th>區塊大小（256 − 遮罩）</th><th>可用主機數</th><th>常見用途</th></tr></thead>
+    <tbody>
+      <tr><td>/24</td><td>0</td><td>256</td><td>254</td><td>一般辦公室網段</td></tr>
+      <tr><td>/25</td><td>128</td><td>128</td><td>126</td><td></td></tr>
+      <tr><td>/26</td><td>192</td><td>64</td><td>62</td><td>中型部門</td></tr>
+      <tr><td>/27</td><td>224</td><td>32</td><td>30</td><td>小型部門</td></tr>
+      <tr><td>/28</td><td>240</td><td>16</td><td>14</td><td>伺服器、管理網段</td></tr>
+      <tr><td>/29</td><td>248</td><td>8</td><td>6</td><td>小型設備區</td></tr>
+      <tr><td>/30</td><td>252</td><td>4</td><td>2</td><td>路由器之間的連線</td></tr>
+    </tbody>
+  </table></div>
+  <p><b>四個步驟</b>，以 <code>192.168.1.77/27</code> 為例：</p>
+  <ol>
+    <li><b>找區塊大小：</b>/27 的遮罩最後一段是 224，區塊大小 = 256 − 224 = <b>32</b>。</li>
+    <li><b>列出區塊的起點：</b>0、32、64、96……。77 落在 <b>64</b> 和 96 之間。</li>
+    <li><b>網路位址</b>是起點 <code>192.168.1.64</code>；<b>廣播位址</b>是下一個起點減 1：<code>192.168.1.95</code>。</li>
+    <li><b>可用主機</b>就是中間的 <code>.65</code> ～ <code>.94</code>，共 32 − 2 = 30 台。</li>
+  </ol>
+  <div class="note"><b>遮罩不在最後一段時？</b>例如 /20：前兩段是 255，第三段是 240，區塊大小 16 就用在<b>第三段</b>。找到「遮罩不是 255 也不是 0 的那一段」，在那一段做一樣的事，後面的段網路位址補 0、廣播位址補 255。</div>
+
+  <h3>逐步解題器</h3>
+  <p>輸入任何 IP 和長度，看它一步一步算給你看：</p>
+  <div class="tool solve">
+    <div class="fields">
+      <label>IP 位址<input id="sIp" value="172.16.45.200" spellcheck="false" inputmode="decimal"></label>
+      <label>遮罩長度<select id="sPf"></select></label>
+    </div>
+    <div class="steps" id="sOut"></div>
+  </div>
+
+  <h2>二、無限練習</h2>
+  <p>選難度，按「下一題」。答錯會告訴你正確的算法。IP 可以直接輸入，主機數輸入數字，遮罩長度輸入 <code>/26</code> 或 <code>26</code> 都可以。</p>
+  <div class="tool">
+    <div class="row">
+      <span class="lbl">難度</span>
+      <button class="pbtn" data-lv="1" aria-pressed="true">簡單（最後一段）</button>
+      <button class="pbtn" data-lv="2" aria-pressed="false">中等（第三段）</button>
+      <button class="pbtn" data-lv="3" aria-pressed="false">困難（第二段）</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <span class="lbl">模式</span>
+      <button class="pbtn" data-md="free" aria-pressed="true">自由練習</button>
+      <button class="pbtn" data-md="timed" aria-pressed="false">計時挑戰：10 題</button>
+    </div>
+    <div class="qbox">
+      <div class="lbl" id="qMeta" style="font-size:13px;color:var(--mute)"></div>
+      <div class="qt" id="qText"></div>
+      <form class="ansrow" id="qForm"><input id="qIn" autocomplete="off" spellcheck="false" aria-label="你的答案"><button class="pbtn go" id="qGo">對答案</button><button class="pbtn" type="button" id="qNext">下一題</button></form>
+      <div class="ansrow" id="qYN" hidden><button class="pbtn" data-yn="1">是，同一個網段</button><button class="pbtn" data-yn="0">不是</button><button class="pbtn" type="button" id="qNext2">下一題</button></div>
+      <div id="qFb"></div>
+    </div>
+    <div class="score" id="score"></div>
+  </div>
+
+  <h2>三、VLSM：大小不同的部門怎麼切</h2>
+  <p>如果每個部門都給 /24，小部門會浪費很多位址。<b>VLSM（可變長度子網遮罩）</b>就是依照每個部門需要的大小，各給它剛好夠用的遮罩。規則只有一條：</p>
+  <div class="note"><b>從最大的開始切。</b>先把需要最多主機的部門放在最前面，接著依序往後排。這樣每個子網的起點都會自動對齊它的區塊大小，不會重疊。</div>
+  <p>每個部門要做兩件事：<b>①</b> 用需要的主機數 + 2（網路位址和廣播位址）找出最小的區塊；<b>②</b> 從上一個子網結束的下一個位址開始放。</p>
+  <div class="tool">
+    <div class="row"><button class="pbtn go" id="vNew">換一個情境</button><button class="pbtn" id="vCheck">檢查我的答案</button><button class="pbtn" id="vShow">看解答</button></div>
+    <p id="vStory" style="margin:12px 0 6px"></p>
+    <div class="scroll"><table class="vt"><thead><tr><th>部門</th><th>需要主機數</th><th>網路位址</th><th>長度</th><th>可用範圍</th></tr></thead><tbody id="vBody"></tbody></table></div>
+    <div class="space" id="vSpace"></div>
+    <div class="legend" id="vLegend"></div>
+    <div id="vFb" style="margin-top:8px"></div>
+  </div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>區塊大小 = 256 − 遮罩那一段的值；網路位址是 IP 往下對齊到區塊的倍數。</li>
+      <li>廣播位址 = 下一個網路位址 − 1；可用主機 = 2<sup>主機位元數</sup> − 2。</li>
+      <li>需要 N 台主機：找最小的 2<sup>h</sup>，讓 2<sup>h</sup> − 2 ≥ N，遮罩長度 = 32 − h。</li>
+      <li>VLSM 從最大的部門開始切，依序往後排。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="1" data-e="/26 區塊大小 64，起點 0、64、128……，100 落在 64～127，所以網路位址是 .64。"><p>1. 192.168.5.100/26 的網路位址是？</p><button>192.168.5.0</button><button>192.168.5.64</button><button>192.168.5.96</button></div>
+    <div class="q" data-a="2" data-e="需要 50 台：2^6 − 2 = 62 ≥ 50，主機位元 6，遮罩長度 32 − 6 = 26。/27 只有 30 台不夠。"><p>2. 一個部門需要 50 台主機，最適合的遮罩長度是？</p><button>/24</button><button>/27</button><button>/26</button></div>
+    <div class="q" data-a="0" data-e="路由器之間只需要 2 個位址，/30 剛好 2 台可用主機，最不浪費。"><p>3. 兩台路由器之間的點對點連線，通常用哪個長度？</p><button>/30</button><button>/24</button><button>/28</button></div>
+    <div class="q" data-a="2" data-e="/20 區塊大小 16 在第三段。37 落在 32～47，網路位址 172.16.32.0，下一個是 172.16.48.0，廣播是 172.16.47.255。"><p>4. 172.16.37.9/20 的廣播位址是？</p><button>172.16.37.255</button><button>172.16.63.255</button><button>172.16.47.255</button></div>
+  </div>
+</main>
+<script>
+(()=>{
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
+const ip2n=s=>{const p=String(s).trim().split('.');if(p.length!==4)return null;let n=0;for(const x of p){if(!/^\d{1,3}$/.test(x)||+x>255)return null;n=n*256+(+x)}return n>>>0};
+const n2ip=n=>[24,16,8,0].map(b=>(n>>>b)&255).join('.');
+const maskN=p=>p===0?0:(0xFFFFFFFF<<(32-p))>>>0;
+const netN=(ip,p)=>(ip&maskN(p))>>>0;
+const bcN=(ip,p)=>(netN(ip,p)|(~maskN(p)>>>0))>>>0;
+const hosts=p=>p>=31?0:2**(32-p)-2;
+const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- 步驟說明 ---------- */
+function steps(ipS,p){
+ const ip=ip2n(ipS);if(ip===null)return '<p>請輸入正確的 IPv4 位址，例如 192.168.1.77。</p>';
+ const m=maskN(p),o=n2ip(ip).split('.').map(Number),mo=n2ip(m).split('.').map(Number);
+ const nt=netN(ip,p),bc=bcN(ip,p),L=[];
+ const name=['第一段','第二段','第三段','第四段'];
+ L.push(`遮罩 /${p} = <code>${n2ip(m)}</code>`);
+ if(p%8===0){
+  const k=p/8;
+  L.push(`遮罩剛好切在段與段之間：前 ${k} 段是網路部分，後面的段全部是主機部分。`);
+ }else{
+  const k=Math.floor(p/8),bs=256-mo[k],start=Math.floor(o[k]/bs)*bs;
+  L.push(`遮罩不是 255 也不是 0 的是<b>${name[k]}</b>（${mo[k]}），區塊大小 = 256 − ${mo[k]} = <b>${bs}</b>`);
+  const starts=[];for(let s=0;s<256&&starts.length<6;s+=bs)starts.push(s);
+  L.push(`${name[k]}的區塊起點：${starts.join('、')}${256/bs>6?'……':''}。IP 的${name[k]}是 ${o[k]}，落在 <b>${start}</b> 和 ${start+bs} 之間`);
+ }
+ L.push(`網路位址：${p%8===0?'主機部分全部補 0':'起點 '+Math.floor(o[Math.floor(p/8)]/(256-mo[Math.floor(p/8)]))*(256-mo[Math.floor(p/8)])+'，後面的段補 0'} → <code>${n2ip(nt)}</code>`);
+ L.push(`廣播位址：${p%8===0?'主機部分全部補 255':'下一個起點減 1，後面的段補 255'} → <code>${n2ip(bc)}</code>`);
+ if(p<=30)L.push(`可用主機：<code>${n2ip(nt+1)}</code> ～ <code>${n2ip(bc-1)}</code>，共 2<sup>${32-p}</sup> − 2 = <b>${hosts(p).toLocaleString()}</b> 台`);
+ const b=[...Array(32)].map((_,i)=>(ip>>>(31-i))&1);
+ const bits=b.map((x,i)=>`<span class="${i<p?'n':'h'}">${x}</span>${i%8===7&&i<31?'.':''}`).join('');
+ return `<div class="bits">${bits}<br><small style="color:var(--mute);font-family:inherit">藍色 = 網路部分（${p} 位元），黃色 = 主機部分（${32-p} 位元）</small></div><ol>${L.map(x=>`<li>${x}</li>`).join('')}</ol>`;
+}
+const sPf=$('#sPf');for(let i=8;i<=30;i++)sPf.add(new Option(`/${i}（${n2ip(maskN(i))}）`,i));sPf.value=20;
+const sUpd=()=>{$('#sOut').innerHTML=steps($('#sIp').value,+sPf.value)};
+$('#sIp').oninput=sUpd;sPf.onchange=sUpd;sUpd();
+
+/* ---------- 出題 ---------- */
+let lv=1,mode='free',cur=null,stat={ok:0,n:0,streak:0},timed=null;
+const best=()=>{try{return JSON.parse(localStorage.getItem('ccna-subnet-best')||'{}')}catch(e){return{}}};
+function genIp(){
+ if(lv===1)return ((192<<24)|(168<<16)|(rnd(0,20)<<8)|rnd(1,254))>>>0;
+ if(lv===2)return ((172<<24)|(rnd(16,31)<<16)|(rnd(0,255)<<8)|rnd(1,254))>>>0;
+ return ((10<<24)|(rnd(0,255)<<16)|(rnd(0,255)<<8)|rnd(1,254))>>>0;
+}
+const pfRange=()=>lv===1?[25,30]:lv===2?[17,23]:[9,15];
+function gen(){
+ const types=['net','bc','first','last','hosts','need','same','mask'];
+ const t=types[rnd(0,types.length-1)];
+ const [a,b]=pfRange();let p=rnd(a,b),ip=genIp();
+ const c=`<code>${n2ip(ip)}/${p}</code>`;
+ const Q={t,ip,p};
+ switch(t){
+  case 'net':Q.q=`${c} 的<b>網路位址</b>是？`;Q.a=n2ip(netN(ip,p));Q.kind='ip';break;
+  case 'bc':Q.q=`${c} 的<b>廣播位址</b>是？`;Q.a=n2ip(bcN(ip,p));Q.kind='ip';break;
+  case 'first':Q.q=`${c} 的<b>第一個可用主機</b>位址是？`;Q.a=n2ip(netN(ip,p)+1);Q.kind='ip';break;
+  case 'last':Q.q=`${c} 的<b>最後一個可用主機</b>位址是？`;Q.a=n2ip(bcN(ip,p)-1);Q.kind='ip';break;
+  case 'hosts':Q.q=`/${p} 的網段有幾個<b>可用主機</b>位址？`;Q.a=String(hosts(p));Q.kind='num';break;
+  case 'need':{const h=32-p,n=rnd(2**(h-1)-1,2**h-2);Q.n=n;Q.q=`一個網段需要 <b>${n.toLocaleString()} 台主機</b>，最大可以用多長的遮罩（最不浪費）？`;Q.a=String(p);Q.kind='pf';break}
+  case 'same':{const nt=netN(ip,p),bs=2**(32-p);const sameNet=Math.random()<.5;let ip2=sameNet?nt+rnd(1,bs-2):(Math.random()<.5?nt+bs:nt-bs)+rnd(1,bs-2);ip2=ip2>>>0;Q.ip2=ip2;Q.q=`<code>${n2ip(ip)}</code> 和 <code>${n2ip(ip2)}</code>，遮罩都是 /${p}，在<b>同一個網段</b>嗎？`;Q.a=sameNet?'1':'0';Q.kind='yn';break}
+  case 'mask':Q.q=`/${p} 換成點分十進位的遮罩是？`;Q.a=n2ip(maskN(p));Q.kind='ip';break;
+ }
+ return Q;
+}
+function explain(Q){
+ if(Q.t==='hosts')return `<ol><li>主機位元數 = 32 − ${Q.p} = ${32-Q.p}</li><li>2<sup>${32-Q.p}</sup> = ${(2**(32-Q.p)).toLocaleString()}，扣掉網路位址和廣播位址 → <b>${hosts(Q.p).toLocaleString()}</b></li></ol>`;
+ if(Q.t==='need'){const h=32-Q.p;return `<ol><li>需要 ${Q.n.toLocaleString()} 台，加上網路位址和廣播位址 = ${(Q.n+2).toLocaleString()} 個位址</li><li>2<sup>${h-1}</sup> = ${(2**(h-1)).toLocaleString()} 不夠，2<sup>${h}</sup> = ${(2**h).toLocaleString()} 夠用 → 主機位元 ${h}</li><li>遮罩長度 = 32 − ${h} = <b>/${Q.p}</b></li></ol>`}
+ if(Q.t==='mask'){const k=Math.floor(Q.p/8),r=Q.p%8;return `<ol><li>/${Q.p} = ${k} 段的 8 個 1${r?'，加上下一段 '+r+' 個 1':''}</li>${r?`<li>${r} 個 1 = ${'1'.repeat(r)}${'0'.repeat(8-r)} = ${256-2**(8-r)}</li>`:''}<li>答案 <b>${n2ip(maskN(Q.p))}</b></li></ol>`}
+ if(Q.t==='same'){const a=netN(Q.ip,Q.p),b=netN(Q.ip2,Q.p);return `<ol><li>${n2ip(Q.ip)} 的網路位址：${n2ip(a)}</li><li>${n2ip(Q.ip2)} 的網路位址：${n2ip(b)}</li><li>${a===b?'一樣 → <b>同一個網段</b>':'不一樣 → <b>不同網段</b>，要經過路由器'}</li></ol>`}
+ return steps(n2ip(Q.ip),Q.p);
+}
+function norm(Q,v){
+ v=v.trim();
+ if(Q.kind==='ip'){const n=ip2n(v);return n===null?null:n2ip(n)}
+ if(Q.kind==='num')return v.replace(/[,\s]/g,'');
+ if(Q.kind==='pf'){const m=v.replace(/^\//,'');if(/^\d+$/.test(m))return m;const n=ip2n(v);if(n===null)return null;let c=0;for(let i=31;i>=0;i--){if((n>>>i)&1)c++;else break}return String(c)}
+ return v;
+}
+const LV={1:'簡單',2:'中等',3:'困難'};
+function show(){
+ cur=gen();
+ $('#qText').innerHTML=cur.q;$('#qFb').innerHTML='';
+ const yn=cur.kind==='yn';$('#qForm').hidden=yn;$('#qYN').hidden=!yn;
+ $$('#qYN [data-yn]').forEach(b=>{b.disabled=false;b.classList.remove('go')});
+ const inp=$('#qIn');inp.value='';inp.className='';inp.disabled=false;$('#qGo').disabled=false;
+ inp.placeholder=cur.kind==='ip'?'例如 192.168.1.64':cur.kind==='pf'?'例如 /26':'數字';
+ $('#qMeta').textContent=timed?`計時挑戰 第 ${timed.i+1} / 10 題 · ${LV[lv]}`:`自由練習 · ${LV[lv]}`;
+ if(!yn)inp.focus({preventScroll:true});
+}
+function answer(v){
+ if(!cur||cur.done)return;
+ const got=cur.kind==='yn'?v:norm(cur,v);
+ if(got===null||got===''){$('#qFb').innerHTML='<p>答案的格式不對，請再輸入一次。</p>';return}
+ cur.done=true;const ok=got===cur.a;
+ stat.n++;if(ok){stat.ok++;stat.streak++}else stat.streak=0;
+ $('#qIn').className=ok?'ok':'bad';$('#qIn').disabled=true;$('#qGo').disabled=true;$$('#qYN [data-yn]').forEach(b=>b.disabled=true);
+ const ans=cur.kind==='yn'?(cur.a==='1'?'是，同一個網段':'不是同一個網段'):cur.kind==='pf'?'/'+cur.a:cur.a;
+ if(timed){timed.i++;if(ok)timed.ok++}
+ $('#qFb').innerHTML=`<div class="steps"><p class="verdict ${ok?'y':'n'}">${ok?'答對了！':'答錯了，正確答案是 '+esc(ans)}</p>${ok&&timed?'':explain(cur)}</div>`;
+ score();
+ if(timed&&timed.i>=10)finishTimed();
+}
+function score(){
+ const b=best()[lv];
+ $('#score').innerHTML=`<span>答對 <b>${stat.ok}</b> / ${stat.n}</span><span>連續答對 <b>${stat.streak}</b></span>${b?`<span>${LV[lv]}計時最佳：<b>${b.ok}/10</b>，${b.sec} 秒</span>`:''}`;
+}
+function finishTimed(){
+ const sec=Math.round((Date.now()-timed.t0)/1000),b=best(),old=b[lv];
+ const better=!old||timed.ok>old.ok||(timed.ok===old.ok&&sec<old.sec);
+ if(better){b[lv]={ok:timed.ok,sec};try{localStorage.setItem('ccna-subnet-best',JSON.stringify(b))}catch(e){}}
+ $('#qFb').innerHTML+=`<div class="steps"><p class="verdict y">挑戰結束：${timed.ok} / 10 題，用了 ${sec} 秒${better?'，新紀錄！':''}</p><p>${timed.ok>=9?'非常熟練，考試這類題目不用怕了。':timed.ok>=6?'不錯！錯的題目回頭看一下步驟。':'多用自由練習熟悉區塊大小的算法，再來挑戰。'}</p></div>`;
+ timed=null;score();
+}
+$('#qForm').onsubmit=e=>{e.preventDefault();answer($('#qIn').value)};
+$$('#qYN [data-yn]').forEach(b=>b.onclick=()=>answer(b.dataset.yn));
+const next=()=>{if(timed===null&&mode==='timed')timed={i:0,ok:0,t0:Date.now()};show()};
+$('#qNext').onclick=next;$('#qNext2').onclick=next;
+$$('[data-lv]').forEach(b=>b.onclick=()=>{lv=+b.dataset.lv;$$('[data-lv]').forEach(x=>x.setAttribute('aria-pressed',x===b));if(mode==='timed')timed={i:0,ok:0,t0:Date.now()};show();score()});
+$$('[data-md]').forEach(b=>b.onclick=()=>{mode=b.dataset.md;$$('[data-md]').forEach(x=>x.setAttribute('aria-pressed',x===b));timed=mode==='timed'?{i:0,ok:0,t0:Date.now()}:null;show()});
+show();score();
+
+/* ---------- VLSM ---------- */
+const DEPTS=['業務部','研發部','行政部','財務部','訪客 Wi‑Fi','伺服器區','印表機','監視器'];
+const COL=['#0a5cff','#e6261f','#00a05a','#b26a00','#7a3cff','#0891b2','#c026d3','#4b5563'];
+let V=null;
+function vGen(){
+ for(;;){
+  const base=((192<<24)|(168<<16)|(rnd(1,50)<<8))>>>0;
+  const n=rnd(3,4),names=[...DEPTS].sort(()=>Math.random()-.5).slice(0,n);
+  const sizes=[rnd(40,110),rnd(20,60),rnd(8,28),rnd(3,12)].slice(0,n);
+  const rows=names.map((d,i)=>({d,need:sizes[i]}));
+  rows.push({d:'WAN 連線 1',need:2},{d:'WAN 連線 2',need:2});
+  rows.forEach(r=>{let h=2;while(2**h-2<r.need)h++;r.p=32-h;r.size=2**h});
+  rows.sort((a,b)=>b.size-a.size||b.need-a.need);
+  let at=base;for(const r of rows){r.net=at;at+=r.size}
+  if(at-base<=256){V={base,rows,used:at-base};return}
+ }
+}
+function vRender(reveal){
+ const shuffled=V.order;
+ $('#vStory').innerHTML=`公司拿到 <code>${n2ip(V.base)}/24</code>，要切給下面這些部門和兩條路由器之間的 WAN 連線。表格已經<b>從大到小</b>排好了，請填每個子網的網路位址和長度。`;
+ $('#vBody').innerHTML=V.rows.map((r,i)=>`<tr><td>${r.d}</td><td>${r.need}</td><td><input data-i="${i}" class="nt" spellcheck="false" placeholder="${i===0?n2ip(V.base):''}" aria-label="${r.d} 網路位址"></td><td><input data-i="${i}" class="pf" spellcheck="false" placeholder="/" aria-label="${r.d} 長度"></td><td class="rg" data-i="${i}" style="font:13px 'JetBrains Mono',monospace;color:var(--mute)"></td></tr>`).join('');
+ $('#vSpace').innerHTML='';$('#vLegend').innerHTML='';$('#vFb').innerHTML='';
+}
+function vBar(){
+ const segs=V.rows.map((r,i)=>`<div style="flex:${r.size};background:${COL[i%COL.length]}" title="${r.d} ${n2ip(r.net)}/${r.p}">${r.size>=16?'/'+r.p:''}</div>`);
+ if(V.used<256)segs.push(`<div class="free" style="flex:${256-V.used}">${256-V.used>=24?'剩 '+(256-V.used):''}</div>`);
+ $('#vSpace').innerHTML=segs.join('');
+ $('#vLegend').innerHTML=V.rows.map((r,i)=>`<span style="--c:${COL[i%COL.length]}">${r.d}</span>`).join('');
+}
+function vCheck(show){
+ let ok=0;
+ V.rows.forEach((r,i)=>{
+  const a=$(`.vt input.nt[data-i="${i}"]`),b=$(`.vt input.pf[data-i="${i}"]`);
+  if(show){a.value=n2ip(r.net);b.value='/'+r.p}
+  const an=ip2n(a.value),bp=+String(b.value).replace('/','');
+  const good=an===r.net&&bp===r.p;
+  a.className='nt '+(good?'ok':'bad');b.className='pf '+(good?'ok':'bad');
+  if(good)ok++;
+  $(`.rg[data-i="${i}"]`).textContent=good||show?`${n2ip(r.net+1)} ～ ${n2ip(r.net+r.size-2)}`:'';
+ });
+ vBar();
+ const waste=V.rows.reduce((s,r)=>s+r.size-2-r.need,0);
+ $('#vFb').innerHTML=show?`<p>解法：每一列先算「需要主機數 + 2」的最小 2 的次方當區塊，再接著上一個子網後面放。這樣切完總共用了 ${V.used} 個位址，還剩 ${256-V.used} 個可以留給未來。</p>`:
+  ok===V.rows.length?`<p class="verdict y">全部正確！總共用了 ${V.used} 個位址，還剩 ${256-V.used} 個。如果每個部門都給 /24，要 ${V.rows.length} 個 /24 才夠。</p>`:
+  `<p class="verdict n">${ok} / ${V.rows.length} 列正確。</p><p>提示：先看長度對不對（需要主機數 + 2，找最小的 2 的次方），再看起點有沒有接在上一個子網的廣播位址後面。</p>`;
+ if(waste>=0&&!show&&ok===V.rows.length)$('#vFb').innerHTML+=`<p style="color:var(--mute)">每個子網裡沒用到的位址加起來有 ${waste} 個，這是為了對齊 2 的次方，無法避免。</p>`;
+}
+$('#vNew').onclick=()=>{vGen();vRender()};
+$('#vCheck').onclick=()=>vCheck(false);
+$('#vShow').onclick=()=>vCheck(true);
+vGen();vRender();
+window.__s={gen,steps,ans:()=>cur&&cur.a,answer,V:()=>V,vCheck,n2ip};
+})();
+</script>
+<script src="../assets/nav.js"></script>
+</body>
+</html>
