@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>延伸：Socket 聊天程式（選修）</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+.doc{max-width:1100px}
+.opt{display:inline-block;font-size:13px;font-weight:800;padding:2px 10px;border-radius:999px;background:var(--zB);color:var(--amberInk);vertical-align:middle}
+.net{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;margin:0 0 4px}
+.node{font-weight:800;text-align:center;padding:8px 12px;border-radius:10px;background:var(--panel);line-height:1.25;font-size:15px}
+.node small{display:block;font:12px "JetBrains Mono",monospace;color:var(--mute);font-weight:400}
+.node.c{box-shadow:inset 0 -4px var(--blue)}
+.node.s{box-shadow:inset 0 -4px var(--amber)}
+.wire{position:relative;height:4px;background:var(--rule);border-radius:2px;min-width:40px}
+.dot{position:absolute;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:var(--red);font:700 11px/16px sans-serif;color:#fff;text-align:center}
+.dot.syn{background:var(--amber)}
+.dot.ack{background:var(--mute)}
+.dot.x{background:var(--ink);color:var(--bg)}
+.csay{margin:12px 0;padding:12px 14px;border-radius:10px;background:var(--panel);min-height:3.4em}
+.csay b{color:var(--red)}
+.tabs{display:flex;gap:6px;align-items:center;margin:0 0 10px;flex-wrap:wrap}
+.tabs span{font-size:14px;color:var(--mute);margin-right:4px}
+.tabs button{min-height:36px;padding:0 16px;border-radius:999px;border:1px solid var(--rule);background:var(--bg);font-weight:600}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:820px){.sides,.logs{grid-template-columns:1fr!important}}
+.side{border:1px solid var(--rule);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.side.c{border-top:4px solid var(--blue)}
+.side.s{border-top:4px solid var(--amber)}
+.side header{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--panel);flex-wrap:wrap}
+.side header b{font-size:15px}
+.side .st{flex:1;font:12px "JetBrains Mono",monospace;color:var(--mute);min-width:8em}
+.side .st.on{color:var(--ok)}
+.pbtn{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600}
+.pbtn.go{background:var(--red);border-color:var(--red);color:#fff}
+.pbtn:disabled{opacity:.4;cursor:default}
+pre.src{margin:0;background:#0b0e13;color:#c9d2de;font:12px/1.6 "JetBrains Mono",monospace;padding:8px 0;overflow-x:auto;counter-reset:ln}
+pre.src .ln{display:block;padding:0 10px 0 0;border-left:4px solid transparent;white-space:pre;min-height:1.6em}
+pre.src .ln::before{counter-increment:ln;content:counter(ln);display:inline-block;width:2.6em;padding-right:.8em;text-align:right;color:#4b5563}
+pre.src .ln.run{background:rgba(230,38,31,.32);border-left-color:#ff5a4f;color:#fff}
+pre.src .ln.wait{background:rgba(255,180,0,.2);border-left-color:#ffb400;color:#fff}
+pre.src .ln.wait::after{content:"  ⏸ 停在這裡等待";color:#ffcf5c;font-family:"Noto Sans TC",sans-serif}
+pre.src .ln.err{background:rgba(230,38,31,.5);border-left-color:#ff5a4f;color:#fff}
+.chat{height:180px;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--rule)}
+.bub{max-width:85%;padding:7px 11px;border-radius:14px;line-height:1.4;font-size:15px;word-break:break-word}
+.bub.me{align-self:flex-end;background:var(--blue);color:#fff;border-bottom-right-radius:4px}
+.bub.them{align-self:flex-start;background:var(--panel);border-bottom-left-radius:4px}
+.sys{align-self:center;font:12px "JetBrains Mono",monospace;color:var(--mute);text-align:center}
+.sys.bad{color:var(--red)}
+.side form{display:flex;gap:6px;padding:8px;border-top:1px solid var(--rule)}
+.side input{flex:1;min-width:0;font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--rule);border-radius:10px;background:var(--bg);color:var(--ink);min-height:40px}
+.side input:disabled{background:var(--panel)}
+.side input:not(:disabled){border-color:var(--amber);box-shadow:0 0 0 2px color-mix(in srgb,var(--amber) 35%,transparent)}
+.lose{display:flex;gap:8px;align-items:center;margin:12px 0 4px;font-size:15px}
+.lose input{width:20px;height:20px}
+.logs{display:grid;grid-template-columns:1.5fr 1fr;gap:12px;margin-top:10px}
+.logs h4{margin:0 0 6px;font-size:15px}
+.plog{height:240px;overflow-y:auto;border:1px solid var(--rule);border-radius:10px;padding:6px;font:12.5px/1.45 "JetBrains Mono",monospace}
+.plog .row{padding:5px 6px;border-radius:6px;border-left:4px solid var(--mute);margin-bottom:4px;background:var(--panel)}
+.plog .row.syn{border-left-color:var(--amber)}
+.plog .row.dat{border-left-color:var(--red)}
+.plog .row.lost{opacity:.55;text-decoration:line-through}
+.plog .fl{font-weight:600;color:var(--red)}
+.plog .row.syn .fl{color:var(--amberInk)}
+.plog .row.ack .fl{color:var(--mute)}
+.plog .dt{display:block;font-family:"Noto Sans TC",sans-serif}
+.plog .empty{color:var(--mute);padding:6px}
+#ns{font-size:12px;min-height:110px;margin:0;white-space:pre}
+.ctlrow{display:flex;justify-content:flex-end;margin-top:10px}
+</style>
+</head>
+<body data-root="../" data-page="intro/a6s.html">
+<main class="doc">
+  <p class="crumb">網際網路概論 · 單元 6 延伸 <span class="opt">選修</span></p>
+  <h1>Socket 聊天程式：邊看程式邊聊天</h1>
+  <p class="lead">上一單元說「IP + Port = socket」。這一單元在網頁上跑一個真正會動的聊天程式：你在對話框打字送出，旁邊的程式碼會亮起<b>現在執行到哪一行</b>，下面會列出底下跑了哪些封包。</p>
+
+  <div class="note"><b>這是選修單元。</b>CCNA 不考寫程式。不會寫程式的人只要玩模擬器、看懂封包就好；會寫程式的人可以把 Python 或 Java 版本複製回自己電腦執行。</div>
+
+  <div class="goal"><b>學習目標</b>
+    <ul>
+      <li>知道聊天程式就是「伺服器開 Port 等人連，用戶端連上去」</li>
+      <li>看懂每一行 socket 程式對應到哪些封包：三向交握、資料與 ACK、四次揮手</li>
+      <li>理解「阻塞」：程式停在 <code>accept</code>、<code>recv</code>、<code>input</code> 等待的意思</li>
+    </ul>
+  </div>
+
+  <h2>模擬器：一對一聊天</h2>
+  <p>小華在自己電腦上執行<b>伺服器程式</b>，小明執行<b>用戶端程式</b>去連小華。步驟：</p>
+  <ol>
+    <li>按右邊的「▶ 執行伺服器」。看程式停在哪一行。</li>
+    <li>按左邊的「▶ 執行用戶端」。看三向交握的封包。</li>
+    <li>輪流在<b>亮黃框</b>的對話框打字送出。輸入 <code>/quit</code> 結束聊天。</li>
+  </ol>
+  <p>想知道伺服器沒開時會發生什麼，可以<b>先按用戶端</b>試試。</p>
+
+  <div class="tool" id="sim">
+    <div class="tabs"><span>程式語言</span><button data-lang="py" aria-pressed="true">Python</button><button data-lang="java" aria-pressed="false">Java</button></div>
+    <div class="net">
+      <div class="node c">小明 · 用戶端<small>192.168.1.23</small></div>
+      <div class="wire" id="wire"></div>
+      <div class="node s">小華 · 伺服器<small>192.168.1.10:5000</small></div>
+    </div>
+    <p class="csay" id="say" aria-live="polite"></p>
+
+    <div class="sides">
+      <div class="side c">
+        <header><b>小明：用戶端程式</b><span class="st" id="st-c"></span><button class="pbtn go" id="run-c">▶ 執行用戶端</button></header>
+        <pre class="src" id="src-c"></pre>
+        <div class="chat" id="chat-c"></div>
+        <form id="f-c"><input id="in-c" autocomplete="off" maxlength="40"><button class="pbtn" id="sd-c">送出</button></form>
+      </div>
+      <div class="side s">
+        <header><b>小華：伺服器程式</b><span class="st" id="st-s"></span><button class="pbtn go" id="run-s">▶ 執行伺服器</button></header>
+        <pre class="src" id="src-s"></pre>
+        <div class="chat" id="chat-s"></div>
+        <form id="f-s"><input id="in-s" autocomplete="off" maxlength="40"><button class="pbtn" id="sd-s">送出</button></form>
+      </div>
+    </div>
+
+    <label class="lose"><input type="checkbox" id="lose"> 讓下一則訊息在路上遺失（看 TCP 怎麼重傳）</label>
+
+    <div class="logs">
+      <div><h4>封包紀錄</h4><div class="plog" id="plog"></div></div>
+      <div><h4>小華電腦上的 <code>netstat</code></h4><pre class="cmd" id="ns"></pre></div>
+    </div>
+    <div class="ctlrow"><button class="pbtn" id="rst">全部重來</button></div>
+  </div>
+
+  <h3>為什麼只能輪流講話？</h3>
+  <p>這個程式是<b>單執行緒</b>：一次只做一件事。小明送出訊息後，程式就停在 <code>recv</code> 等回覆，這時候沒辦法打字；小華那邊則停在 <code>input</code> 等人打字。這種「卡在一行等」叫做<b>阻塞（blocking）</b>，就像用對講機，一次只能一個人講。</p>
+  <p>真正的通訊軟體會用<b>多執行緒</b>或 <code>select</code>，讓「收訊息」和「打字」同時進行，也能讓伺服器同時服務很多人。這已經是程式設計的範圍，不影響網路的觀念：底下跑的封包是一樣的。</p>
+
+  <h3>程式碼和封包的對照</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>程式碼</th><th>網路上發生的事</th></tr></thead>
+    <tbody>
+      <tr><td><code>bind</code>、<code>listen</code></td><td>佔用 Port 5000，netstat 出現 <code>LISTENING</code>。還沒有任何封包。</td></tr>
+      <tr><td><code>connect</code> / <code>new Socket(...)</code></td><td>三向交握：<code>SYN</code> → <code>SYN, ACK</code> → <code>ACK</code>。用戶端的 Port 由系統隨機挑。</td></tr>
+      <tr><td><code>accept</code></td><td>不送封包，只是等三向交握完成，然後拿到這條連線。</td></tr>
+      <tr><td><code>sendall</code> / <code>println</code></td><td>送出帶資料的 <code>PSH, ACK</code>，對方回 <code>ACK</code>，ack = seq + len。</td></tr>
+      <tr><td><code>recv</code> / <code>readLine</code></td><td>不送封包，等資料到達。收到空的（或 null）表示對方送了 <code>FIN</code>。</td></tr>
+      <tr><td><code>close</code></td><td>送出 <code>FIN</code>，雙方各一次 FIN、各一次 ACK，叫做四次揮手。</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><b>中文字的 len 為什麼比較大？</b>程式用 UTF-8 編碼，一個中文字佔 3 個位元組，再加上結尾的換行符號 1 個位元組。所以送「你好」的 len 是 7。</div>
+
+  <div class="try">
+    <h3>動手試試：在自己電腦上跑</h3>
+    <p>在模擬器上方切到想要的語言，把兩段程式分別存成 <code>chat_server.py</code>、<code>chat_client.py</code>（Java 則是 <code>ChatServer.java</code>、<code>ChatClient.java</code>）。同一台電腦測試時，把用戶端的 <code>192.168.1.10</code> 改成 <code>127.0.0.1</code>。開兩個命令提示字元視窗：</p>
+<pre class="cmd"><b>C:\&gt; chcp 65001</b>              ← 中文變亂碼時先切成 UTF-8
+
+<b>C:\&gt; python chat_server.py</b>     ← 視窗 1：先開伺服器
+<b>C:\&gt; python chat_client.py</b>     ← 視窗 2：再開用戶端
+
+<b>C:\&gt; java ChatServer.java</b>      ← Java 11 以上可以直接執行 .java 檔
+<b>C:\&gt; java ChatClient.java</b></pre>
+    <p>連上之後，開第三個視窗看連線：</p>
+<pre class="cmd"><b>C:\&gt; netstat -an | findstr 5000</b>
+
+  TCP    0.0.0.0:5000           0.0.0.0:0              LISTENING
+  TCP    127.0.0.1:5000         127.0.0.1:53120        ESTABLISHED
+  TCP    127.0.0.1:53120        127.0.0.1:5000         ESTABLISHED</pre>
+    <p>同一條連線出現兩次：一次從伺服器看、一次從用戶端看。53120 是系統隨機給用戶端的 Port，你的數字會不一樣。以上是範例輸出。</p>
+    <p>兩個版本都是「一行一則訊息、UTF-8」，所以 <b>Python 伺服器可以配 Java 用戶端</b>，反過來也行。網路只認規則（協定），不管程式用什麼語言寫。想跟同一個 Wi‑Fi 的朋友聊，用 <code>ipconfig</code> 查伺服器那台的 IP 填進用戶端；連不上通常是 Windows 防火牆擋住了 Port 5000（單元 8）。</p>
+  </div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>伺服器：<code>bind</code> 佔 Port → <code>listen</code> → <code>accept</code> 等人連。</li>
+      <li>用戶端：<code>connect</code> 一行就完成三向交握；伺服器沒開會收到 <code>RST</code>，出現「連線被拒」。</li>
+      <li>每則訊息都有 seq / ack，遺失會由 TCP 自動重傳，程式不用管。</li>
+      <li><code>accept</code>、<code>recv</code>、<code>input</code> 都會阻塞；單執行緒程式只能輪流做事。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="2" data-e="三向交握只在 connect 時做一次，之後同一條連線上傳多少訊息都不用再握手。"><p>1. 小明連上後連續傳了 3 則訊息，總共做了幾次三向交握？</p><button>3 次，每則一次</button><button>6 次</button><button>1 次，只在 connect 時</button></div>
+    <div class="q" data-a="0" data-e="ack 表示「下一個我等這個號碼」，等於 seq + len = 1000 + 20。"><p>2. 小明送出 seq=1000、len=20 的資料，小華回的 ack 應該是多少？</p><button>1020</button><button>1001</button><button>20</button></div>
+    <div class="q" data-a="1" data-e="伺服器沒有在 Port 5000 LISTENING，對方的作業系統會直接回 RST，程式就出現連線被拒的錯誤。"><p>3. 伺服器程式還沒執行，用戶端就去 connect，會發生什麼？</p><button>程式一直卡住，永遠不會結束</button><button>收到 RST，出現「連線被拒」錯誤</button><button>連線成功，但訊息送不出去</button></div>
+  </div>
+</main>
+<script>
+(()=>{
+const $=s=>document.querySelector(s);
+/* 每行：[關鍵字（空白分隔）, 程式碼] */
+const CODE={
+py:{
+s:[
+['','import socket'],
+['',''],
+['create','srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)'],
+['bind','srv.bind(("0.0.0.0", 5000))'],
+['listen','srv.listen()'],
+['p1','print("等待連線…")'],
+['accept','conn, addr = srv.accept()'],
+['p2','print("連線進來：", addr)'],
+['',''],
+['loop','while True:'],
+['recv','    data = conn.recv(1024)'],
+['eof','    if not data:'],
+['brk','        break'],
+['print','    print("對方：", data.decode().strip())'],
+['input','    reply = input("你：")'],
+['send','    conn.sendall((reply + "\\n").encode())'],
+['',''],
+['close','conn.close()'],
+['close2','srv.close()']],
+c:[
+['','import socket'],
+['',''],
+['','HOST = "192.168.1.10"'],
+['create','s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)'],
+['connect','s.connect((HOST, 5000))'],
+['',''],
+['loop','while True:'],
+['input','    msg = input("你：")'],
+['quit','    if msg == "/quit":'],
+['brk','        break'],
+['send','    s.sendall((msg + "\\n").encode())'],
+['recv','    data = s.recv(1024)'],
+['print','    print("對方：", data.decode().strip())'],
+['',''],
+['close','s.close()']]
+},
+java:{
+s:[
+['','import java.io.*;'],
+['','import java.net.*;'],
+['','import java.util.Scanner;'],
+['',''],
+['','public class ChatServer {'],
+['','  public static void main(String[] args) throws IOException {'],
+['create bind listen','    ServerSocket server = new ServerSocket(5000);'],
+['p1','    System.out.println("等待連線…");'],
+['accept','    Socket s = server.accept();'],
+['p2','    System.out.println("連線進來：" + s.getRemoteSocketAddress());'],
+['io','    BufferedReader in = new BufferedReader('],
+['io','        new InputStreamReader(s.getInputStream(), "UTF-8"));'],
+['io','    PrintWriter out = new PrintWriter('],
+['io','        new OutputStreamWriter(s.getOutputStream(), "UTF-8"), true);'],
+['io','    Scanner kb = new Scanner(System.in, "UTF-8");'],
+['loop','    while (true) {'],
+['recv','      String line = in.readLine();'],
+['eof','      if (line == null)'],
+['brk','        break;'],
+['print','      System.out.println("對方：" + line);'],
+['input','      System.out.print("你：");'],
+['input','      String reply = kb.nextLine();'],
+['send','      out.println(reply);'],
+['','    }'],
+['close','    s.close();'],
+['close2','    server.close();'],
+['','  }'],
+['','}']],
+c:[
+['','import java.io.*;'],
+['','import java.net.*;'],
+['','import java.util.Scanner;'],
+['',''],
+['','public class ChatClient {'],
+['','  public static void main(String[] args) throws IOException {'],
+['create connect','    Socket s = new Socket("192.168.1.10", 5000);'],
+['io','    BufferedReader in = new BufferedReader('],
+['io','        new InputStreamReader(s.getInputStream(), "UTF-8"));'],
+['io','    PrintWriter out = new PrintWriter('],
+['io','        new OutputStreamWriter(s.getOutputStream(), "UTF-8"), true);'],
+['io','    Scanner kb = new Scanner(System.in, "UTF-8");'],
+['loop','    while (true) {'],
+['input','      System.out.print("你：");'],
+['input','      String msg = kb.nextLine();'],
+['quit','      if (msg.equals("/quit"))'],
+['brk','        break;'],
+['send','      out.println(msg);'],
+['recv','      String line = in.readLine();'],
+['print','      System.out.println("對方：" + line);'],
+['','    }'],
+['close','    s.close();'],
+['','  }'],
+['','}']]
+}};
+const FN={
+py:{accept:'srv.accept()',connect:'s.connect()',recv:'recv()',input:'input()',send:'sendall()',close:'close()',err:'ConnectionRefusedError: [WinError 10061] 無法連線，因為目標電腦拒絕連線。'},
+java:{accept:'server.accept()',connect:'new Socket(...)',recv:'in.readLine()',input:'kb.nextLine()',send:'out.println()',close:'s.close()',err:'java.net.ConnectException: Connection refused: connect'}
+};
+let lang='py';
+const f=k=>`<code>${FN[lang][k]}</code>`;
+
+const CLI={id:'c',name:'小明',ip:'192.168.1.23',port:null};
+const SRV={id:'s',name:'小華',ip:'192.168.1.10',port:5000};
+const P={c:{pc:'off',hl:null},s:{pc:'off',hl:null}};   /* pc：程式狀態；hl：目前亮的行 */
+let conn=null;            /* {cseq,sseq,sstate} */
+let listening=false;
+
+const enc=new TextEncoder();
+const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const slow=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait=ms=>new Promise(r=>setTimeout(r,slow?ms:Math.min(ms,100)));
+const plog=$('#plog'),sayEl=$('#say');
+let q=[],busy=false,n=0,gen=0;
+const say=h=>{sayEl.innerHTML=h};
+
+/* ---------- 程式碼顯示與高亮 ---------- */
+function render(side){
+  const pre=$('#src-'+side);
+  pre.innerHTML='';
+  for(const [k,t] of CODE[lang][side]){
+    const l=document.createElement('span');l.className='ln';l.dataset.k=k;l.textContent=t;pre.appendChild(l);
+  }
+  paint(side);
+}
+function paint(side){
+  const pre=$('#src-'+side),h=P[side].hl;
+  pre.querySelectorAll('.ln').forEach(l=>{
+    l.classList.remove('run','wait','err');
+    if(h&&l.dataset.k.split(' ').includes(h.k))l.classList.add(h.m);
+  });
+  const first=pre.querySelector('.ln.run,.ln.wait,.ln.err');
+  if(first){
+    const top=first.offsetTop-pre.clientHeight/3;
+    if(first.offsetTop<pre.scrollTop||first.offsetTop>pre.scrollTop+pre.clientHeight-20)pre.scrollTop=Math.max(0,top);
+  }
+}
+function hl(side,k,m){P[side].hl=k?{k,m}:null;paint(side)}
+function has(side,k){return CODE[lang][side].some(([kk])=>kk.split(' ').includes(k))}
+async function step(g,side,k,ms=650){alive(g);if(!has(side,k))return;hl(side,k,'run');await wait(ms);alive(g)}
+function block(side,k,pc){P[side].pc=pc;hl(side,k,'wait');sync()}
+
+/* ---------- 佇列 ---------- */
+function push(fn){q.push(fn);if(!busy)run()}
+async function run(){
+  busy=true;sync();const g=gen;
+  while(q.length&&g===gen){try{await q.shift()(g)}catch(e){if(e!=='stop')throw e}}
+  if(g===gen){busy=false;sync()}
+}
+function alive(g){if(g!==gen)throw 'stop'}
+
+/* ---------- 封包動畫與紀錄 ---------- */
+function fly(up,lost,cls){
+  const w=$('#wire'),d=document.createElement('i');
+  d.className='dot '+cls;
+  d.style.left=up?'0%':'100%';
+  w.appendChild(d);d.getBoundingClientRect();
+  const t=slow?(lost?350:600):60;
+  d.style.transition=`left ${t}ms linear`;
+  d.style.left=lost?'50%':(up?'100%':'0%');
+  return wait(t+20).then(()=>{
+    if(!lost){d.remove();return}
+    d.classList.add('x');d.textContent='✕';
+    return wait(700).then(()=>d.remove());
+  });
+}
+const addr=x=>`${x.ip}:${x.port}`;
+async function pkt(g,up,o){   /* up = 小明 → 小華 */
+  alive(g);
+  const from=up?CLI:SRV,to=up?SRV:CLI;
+  const cls=/SYN|FIN|RST/.test(o.flags)?'syn':o.len?'dat':'ack';
+  if(o.note)say(o.note);
+  await fly(up,o.lost,cls);alive(g);
+  n++;
+  const r=document.createElement('div');
+  r.className='row '+cls+(o.lost?' lost':'');
+  r.innerHTML=`${n}. ${from.name} ${addr(from)} → ${to.name} ${addr(to)}<br><span class="fl">${o.flags}</span>　seq=${o.seq}${o.flags.includes('ACK')?` ack=${o.ack}`:''}${o.len?` len=${o.len}`:''}${o.lost?'　<b>（遺失）</b>':''}${o.data!=null?`<span class="dt">內容：${esc(o.data)}</span>`:''}`;
+  plog.querySelector('.empty')?.remove();
+  plog.appendChild(r);plog.scrollTop=plog.scrollHeight;
+  await wait(450);alive(g);
+}
+
+/* ---------- 畫面 ---------- */
+function out(side,kind,text){
+  const b=document.createElement('div');
+  b.className=kind.startsWith('sys')?kind:'bub '+kind;
+  b.textContent=text;
+  const ch=$('#chat-'+side);ch.appendChild(b);ch.scrollTop=ch.scrollHeight;
+}
+function netstat(){
+  const pad=(s,k)=>s.padEnd(k);
+  let t='協定  本機位址            外部位址              狀態\n';
+  if(listening)t+=`TCP   ${pad('0.0.0.0:5000',20)}${pad('0.0.0.0:0',22)}LISTENING\n`;
+  if(conn&&conn.sstate)t+=`TCP   ${pad(addr(SRV),20)}${pad(addr(CLI),22)}${conn.sstate}\n`;
+  if(!listening&&!(conn&&conn.sstate))t+='（沒有跟 Port 5000 有關的連線）';
+  $('#ns').textContent=t;
+}
+const ST={off:'未執行',busy:'執行中…',accept:`等待連線`,recv:'等待對方訊息',input:'等你輸入',done:'程式已結束'};
+function sync(){
+  for(const side of ['c','s']){
+    const p=P[side],st=$('#st-'+side),btn=$('#run-'+side),inp=$('#in-'+side),sd=$('#sd-'+side);
+    st.textContent=ST[p.pc]||'';
+    st.classList.toggle('on',p.pc==='input');
+    btn.disabled=busy||!(p.pc==='off'||p.pc==='done');
+    btn.textContent=p.pc==='done'?'▶ 再執行一次':(side==='c'?'▶ 執行用戶端':'▶ 執行伺服器');
+    const can=!busy&&p.pc==='input';
+    inp.disabled=!can;sd.disabled=!can;
+    inp.placeholder=can?(side==='c'?'輸入訊息，或 /quit 結束':'輸入回覆…'):(p.pc==='recv'?'等對方傳訊息中…':'程式現在沒有在等你輸入');
+  }
+}
+
+/* ---------- 伺服器 ---------- */
+async function startServer(g){
+  P.s.pc='busy';sync();$('#chat-s').innerHTML='';
+  say(`伺服器程式開始執行。先建立一個 TCP socket（<code>SOCK_STREAM</code> 就是 TCP）。`);
+  await step(g,'s','create');
+  say(`<b>bind</b>：跟作業系統說「Port 5000 給我用」。`);
+  await step(g,'s','bind');
+  listening=true;netstat();
+  say(`<b>listen</b>：開始接受連線。看右下角 netstat，出現了 <code>LISTENING</code>。到這裡還沒有任何封包。`);
+  await step(g,'s','listen',900);
+  await step(g,'s','p1',300);out('s','sys','等待連線…');
+  block('s','accept','accept');
+  say(`伺服器停在 ${f('accept')}：程式<b>卡在這一行</b>，直到有人連進來。現在按左邊「▶ 執行用戶端」。`);
+}
+
+/* ---------- 用戶端 ---------- */
+async function startClient(g){
+  P.c.pc='busy';sync();$('#chat-c').innerHTML='';
+  CLI.port=rnd(49152,65535);
+  await step(g,'c','create',400);
+  hl('c','connect','run');
+  const cseq=rnd(1000,4999);
+  if(P.s.pc!=='accept'){
+    await pkt(g,true,{flags:'SYN',seq:cseq,note:`用戶端執行 ${f('connect')}，送出 SYN 到 Port 5000…`});
+    await pkt(g,false,{flags:'RST, ACK',seq:0,ack:cseq+1,note:`小華的電腦上<b>沒有程式在 Port 5000 等待</b>，作業系統直接回 <b>RST</b>（拒絕）。`});
+    hl('c','connect','err');
+    out('c','sys bad',FN[lang].err);
+    P.c.pc='off';sync();
+    say(`連線被拒，用戶端程式因為錯誤結束。這就是「伺服器沒開」時你會看到的錯誤。先按右邊「▶ 執行伺服器」，再試一次。`);
+    return;
+  }
+  conn={cseq,sseq:rnd(5000,9999),sstate:null};
+  await pkt(g,true,{flags:'SYN',seq:conn.cseq,note:`<b>第 1 次握手 SYN</b>：${f('connect')} 開始連線。系統隨機給小明一個 Port <code>${CLI.port}</code>，起始序號 ${conn.cseq}。`});
+  conn.sstate='SYN_RECEIVED';netstat();
+  await pkt(g,false,{flags:'SYN, ACK',seq:conn.sseq,ack:conn.cseq+1,note:`<b>第 2 次握手 SYN-ACK</b>：小華的作業系統回應「收到，下一個我等 ${conn.cseq+1}」。注意：這是<b>作業系統</b>自動做的，伺服器程式還卡在 ${f('accept')}。`});
+  await pkt(g,true,{flags:'ACK',seq:conn.cseq+1,ack:conn.sseq+1,note:`<b>第 3 次握手 ACK</b>：連線建立！雙方的 netstat 都變成 <code>ESTABLISHED</code>。`});
+  conn.cseq++;conn.sseq++;conn.sstate='ESTABLISHED';netstat();
+  say(`三向交握完成，用戶端的 ${f('connect')} 結束；伺服器的 ${f('accept')} 也終於<b>回傳</b>，拿到這條連線。`);
+  hl('c',null);
+  await step(g,'s','accept',600);
+  await step(g,'s','p2',400);out('s','sys',`連線進來： ('${CLI.ip}', ${CLI.port})`);
+  await step(g,'c','io',350);await step(g,'s','io',350);
+  await step(g,'s','loop',300);
+  block('s','recv','recv');
+  await step(g,'c','loop',300);
+  block('c','input','input');
+  say(`現在小華停在 ${f('recv')} 等訊息，小明停在 ${f('input')} 等你打字。在<b>小明的對話框</b>輸入訊息送出吧。`);
+}
+
+/* ---------- 傳資料（共用） ---------- */
+async function sendData(g,up,text){
+  const line=text,len=enc.encode(line+'\n').length;
+  const me=up?'c':'s',you=up?'s':'c';
+  const seq=up?conn.cseq:conn.sseq,ack=up?conn.sseq:conn.cseq;
+  say(`${f('send')}：把「${esc(text)}」轉成 UTF-8 位元組交給 TCP。len = ${len} 個位元組。`);
+  await step(g,me,'send',600);
+  /* 伺服器送完會回到迴圈頂端再 recv；用戶端送完往下一行 recv */
+  if(!up)await step(g,'s','loop',300);
+  block(me,'recv','recv');
+  if($('#lose').checked){
+    $('#lose').checked=false;
+    await pkt(g,up,{flags:'PSH, ACK',seq,ack,len,data:line,lost:true,note:`資料封包在路上<b>遺失</b>了（訊號不好、路由器太忙都可能）…`});
+    say(`一直沒收到 ACK，TCP 判定逾時，<b>用同一個 seq 自動重傳</b>。看程式碼：程式完全不知道這件事，還是停在原本那一行。`);
+    await wait(1400);alive(g);
+  }
+  await pkt(g,up,{flags:'PSH, ACK',seq,ack,len,data:line,note:`資料封包出發：${up?'小明 → 小華':'小華 → 小明'}，seq=${seq}，len=${len}。`});
+  if(up)conn.cseq+=len;else conn.sseq+=len;
+  const nack=up?conn.cseq:conn.sseq;
+  await pkt(g,!up,{flags:'ACK',seq:up?conn.sseq:conn.cseq,ack:nack,note:`對方的作業系統回 <b>ACK</b>：「收到了，下一個我等 ${nack}」（${seq} + ${len}）。`});
+  say(`資料到了，${up?'小華':'小明'}的 ${f('recv')} <b>回傳</b>，程式繼續往下跑。`);
+  await step(g,you,'recv',500);
+  if(up){await step(g,you,'eof',350)}
+  await step(g,you,'print',500);out(you,'them',text);
+  if(up){
+    block('s','input','input');
+    say(`小華的程式停在 ${f('input')} 等人打字；小明停在 ${f('recv')} 等回覆。換<b>小華</b>回話。`);
+  }else{
+    await step(g,'c','loop',300);
+    block('c','input','input');
+    say(`回到迴圈開頭，小明又停在 ${f('input')}；小華回到 ${f('recv')} 等下一則。繼續聊，或在小明那邊輸入 <code>/quit</code> 結束。`);
+  }
+}
+
+/* ---------- 結束 ---------- */
+async function quit(g){
+  await step(g,'c','quit',500);
+  await step(g,'c','brk',400);
+  say(`小明輸入 /quit，跳出迴圈，執行 ${f('close')}。`);
+  hl('c','close','run');
+  await pkt(g,true,{flags:'FIN, ACK',seq:conn.cseq,ack:conn.sseq,note:`${f('close')} 送出 <b>FIN</b>：「我沒有要再傳了。」`});
+  conn.sstate='CLOSE_WAIT';netstat();
+  await pkt(g,false,{flags:'ACK',seq:conn.sseq,ack:conn.cseq+1,note:`小華的作業系統回 ACK。netstat 變成 <code>CLOSE_WAIT</code>：等伺服器程式自己也關閉。`});
+  hl('c',null);P.c.pc='done';out('c','sys','程式已結束');sync();
+  say(`小華的 ${f('recv')} 收到 FIN，回傳<b>空的資料</b>（Java 是 <code>null</code>），代表對方離開了。`);
+  await step(g,'s','recv',500);
+  await step(g,'s','eof',500);
+  await step(g,'s','brk',400);
+  hl('s','close','run');
+  await pkt(g,false,{flags:'FIN, ACK',seq:conn.sseq,ack:conn.cseq+1,note:`伺服器也執行 ${f('close')}，送出自己的 <b>FIN</b>。`});
+  conn.sstate='LAST_ACK';netstat();
+  await pkt(g,true,{flags:'ACK',seq:conn.cseq+1,ack:conn.sseq+1,note:`小明回最後一個 ACK。四次揮手完成，連線關閉。小明那邊會短暫停在 <code>TIME_WAIT</code>，防止遲到的封包搞混。`});
+  conn=null;netstat();
+  await step(g,'s','close2',500);
+  listening=false;netstat();
+  hl('s',null);P.s.pc='done';out('s','sys','程式已結束');
+  say(`<code>${lang==='py'?'srv.close()':'server.close()'}</code> 釋放 Port 5000，LISTENING 也消失了。兩個程式都結束。按「▶ 再執行一次」可以重來，也可以切換到另一種語言看看。`);
+}
+
+/* ---------- 事件 ---------- */
+$('#run-s').onclick=()=>push(startServer);
+$('#run-c').onclick=()=>push(startClient);
+$('#f-c').onsubmit=e=>{
+  e.preventDefault();
+  const inp=$('#in-c'),t=inp.value.trim();
+  if(!t||busy||P.c.pc!=='input')return;
+  inp.value='';
+  if(t==='/quit'){out('c','sys','/quit');push(quit);return}
+  out('c','me',t);P.c.pc='busy';
+  push(g=>sendData(g,true,t));
+};
+$('#f-s').onsubmit=e=>{
+  e.preventDefault();
+  const inp=$('#in-s'),t=inp.value.trim();
+  if(!t||busy||P.s.pc!=='input')return;
+  inp.value='';out('s','me',t);P.s.pc='busy';
+  push(g=>sendData(g,false,t));
+};
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+  lang=b.dataset.lang;
+  document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  render('c');render('s');
+});
+function resetAll(){
+  gen++;q=[];busy=false;n=0;conn=null;listening=false;CLI.port=null;
+  for(const side of ['c','s']){P[side]={pc:'off',hl:null};$('#chat-'+side).innerHTML='';render(side)}
+  document.querySelectorAll('#wire .dot').forEach(d=>d.remove());
+  plog.innerHTML='<div class="empty">還沒有封包。</div>';
+  $('#lose').checked=false;
+  say('按右邊小華的「<b>▶ 執行伺服器</b>」開始。（或先按用戶端，看看伺服器沒開會怎樣）');
+  netstat();sync();
+}
+$('#rst').onclick=resetAll;
+resetAll();
+})();
+</script>
+<script src="../assets/nav.js"></script>
+</body>
+</html>

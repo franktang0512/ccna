@@ -8,6 +8,7 @@ const MENU=[
   ['intro/a4.html','4. IP 位址'],
   ['intro/a5.html','5. 路由、閘道與 NAT'],
   ['intro/a6.html','6. TCP、UDP 與連接埠'],
+  ['intro/a6s.html','6+ 選修：Socket 聊天程式'],
   ['intro/a7.html','7. DNS、DHCP 與網頁'],
   ['intro/a8.html','8. 網路安全基礎']
  ]],
