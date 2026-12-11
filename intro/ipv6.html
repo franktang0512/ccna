@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>12. IPv6 入門</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+.doc{max-width:1000px}
+.pbtn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600}
+.pbtn.go{background:var(--red);border-color:var(--red);color:#fff}
+.pbtn.y{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 16%,var(--bg))}
+.pbtn.n{border-color:var(--red);background:color-mix(in srgb,var(--red) 12%,var(--bg))}
+.pbtn:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.big{font:15px/1.8 "JetBrains Mono",monospace;overflow-x:auto;white-space:nowrap}
+.big .g{display:inline-block;padding:0 3px;border-radius:4px}
+.big .z{background:color-mix(in srgb,var(--amber) 35%,transparent)}
+.big .cut{color:var(--mute);text-decoration:line-through}
+.big .p{color:var(--blue);font-weight:600}
+.big .s{color:var(--ok);font-weight:600}
+.big .i{color:var(--amberInk);font-weight:600}
+.stp{margin-top:10px;padding:12px 14px;border-radius:10px;background:var(--panel)}
+.stp ol{margin:4px 0 0;padding-left:1.4em}
+.stp li{margin:6px 0}
+.err{color:var(--red);font-weight:600}
+.ansrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.ansrow input{font:16px "JetBrains Mono",monospace;padding:8px 12px;border:2px solid var(--rule);border-radius:10px;background:var(--bg);color:var(--ink);min-height:48px;flex:1;min-width:14em}
+.qbox{margin-top:12px;padding:16px;border-radius:12px;background:var(--panel)}
+.qbox .qt{font-size:18px;font-weight:700;line-height:1.6;word-break:break-all}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(12em,1fr));gap:8px;margin-top:12px}
+.verdict{font-weight:800}
+.verdict.y{color:var(--ok)}.verdict.n{color:var(--red)}
+.score{font-size:14px;color:var(--mute);margin-top:10px}
+.struct{display:flex;border-radius:10px;overflow:hidden;margin:10px 0;font:13px "JetBrains Mono",monospace;color:#fff;text-align:center}
+.struct div{padding:10px 6px}
+.struct small{display:block;font-family:"Noto Sans TC",sans-serif;opacity:.9}
+</style>
+</head>
+<body data-root="../" data-page="intro/ipv6.html">
+<main class="doc">
+  <p class="crumb">網際網路概論 · 單元 12</p>
+  <h1>IPv6 入門</h1>
+  <p class="lead">IPv4 只有大約 43 億個位址，2011 年就分配完了，現在靠 NAT 撐著。IPv6 用 128 位元，位址多到地球上每一粒沙都分得到。你的手機、家裡的寬頻很可能早就在用 IPv6 了。這一單元教你看懂、寫對 IPv6 位址。</p>
+
+  <div class="goal"><b>學習目標</b>
+    <ul>
+      <li>看懂 IPv6 位址的格式，會縮寫和展開</li>
+      <li>分辨常見的位址類型：全球單播、鏈路本地、多播</li>
+      <li>理解 /64、EUI-64，以及電腦怎麼用 SLAAC 自己產生位址</li>
+      <li>說得出 IPv4 和 IPv6 最大的差別</li>
+    </ul>
+  </div>
+
+  <h2>一、長什麼樣子</h2>
+  <p>IPv6 位址是 128 位元，寫成 <b>8 組、每組 4 個十六進位數字</b>，用冒號隔開：</p>
+  <pre class="cmd">2001:0db8:0000:0000:0000:ff00:0042:8329</pre>
+  <p>十六進位用 0～9 和 a～f（不分大小寫，但慣例寫小寫）。每一組 4 個字 = 16 位元，8 組 = 128 位元。</p>
+
+  <h3>縮寫的兩條規則</h3>
+  <ol>
+    <li><b>每一組前面的 0 可以省略：</b><code>0db8</code> → <code>db8</code>、<code>0042</code> → <code>42</code>、<code>0000</code> → <code>0</code>。只能省「前面」的 0，<code>ff00</code> 不能變成 <code>ff</code>。</li>
+    <li><b>連續好幾組都是 0，可以換成 <code>::</code>，但整個位址只能用一次。</b>如果有兩段連續的 0，壓縮比較長的那段；一樣長就壓前面那段。</li>
+  </ol>
+  <pre class="cmd">2001:0db8:0000:0000:0000:ff00:0042:8329
+→ 2001:db8:0:0:0:ff00:42:8329      ← 規則 1
+→ 2001:db8::ff00:42:8329           ← 規則 2</pre>
+  <div class="note"><b>為什麼 <code>::</code> 只能用一次？</b>電腦展開時要算「<code>::</code> 代表幾組 0」：總共要 8 組，扣掉看得到的幾組，剩下的就是 <code>::</code>。如果出現兩次，就不知道各自代表幾組了。</div>
+
+  <h3>小工具：縮寫與展開</h3>
+  <p>輸入任何寫法的 IPv6 位址，看它一步一步縮寫、展開。故意打錯（例如用兩次 <code>::</code>）看看會怎樣：</p>
+  <div class="tool">
+    <div class="ansrow" style="margin-top:0"><input id="tIn" value="2001:0db8:0000:0000:0000:ff00:0042:8329" spellcheck="false" aria-label="IPv6 位址"></div>
+    <div class="row" style="margin-top:8px">
+      <button class="pbtn" data-ex="fe80:0000:0000:0000:0202:b3ff:fe1e:8329">鏈路本地</button>
+      <button class="pbtn" data-ex="2001:db8:0:0:1:0:0:1">兩段 0</button>
+      <button class="pbtn" data-ex="::1">::1</button>
+      <button class="pbtn" data-ex="2001:db8::1::1">錯誤：兩個 ::</button>
+    </div>
+    <div class="stp" id="tOut"></div>
+  </div>
+
+  <h2>二、位址的結構：/64</h2>
+  <p>IPv6 一樣用「前綴長度」表示網路部分，但一般的網段<b>固定用 /64</b>：前 64 位元是網路，後 64 位元是主機（叫做<b>介面 ID</b>）。一個 /64 網段可以放 1,800 京台主機，所以 IPv6 不用像 IPv4 那樣斤斤計較子網切割。</p>
+  <div class="struct">
+    <div style="flex:48;background:var(--blue)">2001:db8:abcd<small>全球路由前綴 /48（ISP 給公司）</small></div>
+    <div style="flex:16;background:var(--ok)">0012<small>子網 ID（16 位元）</small></div>
+    <div style="flex:64;background:#b26a00">0000:0000:0000:0001<small>介面 ID（64 位元）</small></div>
+  </div>
+  <p>公司通常從 ISP 拿到一個 <b>/48</b>，第 49～64 位元的 16 位元可以自己切，等於有 <b>65,536 個 /64 網段</b>可以用。例如：業務部 <code>2001:db8:abcd:10::/64</code>、研發部 <code>2001:db8:abcd:20::/64</code>。</p>
+
+  <h2>三、位址類型</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>類型</th><th>開頭</th><th>範例</th><th>用途</th><th>像 IPv4 的</th></tr></thead>
+    <tbody>
+      <tr><td><b>全球單播</b>（GUA）</td><td><code>2000::/3</code>（2 或 3 開頭）</td><td><code>2001:db8:abcd:10::25</code></td><td>網際網路上獨一無二，可以直接上網</td><td>公有 IP</td></tr>
+      <tr><td><b>鏈路本地</b>（Link-Local）</td><td><code>fe80::/10</code></td><td><code>fe80::202:b3ff:fe1e:8329</code></td><td>只在同一條線路上有效，<b>每張網卡開機就自動有</b>，路由器不會轉送</td><td>有點像 169.254</td></tr>
+      <tr><td><b>唯一本地</b>（ULA）</td><td><code>fc00::/7</code>（實務上是 fd 開頭）</td><td><code>fd12:3456:789a:1::10</code></td><td>公司內部用，不上網際網路</td><td>私有 IP</td></tr>
+      <tr><td><b>多播</b>（Multicast）</td><td><code>ff00::/8</code></td><td><code>ff02::1</code> 所有節點、<code>ff02::2</code> 所有路由器</td><td>一對多</td><td>多播／取代廣播</td></tr>
+      <tr><td>迴路</td><td><code>::1/128</code></td><td><code>::1</code></td><td>自己</td><td>127.0.0.1</td></tr>
+      <tr><td>未指定</td><td><code>::/128</code></td><td><code>::</code></td><td>還沒有位址時的來源</td><td>0.0.0.0</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><b>IPv6 沒有廣播。</b>IPv4 的 ARP 用廣播叫全網段的人，IPv6 改用 <b>NDP（鄰居探索協定）</b>，送到特定的多播位址，只有相關的主機會處理，比較有效率。文件和教材裡常看到的 <code>2001:db8::/32</code> 是保留給範例用的位址，就像 IPv4 的 192.0.2.0/24。</div>
+
+  <h2>四、電腦怎麼自己產生位址：SLAAC</h2>
+  <p>IPv4 要靠 DHCP 才拿得到位址。IPv6 的電腦可以用 <b>SLAAC（無狀態自動設定）</b>自己生一個：路由器告訴它網段前綴，它自己補上後 64 位元。按「下一步」：</p>
+  <div class="stepper reveal">
+    <div class="seq">
+      <div class="who a">筆電<br><small>剛接上網路</small></div><div></div><div class="who b">路由器<br><small>fe80::1</small></div>
+      <div class="step" data-say="網卡一啟用，就先自己做出一個<b>鏈路本地位址</b> fe80::…，可以在這條線路上講話了。"><div class="side-note">產生 fe80::a8bb:ccff:fe00:1</div><div></div><div></div></div>
+      <div class="step" data-say="<b>RS（Router Solicitation）</b>：送到 ff02::2（所有路由器），問「這裡有路由器嗎？網段是什麼？」"><div></div><div class="ar r">RS → ff02::2</div><div></div></div>
+      <div class="step" data-say="<b>RA（Router Advertisement）</b>：路由器回答「網段前綴是 2001:db8:abcd:10::/64，預設閘道就是我」。路由器平常也會定期主動送 RA。"><div></div><div class="ar l">RA：前綴 2001:db8:abcd:10::/64</div><div></div></div>
+      <div class="step" data-say="筆電用<b>前綴 + 自己產生的介面 ID</b> 組成完整位址。介面 ID 可以用 EUI-64（從 MAC 算）或隨機產生（Windows、手機預設用隨機，比較保護隱私）。"><div class="side-note">2001:db8:abcd:10:a8bb:ccff:fe00:1</div><div></div><div></div></div>
+      <div class="step" data-say="<b>DAD（重複位址偵測）</b>：用 NDP 問一聲「有人在用這個位址嗎？」沒人回答就開始使用。整個過程不需要 DHCP 伺服器。"><div></div><div class="ar r">NS：有人用這個位址嗎？</div><div></div></div>
+    </div>
+  </div>
+  <div class="scroll"><table>
+    <thead><tr><th>方式</th><th>位址從哪來</th><th>DNS 從哪來</th></tr></thead>
+    <tbody>
+      <tr><td>SLAAC</td><td>自己用 RA 的前綴產生</td><td>RA 也可以帶（RDNSS）</td></tr>
+      <tr><td>SLAAC + 無狀態 DHCPv6</td><td>自己產生</td><td>DHCPv6 伺服器</td></tr>
+      <tr><td>有狀態 DHCPv6</td><td>DHCPv6 伺服器發</td><td>DHCPv6 伺服器</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>小工具：EUI-64，用 MAC 算介面 ID</h3>
+  <p>CCNA 考試很愛考這題。三個步驟：從中間切開塞進 <code>FFFE</code>，再把第一個位元組的<b>第 7 個位元反過來</b>。</p>
+  <div class="tool">
+    <div class="ansrow" style="margin-top:0"><input id="eMac" value="00:1A:2B:3C:4D:5E" spellcheck="false" aria-label="MAC 位址"><input id="ePre" value="2001:db8:abcd:10::/64" spellcheck="false" aria-label="網段前綴"></div>
+    <div class="stp" id="eOut"></div>
+  </div>
+
+  <h2>五、練習</h2>
+  <div class="tool">
+    <div class="row"><button class="pbtn go" id="qNew">下一題</button><span class="score" id="qScore"></span></div>
+    <div class="qbox">
+      <div class="qt" id="qText"></div>
+      <form class="ansrow" id="qForm"><input id="qIn" autocomplete="off" spellcheck="false" aria-label="你的答案"><button class="pbtn go">對答案</button></form>
+      <div class="opts" id="qOpts"></div>
+      <div id="qFb"></div>
+    </div>
+  </div>
+
+  <h2>六、IPv4 和 IPv6 比較</h2>
+  <div class="scroll"><table>
+    <thead><tr><th></th><th>IPv4</th><th>IPv6</th></tr></thead>
+    <tbody>
+      <tr><td>長度</td><td>32 位元，約 43 億個</td><td>128 位元，3.4 × 10<sup>38</sup> 個</td></tr>
+      <tr><td>寫法</td><td>十進位，點分 4 段</td><td>十六進位，冒號分 8 組，可以縮寫</td></tr>
+      <tr><td>找鄰居的 MAC</td><td>ARP（廣播）</td><td>NDP（多播）</td></tr>
+      <tr><td>廣播</td><td>有</td><td><b>沒有</b>，改用多播</td></tr>
+      <tr><td>自動拿位址</td><td>DHCP</td><td>SLAAC 或 DHCPv6</td></tr>
+      <tr><td>NAT</td><td>幾乎一定要</td><td>通常不需要，位址夠用</td></tr>
+      <tr><td>一張網卡的位址數</td><td>通常一個</td><td>同時有好幾個（鏈路本地 + 全球單播 + 臨時位址）</td></tr>
+    </tbody>
+  </table></div>
+  <p>現在多數網路是<b>雙堆疊（Dual Stack）</b>：IPv4 和 IPv6 同時開著，能走 IPv6 就走 IPv6。路由器上的設定之後在 IPv6 實作會練，先看一眼長什麼樣子：</p>
+  <pre class="cmd">R1(config)# <b>ipv6 unicast-routing</b>                         ← 讓路由器轉送 IPv6
+R1(config)# <b>interface g0/0</b>
+R1(config-if)# <b>ipv6 address 2001:db8:abcd:10::1/64</b>
+R1(config-if)# <b>ipv6 address fe80::1 link-local</b>           ← 自己指定好記的鏈路本地</pre>
+
+  <div class="try">
+    <h3>動手試試：看看你的電腦有沒有 IPv6</h3>
+<pre class="cmd"><b>C:\&gt; ipconfig</b>
+   Link-local IPv6 Address . . . . . : fe80::4c1a:9b2e:73d1:5a0f%12
+   IPv6 Address. . . . . . . . . . . : 2001:b011:4006:1a2b::1f3
+   Temporary IPv6 Address. . . . . . : 2001:b011:4006:1a2b:6d5e:2c11:9f0a:3b7e
+   IPv4 Address. . . . . . . . . . . : 192.168.1.23
+
+<b>C:\&gt; ping -6 ::1</b>                         ← 測試自己的 IPv6
+<b>C:\&gt; ping -6 www.google.com</b>              ← 有全球單播位址才會通</pre>
+    <p>幾乎每台電腦都會有 <code>fe80::</code> 開頭的鏈路本地位址，後面的 <code>%12</code> 是網卡編號，因為每張網卡都有自己的 fe80 網段。如果有 <code>2001</code> 或 <code>240</code> 開頭的位址，代表你的 ISP 已經給你 IPv6 了。Linux 用 <code>ip -6 addr</code> 看。以上是範例輸出。</p>
+  </div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>128 位元，8 組十六進位；縮寫：去掉每組前面的 0，連續的 0 用 <code>::</code>，只能一次。</li>
+      <li>2000::/3 全球單播、fe80::/10 鏈路本地、fd 開頭唯一本地、ff 開頭多播、::1 迴路。</li>
+      <li>一般網段固定 /64；SLAAC 用 RA 給的前綴 + 自己產生的介面 ID。</li>
+      <li>EUI-64：MAC 中間塞 FFFE，第一個位元組的第 7 個位元反轉。</li>
+      <li>IPv6 沒有廣播，ARP 換成 NDP。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="1" data-e="2001:db8:0:0:1:0:0:1 有兩段連續的 0，一樣長時壓前面那段。2001:db8::1:0:0:1 正確；用兩個 :: 是錯的。"><p>1. 2001:0db8:0000:0000:0001:0000:0000:0001 最正確的縮寫是？</p><button>2001:db8::1::1</button><button>2001:db8::1:0:0:1</button><button>2001:db8:0:0:1::1</button></div>
+    <div class="q" data-a="2" data-e="fe80::/10 是鏈路本地位址，每張啟用 IPv6 的網卡都會自動產生，只在同一條線路上有效。"><p>2. fe80:: 開頭的位址是什麼？</p><button>全球單播，可以上網</button><button>多播位址</button><button>鏈路本地，路由器不會轉送</button></div>
+    <div class="q" data-a="0" data-e="IPv6 沒有廣播，用 NDP 搭配多播取代 ARP 的功能。"><p>3. IPv6 用什麼取代 IPv4 的 ARP？</p><button>NDP（鄰居探索）</button><button>DHCPv6</button><button>廣播</button></div>
+    <div class="q" data-a="1" data-e="SLAAC 用路由器 RA 裡的前綴，加上自己產生的介面 ID，不需要 DHCP 伺服器。"><p>4. 用 SLAAC 時，電腦的網段前綴是從哪裡得到的？</p><button>DHCP 伺服器</button><button>路由器送的 RA</button><button>從自己的 MAC 算出來</button></div>
+  </div>
+</main>
+<script>
+(()=>{
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+
+/* ---------- 解析 ---------- */
+function parse(s){
+ s=String(s).trim().toLowerCase().replace(/\/\d+$/,'');
+ if(!s)return{err:'請輸入位址。'};
+ if(/[^0-9a-f:]/.test(s))return{err:`出現了不合法的字元「${esc(s.match(/[^0-9a-f:]/)[0])}」。IPv6 只能用 0～9、a～f 和冒號。`};
+ const dc=s.split('::').length-1;
+ if(dc>1)return{err:'<code>::</code> 出現了不只一次。電腦沒辦法知道每個 <code>::</code> 各代表幾組 0，所以整個位址只能用一次。'};
+ if(/:::/.test(s))return{err:'出現了三個冒號，不合法。'};
+ const part=x=>x===''?[]:x.split(':');
+ let L,R;
+ if(dc===1){[L,R]=s.split('::').map(part)}else{L=part(s);R=null}
+ for(const g of [...L,...(R||[])]){
+  if(g==='')return{err:'有一組是空的（單獨的冒號開頭或結尾），只有 <code>::</code> 可以代表省略。'};
+  if(g.length>4)return{err:`「${esc(g)}」超過 4 個字。每一組最多 4 個十六進位數字。`};
+ }
+ if(R===null){if(L.length!==8)return{err:`只有 ${L.length} 組。沒有 <code>::</code> 的話必須剛好 8 組。`};return{g:L.map(x=>x.padStart(4,'0')),dc:0}}
+ const miss=8-L.length-R.length;
+ if(miss<1)return{err:'用了 <code>::</code> 但已經有 8 組了，<code>::</code> 至少要代表 1 組 0。'};
+ return{g:[...L,...Array(miss).fill('0000'),...R].map(x=>x.padStart(4,'0')),miss,L:L.length};
+}
+function strip(g){return g.map(x=>x.replace(/^0+(?=.)/,''))}
+function zrun(g){let best=null,i=0;while(i<8){if(g[i]==='0000'){let j=i;while(j<8&&g[j]==='0000')j++;if(j-i>=2&&(!best||j-i>best[1]-best[0]))best=[i,j];i=j}else i++}return best}
+function shorten(g){
+ const s=strip(g),r=zrun(g);
+ if(!r)return s.join(':');
+ return s.slice(0,r[0]).join(':')+'::'+s.slice(r[1]).join(':');
+}
+
+/* ---------- 縮寫工具 ---------- */
+function tool(){
+ const v=$('#tIn').value,r=parse(v);
+ if(r.err){$('#tOut').innerHTML=`<p class="err">✕ 不合法的位址</p><p>${r.err}</p>`;return}
+ const g=r.g,s=strip(g),run=zrun(g);
+ const full=g.map((x,i)=>`<span class="g ${run&&i>=run[0]&&i<run[1]?'z':''}">${x}</span>`).join(':');
+ const st=g.map((x,i)=>{const k=s[i];const cut=x.length-k.length;return `<span class="g"><span class="cut">${x.slice(0,cut)}</span>${k}</span>`}).join(':');
+ const sh=shorten(g);
+ $('#tOut').innerHTML=`<ol>
+  <li>完整展開（8 組、每組 4 個字）：<div class="big">${full}</div></li>
+  <li>去掉每組前面的 0：<div class="big">${st}</div></li>
+  <li>${run?`第 ${run[0]+1}～${run[1]} 組是最長的連續 0（黃色），換成 <code>::</code>：`:'沒有連續兩組以上的 0，不用 <code>::</code>'}<div class="big"><b>${sh}</b></div></li>
+ </ol>
+ <p>類型：<b>${type(g)[0]}</b>，${type(g)[1]}</p>${r.miss?`<p style="color:var(--mute)">你輸入的 <code>::</code> 代表 ${r.miss} 組 0（總共要 8 組，看得到的有 ${8-r.miss} 組）。</p>`:''}`;
+}
+function type(g){
+ const f=parseInt(g[0],16);
+ if(g.every(x=>x==='0000'))return['未指定','還沒有位址時使用'];
+ if(g.slice(0,7).every(x=>x==='0000')&&g[7]==='0001')return['迴路','就是自己，像 IPv4 的 127.0.0.1'];
+ if((f&0xffc0)===0xfe80)return['鏈路本地','只在同一條線路上有效'];
+ if((f&0xff00)===0xff00)return['多播','送給一群主機'];
+ if((f&0xfe00)===0xfc00)return['唯一本地（ULA）','公司內部使用，像私有 IP'];
+ if((f&0xe000)===0x2000)return['全球單播（GUA）',g[0]==='2001'&&g[1]==='0db8'?'2001:db8::/32 是保留給文件和範例用的':'可以在網際網路上使用'];
+ return['其他／保留','不常見的範圍'];
+}
+$('#tIn').oninput=tool;
+$$('[data-ex]').forEach(b=>b.onclick=()=>{$('#tIn').value=b.dataset.ex;tool()});
+tool();
+
+/* ---------- EUI-64 ---------- */
+function eui(){
+ const m=$('#eMac').value.trim().replace(/[^0-9a-fA-F]/g,'').toLowerCase();
+ if(m.length!==12){$('#eOut').innerHTML='<p class="err">MAC 位址要有 12 個十六進位數字，例如 00:1A:2B:3C:4D:5E 或 001a.2b3c.4d5e。</p>';return}
+ const b=m.match(/../g),b0=parseInt(b[0],16),f=(b0^2).toString(16).padStart(2,'0');
+ const bin=x=>x.toString(2).padStart(8,'0');
+ const id=[f+b[1],b[2]+'ff','fe'+b[3],b[4]+b[5]];
+ const pr=parse($('#ePre').value.split('/')[0]);
+ let full='';
+ if(!pr.err){const g=[...pr.g.slice(0,4),...id.map(x=>x.padStart(4,'0'))];full=`<li>前面接上網段前綴（前 64 位元），完整位址：<div class="big"><b>${shorten(g)}</b></div></li>`}
+ $('#eOut').innerHTML=`<ol>
+  <li>MAC 從中間切開：<div class="big"><span class="p">${b.slice(0,3).join('')}</span> | <span class="p">${b.slice(3).join('')}</span></div></li>
+  <li>中間塞進 <code>fffe</code>，變成 64 位元：<div class="big"><span class="p">${b.slice(0,3).join('')}</span><span class="s">fffe</span><span class="p">${b.slice(3).join('')}</span></div></li>
+  <li>第一個位元組 <code>${b[0]}</code> = ${bin(b0).slice(0,6)}<b style="color:var(--red)">${bin(b0)[6]}</b>${bin(b0)[7]}，把第 7 個位元（U/L 位元）反過來 → ${bin(b0^2).slice(0,6)}<b style="color:var(--red)">${bin(b0^2)[6]}</b>${bin(b0^2)[7]} = <code>${f}</code></li>
+  <li>介面 ID：<div class="big"><span class="i">${id.join(':')}</span></div></li>
+  ${full}
+ </ol>`;
+}
+$('#eMac').oninput=eui;$('#ePre').oninput=eui;eui();
+
+/* ---------- 練習 ---------- */
+let cur=null,stat={ok:0,n:0};
+const hex=()=>rnd(1,0xffff).toString(16).padStart(4,'0');
+function randAddr(){
+ const pre=[['2001','0db8',hex()],['fe80','0000','0000'],['fd'+rnd(0,255).toString(16).padStart(2,'0'),hex(),hex()],['2001','0db8','00'+rnd(0,255).toString(16).padStart(2,'0')]][rnd(0,3)];
+ const g=[...pre];
+ while(g.length<8)g.push(Math.random()<.45?'0000':(Math.random()<.5?'00'+rnd(1,255).toString(16).padStart(2,'0'):hex()));
+ if(!zrun(g)){const i=rnd(3,5);g[i]='0000';g[i+1]='0000'}
+ return g;
+}
+const BAD=[['2001:db8::1::2','::'],['2001:db8:0:0:0:0:0:0:1','9 組'],['fe80::12345','5 個字'],['2001:db8:gh::1','字元'],['2001:db8:1:2:3:4:5','只有 7 組']];
+function gen(){
+ const t=['short','short','expand','type','valid'][rnd(0,4)];
+ if(t==='short'){const g=randAddr();return{t,g,q:`把這個位址<b>縮寫到最短</b>：<br><code>${g.join(':')}</code>`,a:shorten(g)}}
+ if(t==='expand'){const g=randAddr();return{t,g,q:`把這個位址<b>完整展開</b>（8 組、每組 4 個字）：<br><code>${shorten(g)}</code>`,a:g.join(':')}}
+ if(t==='type'){
+  const list=[[['2001','0db8','abcd','0010','0000','0000','0000','0025'],'全球單播（GUA）'],[['fe80','0000','0000','0000','a8bb','ccff','fe00','0001'],'鏈路本地'],[['fd12','3456','789a','0001','0000','0000','0000','0010'],'唯一本地（ULA）'],[['ff02','0000','0000','0000','0000','0000','0000','0002'],'多播'],[['0000','0000','0000','0000','0000','0000','0000','0001'],'迴路'],[['2404','6800','4012','0001','0000','0000','0000','200e'],'全球單播（GUA）']];
+  const [g,a]=list[rnd(0,list.length-1)];
+  return{t,g,q:`<code>${shorten(g)}</code> 是哪一種位址？`,a,opts:['全球單播（GUA）','鏈路本地','唯一本地（ULA）','多播','迴路']};
+ }
+ if(Math.random()<.5){const [s,why]=BAD[rnd(0,BAD.length-1)];return{t,q:`<code>${s}</code> 是合法的 IPv6 位址嗎？`,a:'不合法',why,s,opts:['合法','不合法']}}
+ const g=randAddr();return{t,q:`<code>${shorten(g)}</code> 是合法的 IPv6 位址嗎？`,a:'合法',s:shorten(g),opts:['合法','不合法']};
+}
+function show(){
+ cur=gen();$('#qText').innerHTML=cur.q;$('#qFb').innerHTML='';
+ const opt=!!cur.opts;$('#qForm').hidden=opt;
+ $('#qOpts').innerHTML=opt?cur.opts.map(o=>`<button class="pbtn">${o}</button>`).join(''):'';
+ $$('#qOpts button').forEach(b=>b.onclick=()=>check(b.textContent,b));
+ $('#qIn').value='';$('#qIn').disabled=false;if(!opt)$('#qIn').focus({preventScroll:true});
+}
+function check(v,btn){
+ if(!cur||cur.done)return;
+ let ok,note='';
+ if(cur.t==='short'){const r=parse(v);if(r.err){$('#qFb').innerHTML=`<div class="stp"><p class="err">這不是合法的 IPv6 位址：</p><p>${r.err}</p></div>`;return}
+  const same=r.g.join(':')===cur.g.join(':');ok=same&&v.trim().toLowerCase()===cur.a;
+  if(same&&!ok)note='你寫的位址是對的，但還不是最短的寫法。';}
+ else if(cur.t==='expand'){const r=parse(v);ok=!r.err&&v.trim().toLowerCase()===cur.a;if(!r.err&&r.g.join(':')===cur.a&&!ok)note='意思是對的，但題目要的是完整展開：8 組、每組都補滿 4 個字。'}
+ else ok=v===cur.a;
+ cur.done=true;stat.n++;if(ok)stat.ok++;
+ if(btn){btn.classList.add(ok?'y':'n');$$('#qOpts button').forEach(b=>{b.disabled=true;if(b.textContent===cur.a)b.classList.add('y')})}
+ $('#qIn').disabled=true;
+ let ex='';
+ if(cur.t==='short'||cur.t==='expand'){$('#tIn').value=cur.g.join(':');tool();ex=`<p>正確答案：<code>${cur.a}</code></p><p style="color:var(--mute)">上面的「縮寫與展開」工具已經換成這一題，可以往上看步驟。</p>`}
+ else if(cur.t==='type'){const t=type(cur.g);ex=`<p>${t[0]}：${t[1]}。</p>`}
+ else ex=cur.a==='合法'?'<p>這是合法的寫法。</p>':`<p>${parse(cur.s).err}</p>`;
+ $('#qFb').innerHTML=`<div class="stp"><p class="verdict ${ok?'y':'n'}">${ok?'答對了！':'答錯了'}</p>${note?`<p>${note}</p>`:''}${ex}</div>`;
+ $('#qScore').textContent=`答對 ${stat.ok} / ${stat.n}`;
+}
+$('#qForm').onsubmit=e=>{e.preventDefault();check($('#qIn').value)};
+$('#qNew').onclick=show;
+show();
+window.__v={parse,shorten,gen,check:v=>check(v),cur:()=>cur};
+})();
+</script>
+<script src="../assets/nav.js"></script>
+</body>
+</html>

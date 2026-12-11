@@ -14,7 +14,8 @@ const MENU=[
   ['intro/a7.html','8. DNS、DHCP 與網頁'],
   ['intro/a7b.html','9. HTTP、檔案傳輸與電子郵件'],
   ['intro/a7c.html','10. Client-Server 與三層式架構'],
-  ['intro/a8.html','11. 網路安全基礎']
+  ['intro/a8.html','11. 網路安全基礎'],
+  ['intro/ipv6.html','12. IPv6 入門']
  ]],
  ['動手實作',[['prototype/index.html','實作 1：封包的旅程'],['labs/soho.html','實作 2：小型辦公室上網'],['labs/switch-setup.html','實作 3：新交換器開箱設定']]]
 ];
