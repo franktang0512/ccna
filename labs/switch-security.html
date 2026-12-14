@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>實作 8：交換器安全</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+.doc{max-width:1180px}
+.fig{overflow-x:auto;margin:6px 0 4px}
+.fig svg{display:block;width:100%;min-width:620px;max-width:900px;height:auto;margin:0 auto}
+.fig text{font:600 15px Figtree,"Noto Sans TC",sans-serif;fill:var(--ink)}
+.fig text.m{font:12.5px "JetBrains Mono",monospace;fill:var(--mute)}
+.fig text.cut{font:700 13px Figtree,"Noto Sans TC",sans-serif;fill:var(--red)}
+.fig .nd rect{fill:var(--bg);stroke:var(--ink);stroke-width:2}
+.fig .nd{cursor:pointer}
+.fig .nd.sel rect{stroke:var(--red);stroke-width:4}
+.fig .nd.pc rect{fill:var(--zA);stroke:var(--blue)}
+.fig .nd.isp rect{fill:var(--panel);stroke:var(--mute);stroke-dasharray:5 4}
+.fig .nd.np{cursor:default}
+.fig line{stroke:var(--ink);stroke-width:3}
+.fig line.off{stroke:var(--red);stroke-dasharray:8 7}
+.fig line.path{stroke:var(--ok);stroke-width:8;opacity:.55}
+.cuts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 12px}
+.cuts b{font-size:14px;margin-right:4px}
+.cuts button{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600;font-size:14px}
+.cuts button.on{background:var(--red);border-color:var(--red);color:#fff}
+.labgrid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:900px){.labgrid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border-radius:14px;padding:16px}
+.dev{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.dev button{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600}
+.dev button.pc{font-size:14px}
+.dev button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.term{background:#0b0e13;color:#d6dde7;border-radius:12px;padding:12px 14px;font:14px/1.5 "JetBrains Mono",monospace;height:440px;overflow:auto;cursor:text}
+.term:focus-within{outline:2px solid var(--blue)}
+.term pre{margin:0;white-space:pre-wrap;word-break:break-all;font:inherit;background:none;padding:0;color:inherit}
+.inl{display:flex;align-items:baseline}
+.inl span{white-space:pre;color:#fff}
+.inl input{flex:1;min-width:0;background:none;border:0;color:#fff;font:16px "JetBrains Mono",monospace;padding:0;outline:none;caret-color:#ffb400}
+.keys{font-size:13px;color:var(--mute);margin:8px 0 0}
+.prog{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.prog h3{margin:0}
+.prog span{color:var(--mute);font-size:14px;white-space:nowrap}
+.bar{height:8px;background:var(--rule);border-radius:4px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .4s}
+.tasks{list-style:none;margin:6px 0 0;padding:0}
+.tasks .grp{font-size:13px;font-weight:800;color:var(--mute);padding:12px 0 2px;display:block}
+.tasks li.t{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--rule)}
+.chk{width:24px;height:24px;border-radius:50%;border:2px solid var(--mute);display:grid;place-items:center;margin-top:2px}
+.tasks li.ok .chk{background:var(--ok);border-color:var(--ok)}
+.tasks li.ok .chk::after{content:"";width:10px;height:6px;border:solid #fff;border-width:0 0 2.5px 2.5px;transform:translateY(-1px) rotate(-45deg)}
+.tasks li.ok .tt{color:var(--mute)}
+.tasks details summary{cursor:pointer;color:var(--blue);font-size:14px}
+.tasks details pre{background:var(--bg);border-radius:8px;padding:8px 10px;margin:6px 0 0;font:13px/1.5 "JetBrains Mono",monospace;overflow-x:auto}
+.diag{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--bg)}
+.diag h4{margin:0 0 4px;font-size:15px}
+.diag p{margin:6px 0 0;font-size:15px}
+.chip{display:inline-block;padding:1px 10px;border-radius:999px;font-size:13px;font-weight:700;color:#fff;margin-right:6px}
+.chip.y{background:var(--ok)}
+.chip.n{background:var(--red)}
+.win{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--ok);color:#fff;font-weight:600}
+.pbtn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600;margin-top:14px}
+.fig .nd.bad rect{fill:#fde8e8;stroke:var(--red)}
+.fig .nd.rt rect{fill:var(--zB);stroke:var(--amber)}
+.fig .nd.jack rect{fill:var(--panel);stroke:var(--mute);stroke-dasharray:5 4}
+.fig text.st{font:700 12.5px "JetBrains Mono",monospace;paint-order:stroke;stroke:var(--bg);stroke-width:5px}
+.fig text.st.up{fill:var(--ok)}
+.fig text.st.dn{fill:var(--mute)}
+.fig text.st.err{fill:var(--red)}
+.fig text.tag{font:700 12px "JetBrains Mono",monospace;fill:var(--amberInk);paint-order:stroke;stroke:var(--bg);stroke-width:5px}
+.fig text.atk{font:700 13px Figtree,"Noto Sans TC",sans-serif;fill:var(--red)}
+.phys{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:8px 0 14px;padding:12px 14px;border-radius:12px;background:var(--panel)}
+.phys b{font-size:14px}
+.phys label{display:flex;gap:8px;align-items:center;font-size:14px}
+.phys select{min-height:44px;font:inherit;padding:0 10px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);color:var(--ink)}
+.phys button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--red);background:var(--bg);color:var(--red);font-weight:700}
+.phys button[aria-pressed=true]{background:var(--red);color:#fff}
+.phys button:disabled{opacity:.45;border-color:var(--rule);color:var(--mute)}
+</style>
+</head>
+<body data-root="../" data-page="labs/switch-security.html">
+<main class="doc">
+  <p class="crumb">CCNA 情境實作 · 實作 8</p>
+  <h1>交換器安全：Port Security、DHCP Snooping、DAI</h1>
+  <p class="lead">防火牆擋得住外面，擋不住<b>辦公室裡的網路孔</b>。這個實作會遇到三件真實常見的事：有人把自己的筆電插上公司網路、有人在會議室接了一台家用無線路由器（結果大家拿到錯的 IP）、有人假冒預設閘道偷看流量。你要在交換器上一一擋下來。</p>
+
+  <div class="goal"><b>這個實作會練到</b>
+    <ul>
+      <li>Port Security：限制每個埠可以接的 MAC 數量、sticky 學習、違規時的三種處理方式、err-disabled 的復原</li>
+      <li>DHCP Snooping：信任埠 / 不信任埠、擋下假的 DHCP 伺服器、建立綁定表（binding table）</li>
+      <li>DAI（Dynamic ARP Inspection）：用綁定表檢查 ARP，擋下 ARP 欺騙</li>
+      <li>兩個實務上的陷阱：Option 82 和「上行埠忘了設 trust」</li>
+    </ul>
+  </div>
+
+  <h2>三種攻擊，三種防禦</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>發生什麼事</th><th>後果</th><th>防禦</th></tr></thead>
+    <tbody>
+      <tr><td>陌生設備插上網路孔；或用工具送出大量假 MAC，把交換器的 MAC 表塞爆（MAC flooding）</td><td>外人直接進入內網；MAC 表滿了之後交換器把所有封包廣播出去，大家的流量都被看到</td><td><b>Port Security</b>：每個埠只准特定 / 特定數量的 MAC</td></tr>
+      <tr><td>有人接上會發 DHCP 的設備（最常見是<b>無心的</b>：員工自己帶家用無線路由器）</td><td>電腦拿到錯的 IP 和閘道，上不了網；惡意的話閘道會指向攻擊者</td><td><b>DHCP Snooping</b>：只有信任埠可以回 DHCP</td></tr>
+      <tr><td>攻擊者一直送假的 ARP：「10.1.10.1 的 MAC 是我」（ARP 欺騙 / ARP poisoning）</td><td>大家送往閘道的流量先經過攻擊者，被偷看甚至修改（中間人攻擊）</td><td><b>DAI</b>：用 DHCP Snooping 的綁定表核對 ARP</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Port Security</h3>
+  <p>在 access port 上打開後，交換器會記住接在這個埠的 MAC（預設最多 1 個）。加上 <code>sticky</code>，學到的 MAC 會寫進設定檔，存檔後重開機還在。出現不認識的 MAC 時，依 <code>violation</code> 設定處理：</p>
+  <div class="scroll"><table>
+    <thead><tr><th>violation 模式</th><th>丟棄陌生封包</th><th>送 log / SNMP</th><th>違規計數 +1</th><th>關掉整個埠</th></tr></thead>
+    <tbody>
+      <tr><td><code>protect</code></td><td>✓</td><td>✗</td><td>✗</td><td>✗</td></tr>
+      <tr><td><code>restrict</code></td><td>✓</td><td>✓</td><td>✓</td><td>✗</td></tr>
+      <tr><td><code>shutdown</code>（預設）</td><td>✓</td><td>✓</td><td>✓</td><td>✓ 進入 <b>err-disabled</b></td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><b>err-disabled 怎麼救回來？</b>先把造成問題的設備拔掉，再對這個埠下 <code>shutdown</code> 接著 <code>no shutdown</code>。也可以設 <code>errdisable recovery cause psecure-violation</code> 讓交換器過一段時間（預設 300 秒）自動試著恢復。</div>
+
+  <h3>DHCP Snooping</h3>
+  <p>把交換器的埠分成兩種：</p>
+  <ul>
+    <li><b>信任埠（trusted）</b>：通往真正 DHCP 伺服器的方向（通常是上行埠）。什麼 DHCP 訊息都可以通過。</li>
+    <li><b>不信任埠（untrusted，預設）</b>：接電腦的埠。只准送「客戶端」的訊息（Discover、Request）；如果從這裡送進來 Offer、Ack 這種「伺服器」訊息，直接丟掉。</li>
+  </ul>
+  <p>交換器同時會偷看（snoop）每一筆成功的 DHCP，記下「哪個 MAC、拿到哪個 IP、在哪個埠、哪個 VLAN」，這就是<b>綁定表（binding table）</b>。DAI 和 IP Source Guard 都靠它。</p>
+  <div class="note"><b>Option 82 陷阱：</b>開了 DHCP Snooping 後，Cisco 交換器預設會在 DHCP Discover 裡加上 Option 82（記錄從哪個埠來的）。如果 DHCP 伺服器是 Cisco 路由器、而且不是透過 relay 轉送，它看到「有 Option 82 但 giaddr 是 0」會把封包丟掉，結果<b>大家都拿不到 IP</b>。常見解法是在交換器下 <code>no ip dhcp snooping information option</code>。</div>
+
+  <h3>ARP 欺騙怎麼運作</h3>
+  <div class="stepper reveal">
+    <div class="seq">
+      <div class="who a">員工 A<br><small>10.1.10.11</small></div><div></div><div class="who b">閘道 R1<br><small>10.1.10.1</small></div>
+      <div class="step" data-say="員工 A 要上網，封包要交給閘道 10.1.10.1，但它只知道 IP，不知道 MAC。於是廣播一個 <b>ARP Request</b>：「誰是 10.1.10.1？」"><div></div><div class="ar r">ARP：誰是 10.1.10.1？</div><div class="side-note">廣播</div></div>
+      <div class="step" data-say="R1 回 <b>ARP Reply</b>：「10.1.10.1 是我，MAC 0019.e8a2.3c01」。員工 A 把這組對應存進 ARP 快取（<code>arp -a</code> 看得到）。"><div></div><div class="ar l">10.1.10.1 的 MAC 是 0019.e8a2.3c01</div><div class="side-note">A 記下來</div></div>
+      <div class="step" data-say="問題是：<b>ARP 沒有任何驗證</b>，而且電腦會接受沒問過的 Reply。攻擊者每隔幾秒就送一次假的 Reply：「10.1.10.1 的 MAC 是 a4c3.f0aa.1234（我）」。員工 A 照單全收，覆蓋掉正確的記錄。"><div></div><div class="ar l">（攻擊者）10.1.10.1 的 MAC 是 a4c3.f0aa.1234</div><div class="side-note">快取被改了</div></div>
+      <div class="step" data-say="從此員工 A 要送給閘道的封包，全部送到攻擊者那裡。攻擊者看完再轉給真正的 R1，所以<b>網路照常能用，員工完全沒感覺</b>。這就是中間人攻擊（Man-in-the-Middle）。"><div></div><div class="ar r">封包 → 先到攻擊者 → 再到 R1</div><div class="side-note">被偷看</div></div>
+      <div class="step" data-say="<b>DAI</b> 的做法：在不信任埠上收到 ARP 時，拿「寄件者 IP + MAC」去對 DHCP Snooping 的綁定表。攻擊者的 MAC 在綁定表裡對應的是它自己的 IP，不是 10.1.10.1，所以這個 ARP 被丟掉。上行埠（R1 那邊）要設成 trust，不然 R1 的 ARP 也會被擋（R1 是手動設的 IP，不在綁定表裡）。"><div></div><div class="ar l">DAI：IP 和 MAC 對不上 → 丟掉</div><div class="side-note">擋下 ✓</div></div>
+    </div>
+  </div>
+
+  <h2>動手實作</h2>
+  <p>SW1 是一台 2960，Fa0/1–3 和 G0/1 都已經是 VLAN 10 的 access port。R1 是閘道，也是 DHCP 伺服器（10.1.10.0/24）。用下面的「實體接線」來插拔設備，就像真的走到機櫃或會議室一樣。</p>
+
+  <div class="tool">
+    <div class="fig"><svg id="net" viewBox="0 0 780 380" role="img" aria-label="拓樸：R1 接在 SW1 的 G0/1；員工 A 在 Fa0/1；Fa0/2 是員工 B 的座位；Fa0/3 是會議室的網路孔"></svg></div>
+    <div class="phys" id="phys"></div>
+    <div class="labgrid">
+      <div>
+        <div class="dev" role="tablist" aria-label="選擇裝置" id="devs"></div>
+        <div class="term" id="term">
+          <pre id="out"></pre>
+          <form class="inl" id="cli"><span id="pr"></span><input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="輸入指令"></form>
+        </div>
+        <p class="keys" id="keys"></p>
+      </div>
+      <div class="card">
+        <div class="prog"><h3>任務</h3><span id="cnt"></span></div>
+        <div class="bar"><i id="barI"></i></div>
+        <div class="win" id="win" hidden>全部完成！陌生設備進不來、假的 DHCP 伺服器發不出 IP、ARP 欺騙被擋下，而且你知道每一層防禦靠的是什麼。</div>
+        <ul class="tasks" id="tasks"></ul>
+        <div class="diag"><h4>說明</h4><div id="diagB"></div></div>
+        <button class="pbtn" id="reset">重設實驗</button>
+      </div>
+    </div>
+  </div>
+
+  <h2>常用指令整理</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>目的</th><th>指令（介面模式除非另外註明）</th></tr></thead>
+    <tbody>
+      <tr><td>開 Port Security</td><td><code>switchport mode access</code> → <code>switchport port-security</code></td></tr>
+      <tr><td>最多幾個 MAC / 黏住學到的 MAC</td><td><code>switchport port-security maximum 1</code>、<code>switchport port-security mac-address sticky</code></td></tr>
+      <tr><td>違規處理</td><td><code>switchport port-security violation shutdown | restrict | protect</code></td></tr>
+      <tr><td>err-disabled 復原</td><td>拔掉陌生設備 → <code>shutdown</code> → <code>no shutdown</code></td></tr>
+      <tr><td>開 DHCP Snooping（全域）</td><td><code>ip dhcp snooping</code>、<code>ip dhcp snooping vlan 10</code>、<code>no ip dhcp snooping information option</code></td></tr>
+      <tr><td>信任上行埠</td><td><code>ip dhcp snooping trust</code></td></tr>
+      <tr><td>開 DAI（全域）/ 信任上行埠</td><td><code>ip arp inspection vlan 10</code> / <code>ip arp inspection trust</code></td></tr>
+      <tr><td>檢查</td><td><code>show port-security</code>、<code>show port-security interface fa0/2</code>、<code>show interfaces status</code>、<code>show ip dhcp snooping binding</code>、<code>show ip arp inspection</code></td></tr>
+      <tr><td>電腦上</td><td><code>ipconfig /renew</code>、<code>arp -a</code>、<code>arp -d</code>、<code>ping</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>Port Security 只能用在 access（或 trunk）埠，動態協商（dynamic）的埠會被拒絕。預設最多 1 個 MAC、violation shutdown。</li>
+      <li>sticky 學到的 MAC 會出現在 running-config，記得存檔。</li>
+      <li>err-disabled 要先拔掉問題設備，再 shutdown / no shutdown，否則一開馬上又被關。</li>
+      <li>DHCP Snooping：通往真正伺服器的埠設 trust，其他預設不信任。綁定表是 DAI 的資料來源。</li>
+      <li>DAI 依賴 DHCP Snooping；手動設 IP 的設備（路由器、伺服器）不在綁定表裡，它們那一側的埠要設 trust（或另外寫 ARP ACL）。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="1" data-e="restrict 會丟棄並記錄、計數，但不關埠；protect 只丟棄不記錄；shutdown 會讓埠進入 err-disabled。"><p>1. 希望陌生 MAC 的封包被丟掉、有 log，但<b>不要</b>關掉整個埠，violation 要設？</p><button>protect</button><button>restrict</button><button>shutdown</button></div>
+    <div class="q" data-a="2" data-e="DHCP Snooping 只讓信任埠送出 Offer / Ack，所以通往真正 DHCP 伺服器的上行埠要設 trust。"><p>2. 開了 DHCP Snooping 之後，哪個埠應該設 <code>ip dhcp snooping trust</code>？</p><button>所有接電腦的埠</button><button>接家用路由器的埠</button><button>通往真正 DHCP 伺服器的上行埠</button></div>
+    <div class="q" data-a="0" data-e="DAI 拿 ARP 的寄件者 IP / MAC 去對 DHCP Snooping 的綁定表，沒有綁定表就無從比對。"><p>3. DAI 用什麼判斷一個 ARP 是不是假的？</p><button>DHCP Snooping 的綁定表</button><button>交換器的 MAC 位址表</button><button>路由表</button></div>
+    <div class="q" data-a="1" data-e="err-disabled 要手動 shutdown → no shutdown（或設定 errdisable recovery）。如果陌生設備還插著，一開又會被關。"><p>4. 一個埠因為 Port Security 進入 err-disabled，正確的處理是？</p><button>直接 no shutdown</button><button>先拔掉陌生設備，再 shutdown、no shutdown</button><button>重開交換器</button></div>
+    <div class="q" data-a="2" data-e="R1 是手動設定的 IP，不在綁定表裡；上行埠不信任的話，R1 的 ARP 會被 DAI 丟掉，大家都找不到閘道。"><p>5. 開了 DAI 之後，所有電腦都 ping 不到閘道 R1，最可能的原因？</p><button>R1 的 DHCP 壞了</button><button>Port Security 擋住了</button><button>通往 R1 的上行埠沒有設 ip arp inspection trust</button></div>
+  </div>
+</main>
+<script src="../assets/ios.js"></script>
+<script>
+(()=>{
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait=ms=>new Promise(r=>setTimeout(r,reduce?Math.min(ms,50):ms));
+const clone=o=>JSON.parse(JSON.stringify(o));
+
+/* ---------- 設備 ---------- */
+const DEV={
+ A:{n:'員工 A',mac:'0050.7966.6801',pc:1},
+ B:{n:'員工 B',mac:'0050.7966.6802',pc:1},
+ X:{n:'陌生筆電',mac:'a4c3.f0aa.1234',pc:1},
+ HR:{n:'家用無線路由器',mac:'e8de.2700.5577'},
+ R1:{n:'R1',mac:'0019.e8a2.3c01',ip:'10.1.10.1'}
+};
+const PCS=['A','B','X'];
+const winMac=m=>m.replace(/\./g,'').match(/../g).join('-');
+const colMac=m=>m.replace(/\./g,'').match(/../g).join(':').toUpperCase();
+const ALLIF=[...Array.from({length:24},(_,i)=>'fa0/'+(i+1)),'gi0/1','gi0/2'];
+const MAIN=['fa0/1','fa0/2','fa0/3','gi0/1'];
+const pName=k=>(k.startsWith('fa')?'FastEthernet':'GigabitEthernet')+k.slice(2);
+const sh=k=>(k.startsWith('fa')?'Fa':'Gi')+k.slice(2);
+const KEY='ccna-l8-sec-v1';
+const freshIf=k=>({mode:MAIN.includes(k)?'access':'auto',vlan:MAIN.includes(k)?10:1,shut:false,ps:{on:false,max:1,sticky:false,viol:'shutdown',macs:[]},trust:false,arpTrust:false,rate:0});
+const freshRun=()=>{const ifs={};for(const k of ALLIF)ifs[k]=freshIf(k);return{hn:'SW1',ifs,snoop:{on:false,vlans:[],opt82:true},dai:[]}};
+const fresh=()=>({run:freshRun(),start:null,
+ plug:{'fa0/1':'A','fa0/2':'B','fa0/3':null,'gi0/1':'R1'},err:{},st:{'fa0/1':'A','fa0/2':'B','fa0/3':'','gi0/1':'R1'},atkN:0,
+ host:{A:{ip:'10.1.10.11',gw:'10.1.10.1',srv:'10.1.10.1'},B:{ip:'10.1.10.12',gw:'10.1.10.1',srv:'10.1.10.1'},X:{ip:'',gw:'',srv:''}},
+ lease:{R1:{'0050.7966.6801':'10.1.10.11','0050.7966.6802':'10.1.10.12'},HR:{}},
+ arp:{A:{},B:{},X:{}},bind:[],attack:false,vio:{},lastSrc:{},dai:{fwd:0,drop:0},snoopDrop:0,done:{},last:null});
+const load=()=>{try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.run&&j.plug)return j}catch(e){}return null};
+let S=load()||fresh();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const R=()=>S.run,IF=k=>R().ifs[k];
+const last=(title,ok,why)=>{S.last={title,ok,why}};
+
+/* ---------- 交換器狀態模型 ---------- */
+let LOG=()=>{};
+const portOf=id=>Object.keys(S.plug).find(k=>S.plug[k]===id);
+const phys=k=>!!S.plug[k]&&!IF(k).shut&&!S.err[k];
+const psPass=(k,id)=>{const p=IF(k).ps;return !p.on||p.macs.some(m=>m.mac===DEV[id].mac)};
+const linkOk=id=>{if(id==='R1')return phys('gi0/1');const k=portOf(id);return !!k&&phys(k)&&psPass(k,id)};
+const snoopOn=()=>R().snoop.on&&R().snoop.vlans.includes(10);
+const daiOn=()=>R().dai.includes(10)&&snoopOn();
+function psCheck(k){
+ const c=IF(k),p=c.ps,id=S.plug[k];
+ if(!p.on||!id||c.shut||S.err[k])return;
+ const mac=DEV[id].mac;if(p.macs.some(m=>m.mac===mac))return;
+ S.lastSrc[k]=mac;
+ if(p.macs.length<p.max){p.macs.push({mac,t:p.sticky?'sticky':'dyn'});return}
+ if(p.viol==='shutdown'){
+  S.vio[k]=(S.vio[k]||0)+1;S.err[k]=1;
+  LOG(`%PM-4-ERR_DISABLE: psecure-violation error detected on ${sh(k)}, putting ${sh(k)} in err-disable state`);
+  LOG(`%PORT_SECURITY-2-PSECURE_VIOLATION: Security violation occurred, caused by MAC address ${mac} on port ${pName(k)}.`);
+  S.done.errdis=1;
+ }else if(p.viol==='restrict'){S.vio[k]=(S.vio[k]||0)+1;LOG(`%PORT_SECURITY-2-PSECURE_VIOLATION: Security violation occurred, caused by MAC address ${mac} on port ${pName(k)}.`)}
+}
+/* 每次設定或接線改變後呼叫：檢查 Port Security、產生 up/down 訊息、新連上的電腦自動跑 DHCP */
+function settle(){
+ for(let pass=0;pass<2;pass++){
+  for(const k of MAIN){
+   psCheck(k);
+   const now=phys(k)?S.plug[k]:'',old=S.st[k]||'';
+   if(now!==old){
+    S.st[k]=now;
+    if(old){
+     if(S.err[k]){LOG(`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(k)}, changed state to down`);LOG(`%LINK-3-UPDOWN: Interface ${pName(k)}, changed state to down`)}
+     else if(IF(k).shut){LOG(`%LINK-5-CHANGED: Interface ${pName(k)}, changed state to administratively down`);LOG(`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(k)}, changed state to down`)}
+     else{LOG(`%LINK-3-UPDOWN: Interface ${pName(k)}, changed state to down`);LOG(`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(k)}, changed state to down`)}
+    }
+    if(now){LOG(`%LINK-3-UPDOWN: Interface ${pName(k)}, changed state to up`);LOG(`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(k)}, changed state to up`);
+     if(PCS.includes(now)&&linkOk(now))dhcp(now)}
+   }
+  }
+ }
+ if(S.attack&&!linkOk('X'))S.attack=false;
+ poison();
+}
+/* ---------- DHCP ---------- */
+const nextIp=(srv,mac)=>{const L=S.lease[srv];if(L[mac])return L[mac];const used=Object.values(L);
+ if(srv==='R1'){for(let i=13;i<255;i++){const ip='10.1.10.'+i;if(!used.includes(ip))return L[mac]=ip}}
+ for(let i=100;i<200;i++){const ip='192.168.0.'+i;if(!used.includes(ip))return L[mac]=ip}};
+function dhcp(id){
+ const H=S.host[id],mac=DEV[id].mac,k=portOf(id),why=[];
+ if(!linkOk(id))return{ok:false,nolink:true};
+ const snoop=snoopOn();
+ const cands=[];
+ const hk=portOf('HR');
+ if(hk&&hk!==k&&linkOk('HR')){
+  if(snoop&&!IF(hk).trust){S.snoopDrop++;LOG(`%DHCP_SNOOPING-5-DHCP_SNOOPING_UNTRUSTED_PORT: DHCP_SNOOPING drop message on untrusted port, message type: DHCPOFFER, MAC sa: ${DEV.HR.mac}`);why.push('hrDrop')}
+  else cands.push('HR');
+ }
+ if(linkOk('R1')){
+  if(snoop&&!IF('gi0/1').trust){S.snoopDrop++;LOG(`%DHCP_SNOOPING-5-DHCP_SNOOPING_UNTRUSTED_PORT: DHCP_SNOOPING drop message on untrusted port, message type: DHCPOFFER, MAC sa: ${DEV.R1.mac}`);why.push('r1Untrust')}
+  else if(snoop&&R().snoop.opt82)why.push('opt82');
+  else cands.push('R1');
+ }
+ const old=H.ip;
+ S.bind=S.bind.filter(b=>b.mac!==mac);
+ if(!cands.length){
+  H.ip='169.254.'+(80+PCS.indexOf(id))+'.'+(20+PCS.indexOf(id)*7);H.gw='';H.srv='';
+  if(old!==H.ip)S.arp[id]={};
+  return{ok:false,why};
+ }
+ const srv=cands[0];
+ H.ip=nextIp(srv,mac);H.gw=srv==='R1'?'10.1.10.1':'192.168.0.1';H.srv=H.gw;
+ if(old!==H.ip)S.arp[id]={};
+ if(snoop)S.bind.push({mac,ip:H.ip,port:k});
+ return{ok:true,srv,why};
+}
+/* ---------- ARP / DAI ---------- */
+function daiChk(k,ip,mac,kind,quiet){
+ if(!daiOn())return true;
+ if(IF(k).arpTrust){S.dai.fwd++;return true}
+ if(S.bind.some(b=>b.mac===mac&&b.ip===ip&&b.port===k)){S.dai.fwd++;return true}
+ S.dai.drop++;
+ if(!quiet)LOG(`%SW_DAI-4-DHCP_SNOOPING_DENY: 1 Invalid ARPs (${kind}) on ${sh(k)}, vlan 10.([${mac}/${ip}/ffff.ffff.ffff/10.1.10.255/09:${String(20+Math.floor(S.dai.drop/60)%40).padStart(2,'0')}:${String(S.dai.drop%60).padStart(2,'0')} UTC Mon Dec 14 2026])`);
+ return false;
+}
+function poison(){
+ if(!S.attack||!linkOk('X'))return;
+ if(!daiChk(portOf('X'),'10.1.10.1',DEV.X.mac,'Res',(S.atkN++)%6!==0)){S.done.daiBlock=daiOn()&&IF('gi0/1').arpTrust?1:S.done.daiBlock;return}
+ for(const id of ['A','B'])if(linkOk(id)&&S.host[id].ip.startsWith('10.1.10.'))S.arp[id]['10.1.10.1']=DEV.X.mac;
+}
+const ipOwner=ip=>{if(ip==='10.1.10.1')return 'R1';if(ip==='192.168.0.1'&&portOf('HR'))return 'HR';return PCS.find(id=>S.host[id].ip===ip&&linkOk(id))};
+const devIp=id=>id==='R1'?'10.1.10.1':id==='HR'?'192.168.0.1':S.host[id].ip;
+/* 從電腦 ping：回傳 {kind:'ok'|'nolink'|'noip'|'arp'|'timeout', mitm, why} */
+function reach(id,dst,fresh){
+ const H=S.host[id];
+ if(!linkOk(id))return{kind:'nolink'};
+ if(!H.ip||H.ip.startsWith('169.254'))return{kind:'noip'};
+ const same=(a,b)=>a.split('.').slice(0,3).join('.')===b.split('.').slice(0,3).join('.');
+ const nh=same(H.ip,dst)?dst:H.gw;
+ if(!nh)return{kind:'timeout'};
+ let mac=fresh?null:S.arp[id][nh],why=null;
+ if(!mac){
+  const own=ipOwner(nh);
+  if(!daiChk(portOf(id),H.ip,DEV[id].mac,'Req'))return{kind:'arp',why:'selfDrop'};
+  if(!own||!linkOk(own))return{kind:'arp',why:'noOwner'};
+  if(own==='HR'&&!same(H.ip,'192.168.0.1'))return{kind:'arp',why:'noOwner'};
+  if(own!=='HR'&&!daiChk(portOf(own),devIp(own),DEV[own].mac,'Res'))return{kind:'arp',why:own==='R1'?'r1Drop':'peerDrop'};
+  mac=DEV[own].mac;if(!fresh)S.arp[id][nh]=mac;
+ }
+ const to=Object.keys(DEV).find(d=>DEV[d].mac===mac);
+ let mitm=false;
+ if(to==='X'&&id!=='X'){if(!linkOk('X'))return{kind:'timeout',why:'xGone'};mitm=true}
+ else if(!linkOk(to))return{kind:'timeout'};
+ if(H.gw==='192.168.0.1'&&nh==='192.168.0.1'&&dst!=='192.168.0.1')return{kind:'timeout',why:'hrNoWan'};
+ const tgt=nh===dst?ipOwner(dst):'R1';
+ if(dst!==nh&&!['8.8.8.8'].includes(dst)&&!ipOwner(dst))return{kind:'timeout'};
+ if(nh===dst&&!tgt)return{kind:'timeout'};
+ return{kind:'ok',mitm,ttl:dst==='10.1.10.1'||dst==='192.168.0.1'?255:dst==='8.8.8.8'?117:128};
+}
+
+/* ---------- running-config ---------- */
+function runText(c){
+ const L=['!','version 15.2','no service pad','service timestamps log datetime msec','!',`hostname ${c.hn}`,'!'];
+ if(c.snoop.vlans.length)L.push(`ip dhcp snooping vlan ${c.snoop.vlans.join(',')}`);
+ if(!c.snoop.opt82)L.push('no ip dhcp snooping information option');
+ if(c.snoop.on)L.push('ip dhcp snooping');
+ if(c.dai.length)L.push(`ip arp inspection vlan ${c.dai.join(',')}`);
+ L.push('!','spanning-tree mode pvst','!');
+ for(const k of ALLIF){const x=c.ifs[k];L.push(`interface ${pName(k)}`);
+  if(x.mode==='access'){if(x.vlan!==1)L.push(` switchport access vlan ${x.vlan}`);L.push(' switchport mode access')}
+  if(x.ps.on){if(x.ps.max!==1)L.push(` switchport port-security maximum ${x.ps.max}`);L.push(' switchport port-security');if(x.ps.viol!=='shutdown')L.push(` switchport port-security violation ${x.ps.viol}`);
+   for(const m of x.ps.macs)if(m.t==='static')L.push(` switchport port-security mac-address ${m.mac}`);
+   if(x.ps.sticky)L.push(' switchport port-security mac-address sticky');
+   for(const m of x.ps.macs)if(m.t==='sticky')L.push(` switchport port-security mac-address sticky ${m.mac}`)}
+  if(x.arpTrust)L.push(' ip arp inspection trust');
+  if(x.rate)L.push(` ip dhcp snooping limit rate ${x.rate}`);
+  if(x.trust)L.push(' ip dhcp snooping trust');
+  if(x.shut)L.push(' shutdown');
+  L.push('!')}
+ L.push('interface Vlan1',' no ip address',' shutdown','!','line con 0','line vty 0 4',' login','line vty 5 15',' login','!','end');
+ return L.join('\n');
+}
+
+/* ---------- 指令表 ---------- */
+const C=[];const add=(m,p,f)=>C.push({m:m.split(','),p,f});
+const DESC={'enable':'進入特權模式','disable':'回到使用者模式','exit':'離開 / 回到上一層','end':'回到特權模式','configure':'進入設定模式','configure terminal':'從終端機設定',
+ 'show':'顯示資訊','show running-config':'目前執行中的設定','show startup-config':'NVRAM 裡的開機設定','show port-security':'Port Security 摘要','show port-security interface':'單一埠的 Port Security 詳細資訊','show port-security address':'所有安全 MAC',
+ 'show interfaces':'介面資訊','show interfaces status':'每個埠的狀態（connected / err-disabled）','show mac':'MAC 位址表','show mac address-table':'MAC 位址表',
+ 'show ip':'IP 相關','show ip dhcp':'DHCP','show ip dhcp snooping':'DHCP Snooping 設定','show ip dhcp snooping binding':'綁定表','show ip arp':'ARP','show ip arp inspection':'DAI 狀態與統計',
+ 'copy':'複製檔案','copy running-config':'目前的設定','startup-config':'開機設定（NVRAM）','write':'寫入 NVRAM','write memory':'寫入 NVRAM',
+ 'interface':'選擇介面','interface range':'一次選多個介面','switchport':'交換埠設定','switchport mode':'埠的模式','switchport mode access':'固定為 access port','switchport access':'access 設定','switchport access vlan':'所屬 VLAN',
+ 'switchport port-security':'開啟 Port Security','maximum':'最多幾個 MAC','mac-address':'安全 MAC','sticky':'把學到的 MAC 寫進設定','violation':'違規時怎麼處理','protect':'丟棄，不記錄','restrict':'丟棄並記錄、計數','shutdown':'關閉介面（violation 時：進入 err-disabled）',
+ 'ip':'IP 設定','ip dhcp':'DHCP','ip dhcp snooping':'開啟 DHCP Snooping','ip dhcp snooping vlan':'在哪些 VLAN 啟用','ip dhcp snooping information':'Option 82','ip dhcp snooping information option':'插入 Option 82','ip dhcp snooping trust':'信任這個埠（可以回 DHCP）','ip dhcp snooping limit':'限制速率','ip dhcp snooping limit rate':'每秒最多幾個 DHCP 封包',
+ 'ip arp':'ARP','ip arp inspection':'DAI','ip arp inspection vlan':'在哪些 VLAN 啟用 DAI','ip arp inspection trust':'信任這個埠（不檢查 ARP）',
+ 'hostname':'設定主機名稱','no':'取消某項設定','do':'在設定模式執行特權指令'};
+const ARGD={'switchport access vlan <1-4094>':'VLAN 編號','maximum <1-132>':'最多幾個 MAC','interface range LINE':'例如 fa0/1 - 2','ip dhcp snooping vlan WORD':'VLAN 清單，例如 10','ip arp inspection vlan WORD':'VLAN 清單，例如 10','mac-address WORD':'H.H.H，例如 0050.7966.6801'};
+function ifKey(w){const m=String(w).toLowerCase().match(/^([a-z]+)(\d+)\/(\d+)$/);if(!m||m[2]!=='0')return null;
+ if('fastethernet'.startsWith(m[1])&&+m[3]>=1&&+m[3]<=24)return 'fa0/'+(+m[3]);
+ if('gigabitethernet'.startsWith(m[1])&&+m[3]>=1&&+m[3]<=2)return 'gi0/'+(+m[3]);return null}
+function parseRange(s){const out=[];for(const part of s.split(',')){const m=part.match(/^\s*([a-z]+)\s*(\d+)\/(\d+)\s*(?:-\s*(\d+))?\s*$/i);if(!m)return null;
+ const a=+m[3],b=m[4]?+m[4]:a;if(b<a)return null;for(let i=a;i<=b;i++){const k=ifKey(m[1]+m[2]+'/'+i);if(!k)return null;out.push(k)}}return out.length?[...new Set(out)]:null}
+const vlist=w=>{const r=[];for(const p of String(w).split(',')){const m=p.match(/^(\d+)(?:-(\d+))?$/);if(!m)return null;for(let i=+m[1];i<=+(m[2]||m[1]);i++)if(i>=1&&i<=4094)r.push(i);else return null}return r};
+const P=IOSParser({C,DESC,ARGD,ARG:{INTF:{ok:w=>!!ifKey(w),d:'介面，例如 fa0/1、g0/1'}},doModes:['config','if']});
+const PROMPT={user:'>',priv:'#',config:'(config)#',if:'(config-if)#',ifr:'(config-if-range)#'};
+const rp=ctx=>R().hn+(ctx.mode==='if'&&ctx.cur&&ctx.cur.length>1?PROMPT.ifr:PROMPT[ctx.mode]);
+const o2=(ctx,...l)=>l.forEach(x=>ctx.out(x));
+
+add('user','enable',(a,ctx)=>{ctx.mode='priv'});
+add('priv','enable',()=>{});
+add('priv','disable',(a,ctx)=>{ctx.mode='user'});
+add('user,priv','exit',(a,ctx)=>{o2(ctx,'','SW1 con0 is now available','','Press RETURN to get started.','');ctx.mode='user'});
+add('priv','configure terminal',(a,ctx)=>{ctx.out('Enter configuration commands, one per line.  End with CNTL/Z.');ctx.mode='config'});
+add('config,if','end',(a,ctx)=>{ctx.mode='priv';o2(ctx,'','%SYS-5-CONFIG_I: Configured from console by console','')});
+add('config','exit',(a,ctx)=>{ctx.mode='priv'});
+add('if','exit',(a,ctx)=>{ctx.mode='config'});
+add('config','hostname WORD',(a,ctx)=>{R().hn=a[0]});
+add('config,if','interface INTF',(a,ctx)=>{ctx.cur=[ifKey(a[0])];ctx.mode='if'});
+add('config,if','interface range LINE',(a,ctx)=>{const L=parseRange(a[0]);if(!L){o2(ctx,'% Command rejected: Bad interface range.','');last('interface range',false,'範圍的寫法：interface range fa0/1 - 2（同一種介面），多段用逗號分開。');return}ctx.cur=L;ctx.mode='if'});
+
+/* show */
+const stName=k=>S.err[k]?'err-disabled':IF(k).shut?'disabled':S.plug[k]?'connected':'notconnect';
+add('user,priv','show interfaces status',(a,ctx)=>{
+ ctx.out('Port      Name               Status       Vlan       Duplex  Speed Type');
+ for(const k of ALLIF){const x=IF(k),c=stName(k)==='connected';
+  ctx.out(sh(k).padEnd(29)+stName(k).padEnd(13)+String(x.mode==='access'?x.vlan:1).padEnd(11)+(c?'a-full':'  auto').padStart(6)+(c?(k.startsWith('gi')?' a-1000':'  a-100'):'   auto').padStart(7)+' '+(k.startsWith('gi')?'10/100/1000BaseTX':'10/100BaseTX'))}
+ ctx.out('');
+ if(Object.keys(S.err).length)last('show interfaces status',true,`${Object.keys(S.err).map(sh).join('、')} 是 err-disabled：交換器因為違規把埠關了，燈號會熄滅。先拔掉問題設備，再對這個埠 shutdown → no shutdown。`);
+});
+add('user,priv','show interfaces INTF',(a,ctx)=>{const k=ifKey(a[0]),up=phys(k);
+ o2(ctx,`${pName(k)} is ${S.err[k]?'down':IF(k).shut?'administratively down':up?'up':'down'}, line protocol is ${up?'up (connected)':S.err[k]?'down (err-disabled)':'down (notconnect)'}`,`  Hardware is Fast Ethernet, address is 0cd9.9622.${(ALLIF.indexOf(k)+1).toString(16).padStart(2,'0')}01`,'  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec,','')});
+add('user,priv','show port-security',(a,ctx)=>{
+ o2(ctx,'Secure Port  MaxSecureAddr  CurrentAddr  SecurityViolation  Security Action','                (Count)       (Count)          (Count)','---------------------------------------------------------------------------');
+ for(const k of ALLIF){const p=IF(k).ps;if(!p.on)continue;ctx.out(sh(k).padStart(11)+String(p.max).padStart(15)+String(p.macs.length).padStart(13)+String(S.vio[k]||0).padStart(19)+({shutdown:'Shutdown',restrict:'Restrict',protect:'Protect'}[p.viol]).padStart(17))}
+ o2(ctx,'---------------------------------------------------------------------------','Total Addresses in System (excluding one mac per port)     : 0','Max Addresses limit in System (excluding one mac per port) : 4096','');
+ S.done.shps=1;
+});
+add('user,priv','show port-security interface INTF',(a,ctx)=>{const k=ifKey(a[0]),p=IF(k).ps;
+ const st=!p.on?'Secure-down':S.err[k]?'Secure-shutdown':phys(k)?'Secure-up':'Secure-down';
+ o2(ctx,`Port Security              : ${p.on?'Enabled':'Disabled'}`,`Port Status                : ${st}`,`Violation Mode             : ${p.viol[0].toUpperCase()+p.viol.slice(1)}`,'Aging Time                 : 0 mins','Aging Type                 : Absolute','SecureStatic Address Aging : Disabled',
+  `Maximum MAC Addresses      : ${p.max}`,`Total MAC Addresses        : ${p.macs.length}`,`Configured MAC Addresses   : ${p.macs.filter(m=>m.t==='static').length}`,`Sticky MAC Addresses       : ${p.macs.filter(m=>m.t==='sticky').length}`,
+  `Last Source Address:Vlan   : ${S.lastSrc[k]||'0000.0000.0000'}:${S.lastSrc[k]?10:0}`,`Security Violation Count   : ${S.vio[k]||0}`,'');
+ S.done.shps=1;
+ last(`show port-security interface ${sh(k)}`,true,p.on?`Port Status ${st}。${st==='Secure-shutdown'?'Last Source Address 就是造成違規的 MAC。':''}${p.macs.length?'':'目前還沒學到任何 MAC：要有設備接上而且送出封包才會學。'}`:'這個埠沒有開 Port Security。');
+});
+add('user,priv','show port-security address',(a,ctx)=>{
+ o2(ctx,'               Secure Mac Address Table','-----------------------------------------------------------------------------','Vlan    Mac Address       Type                          Ports   Remaining Age','                                                                   (mins)','----    -----------       ----                          -----   -------------');
+ let n=0;for(const k of ALLIF){const p=IF(k).ps;if(!p.on)continue;for(const m of p.macs){n++;ctx.out(`  10    ${m.mac}    ${({sticky:'SecureSticky',dyn:'SecureDynamic',static:'SecureConfigured'}[m.t]).padEnd(30)}${sh(k).padEnd(8)}     -`)}}
+ o2(ctx,'-----------------------------------------------------------------------------',`Total Addresses in System (excluding one mac per port)     : ${Math.max(0,n-ALLIF.filter(k=>IF(k).ps.on).length)}`,'Max Addresses limit in System (excluding one mac per port) : 4096','');
+ S.done.shps=1;
+});
+add('user,priv','show mac address-table',(a,ctx)=>{
+ o2(ctx,'          Mac Address Table','-------------------------------------------','','Vlan    Mac Address       Type        Ports','----    -----------       --------    -----');
+ for(const k of MAIN){const id=S.plug[k];if(!id||!phys(k)||!psPass(k,id))continue;const p=IF(k).ps;ctx.out(`  10    ${DEV[id].mac}    ${p.on?'STATIC  ':'DYNAMIC '}    ${sh(k)}`)}
+ ctx.out('');
+});
+add('user,priv','show ip dhcp snooping',(a,ctx)=>{const s=R().snoop;
+ o2(ctx,`Switch DHCP snooping is ${s.on?'enabled':'disabled'}`,'Switch DHCP gleaning is disabled','DHCP snooping is configured on following VLANs:',s.vlans.join(',')||'none','DHCP snooping is operational on following VLANs:',s.on&&s.vlans.length?s.vlans.join(','):'none',
+  'DHCP snooping is configured on the following L3 Interfaces:','',`Insertion of option 82 is ${s.opt82?'enabled':'disabled'}`,'   circuit-id default format: vlan-mod-port','   remote-id: 0cd9.9622.0080 (MAC)','Option 82 on untrusted port is not allowed','Verification of hwaddr field is enabled','Verification of giaddr field is enabled','DHCP snooping trust/rate is configured on the following Interfaces:','',
+  'Interface                  Trusted    Allow option    Rate limit (pps)','-----------------------    -------    ------------    ----------------');
+ for(const k of ALLIF){const x=IF(k);if(!x.trust&&!x.rate)continue;ctx.out(`${pName(k).padEnd(27)}${(x.trust?'yes':'no').padEnd(11)}${(x.trust?'yes':'no').padEnd(16)}${x.rate||'unlimited'}`)}
+ ctx.out('');
+ last('show ip dhcp snooping',s.on&&s.vlans.length>0,!s.on?'全域的 ip dhcp snooping 還沒開：只設 vlan 不會生效（operational 顯示 none）。':!s.vlans.length?'還沒指定 VLAN：ip dhcp snooping vlan 10。':`在 VLAN ${s.vlans.join(',')} 運作中。下面的表列出信任的埠：通往真正 DHCP 伺服器的 G0/1 應該在這裡。${s.opt82?' 注意 Insertion of option 82 is enabled。':''}`);
+});
+add('user,priv','show ip dhcp snooping binding',(a,ctx)=>{
+ o2(ctx,'MacAddress          IpAddress        Lease(sec)  Type           VLAN  Interface','------------------  ---------------  ----------  -------------  ----  --------------------');
+ for(const b of S.bind)ctx.out(`${colMac(b.mac).padEnd(20)}${b.ip.padEnd(17)}${'86391'.padEnd(12)}${'dhcp-snooping'.padEnd(15)}${'10'.padEnd(6)}${pName(b.port)}`);
+ o2(ctx,`Total number of bindings: ${S.bind.length}`,'');
+ if(S.bind.length)S.done.binding=1;
+ last('綁定表',S.bind.length>0,S.bind.length?'每一筆是 DHCP Snooping 偷看到的成功租約：這個 MAC 在這個埠拿到這個 IP。DAI 就是拿 ARP 來對這張表。注意 R1（10.1.10.1）不在裡面，因為它是手動設定的 IP。':'綁定表是空的。要在 DHCP Snooping 開啟之後，電腦重新跑 DHCP（ipconfig /renew）並且成功，才會有記錄。');
+});
+const shDai=(a,ctx)=>{const on=R().dai;
+ o2(ctx,'Source Mac Validation      : Disabled','Destination Mac Validation : Disabled','IP Address Validation      : Disabled','',' Vlan     Configuration    Operation   ACL Match          Static ACL',' ----     -------------    ---------   ---------          ----------');
+ for(const v of on)ctx.out(`   ${String(v).padEnd(7)}Enabled          ${daiOn()?'Active  ':'Inactive'}`);
+ o2(ctx,'',' Vlan      Forwarded        Dropped     DHCP Drops      ACL Drops',' ----      ---------        -------     ----------      ---------');
+ for(const v of on)ctx.out(`   ${String(v).padEnd(8)}${String(S.dai.fwd).padStart(9)}${String(S.dai.drop).padStart(15)}${String(S.dai.drop).padStart(15)}${'0'.padStart(15)}`);
+ ctx.out('');
+ last('show ip arp inspection',on.length>0,!on.length?'DAI 還沒開：ip arp inspection vlan 10。':!snoopOn()?'DAI 開了但 DHCP Snooping 沒有在這個 VLAN 運作，沒有綁定表可以比對（Operation Inactive）。':`Dropped 是被擋下的 ARP 數。${IF('gi0/1').arpTrust?'':'G0/1 還沒設 ip arp inspection trust，R1 的 ARP 也會被算進 Dropped！'}`);
+};
+add('user,priv','show ip arp inspection',shDai);add('user,priv','show ip arp inspection statistics',shDai);
+add('priv','show running-config',(a,ctx)=>{const t=runText(R());o2(ctx,'Building configuration...','',`Current configuration : ${t.length} bytes`,t,'')});
+add('priv','show startup-config',(a,ctx)=>{if(S.start){const t=runText(S.start);o2(ctx,`Using ${t.length} out of 65536 bytes`,t,'')}else o2(ctx,'startup-config is not present','')});
+const doSave=ctx=>{o2(ctx,'Building configuration...','[OK]','');S.start=clone(R())};
+add('priv','copy running-config startup-config',(a,ctx)=>{ctx.ask={prompt:'Destination filename [startup-config]? ',cb:()=>doSave(ctx)}});
+add('priv','write',(a,ctx)=>doSave(ctx));add('priv','write memory',(a,ctx)=>doSave(ctx));
+
+/* 介面設定 */
+const each=(ctx,f)=>{for(const k of ctx.cur)f(k,IF(k))};
+add('if','switchport mode access',(a,ctx)=>each(ctx,(k,x)=>{x.mode='access'}));
+add('if','switchport mode dynamic auto',(a,ctx)=>each(ctx,(k,x)=>{if(x.ps.on){ctx.out(`Command rejected: ${pName(k)} has port-security enabled.`);return}x.mode='auto'}));
+add('if','switchport access vlan <1-4094>',(a,ctx)=>each(ctx,(k,x)=>{x.vlan=+a[0]}));
+const psCmd=(ctx,f)=>each(ctx,(k,x)=>{if(x.mode!=='access'){ctx.out(`Command rejected: ${pName(k)} is a dynamic port.`);last('Port Security',false,`${sh(k)} 還是動態協商（dynamic auto）的埠，Port Security 不接受。先 switchport mode access 把它固定成 access port。`);return}f(k,x)});
+add('if','switchport port-security',(a,ctx)=>psCmd(ctx,(k,x)=>{x.ps.on=true}));
+add('if','no switchport port-security',(a,ctx)=>each(ctx,(k,x)=>{x.ps.on=false;x.ps.macs=[];if(S.err[k]){}}));
+add('if','switchport port-security maximum <1-132>',(a,ctx)=>psCmd(ctx,(k,x)=>{if(+a[0]<x.ps.macs.length){o2(ctx,'Maximum is less than number of currently secured mac-addresses.');return}x.ps.max=+a[0]}));
+add('if','switchport port-security mac-address sticky',(a,ctx)=>psCmd(ctx,(k,x)=>{x.ps.sticky=true;for(const m of x.ps.macs)if(m.t==='dyn')m.t='sticky'}));
+add('if','no switchport port-security mac-address sticky',(a,ctx)=>each(ctx,(k,x)=>{x.ps.sticky=false;for(const m of x.ps.macs)if(m.t==='sticky')m.t='dyn'}));
+add('if','switchport port-security mac-address WORD',(a,ctx)=>psCmd(ctx,(k,x)=>{const m=a[0].toLowerCase();if(!/^[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}$/.test(m)){o2(ctx,'% Invalid input: use H.H.H, e.g. 0050.7966.6801');return}
+ if(x.ps.macs.some(y=>y.mac===m))return;if(x.ps.macs.length>=x.ps.max){o2(ctx,`Total secure mac-addresses on interface ${pName(k)} has reached maximum limit.`);return}x.ps.macs.push({mac:m,t:'static'})}));
+for(const v of ['protect','restrict','shutdown'])add('if','switchport port-security violation '+v,(a,ctx)=>psCmd(ctx,(k,x)=>{x.ps.viol=v}));
+add('if','shutdown',(a,ctx)=>each(ctx,(k,x)=>{x.shut=true;if(S.err[k]){delete S.err[k];S.st[k]='';LOG(`%LINK-5-CHANGED: Interface ${pName(k)}, changed state to administratively down`)}}));
+add('if','no shutdown',(a,ctx)=>each(ctx,(k,x)=>{if(S.err[k]&&!x.shut){last('no shutdown',false,`${sh(k)} 現在是 err-disabled，單獨 no shutdown 沒有用。要先 shutdown，再 no shutdown。`);return}x.shut=false}));
+add('if','ip dhcp snooping trust',(a,ctx)=>each(ctx,(k,x)=>{x.trust=true;if(k!=='gi0/1')last('ip dhcp snooping trust',false,`${sh(k)} 接的是一般設備，不是通往真正 DHCP 伺服器的方向。把它設成 trust，接在這裡的假 DHCP 伺服器就擋不住了。`)}));
+add('if','no ip dhcp snooping trust',(a,ctx)=>each(ctx,(k,x)=>{x.trust=false}));
+add('if','ip dhcp snooping limit rate <1-2048>',(a,ctx)=>each(ctx,(k,x)=>{x.rate=+a[0]}));
+add('if','no ip dhcp snooping limit rate',(a,ctx)=>each(ctx,(k,x)=>{x.rate=0}));
+add('if','ip arp inspection trust',(a,ctx)=>each(ctx,(k,x)=>{x.arpTrust=true;if(k!=='gi0/1')last('ip arp inspection trust',false,`${sh(k)} 接的是一般設備。trust 的埠完全不檢查 ARP，攻擊者接在這裡就能繼續欺騙。只有通往路由器 / 手動設 IP 設備的埠才設 trust。`)}));
+add('if','no ip arp inspection trust',(a,ctx)=>each(ctx,(k,x)=>{x.arpTrust=false}));
+/* 全域 */
+add('config','ip dhcp snooping',(a,ctx)=>{R().snoop.on=true;if(!R().snoop.vlans.length)last('ip dhcp snooping',true,'全域開啟了。還要指定在哪些 VLAN 運作：ip dhcp snooping vlan 10。')});
+add('config','no ip dhcp snooping',(a,ctx)=>{R().snoop.on=false});
+add('config','ip dhcp snooping vlan WORD',(a,ctx)=>{const v=vlist(a[0]);if(!v){o2(ctx,'% Invalid VLAN list','');return}R().snoop.vlans=[...new Set([...R().snoop.vlans,...v])].sort((x,y)=>x-y)});
+add('config','no ip dhcp snooping vlan WORD',(a,ctx)=>{const v=vlist(a[0])||[];R().snoop.vlans=R().snoop.vlans.filter(x=>!v.includes(x))});
+add('config','ip dhcp snooping information option',(a,ctx)=>{R().snoop.opt82=true});
+add('config','no ip dhcp snooping information option',(a,ctx)=>{R().snoop.opt82=false;last('no ip dhcp snooping information option',true,'交換器不再插入 Option 82。R1 這種「直接在同網段、沒有 relay」的 Cisco DHCP 伺服器就不會把請求丟掉了。')});
+add('config','ip arp inspection vlan WORD',(a,ctx)=>{const v=vlist(a[0]);if(!v){o2(ctx,'% Invalid VLAN list','');return}R().dai=[...new Set([...R().dai,...v])].sort((x,y)=>x-y);
+ last('ip arp inspection vlan',true,`VLAN ${R().dai.join(',')} 開始檢查 ARP。${snoopOn()?'':'DAI 需要 DHCP Snooping 的綁定表，Snooping 沒開等於沒有資料可對。'}${IF('gi0/1').arpTrust?'':' 別忘了 G0/1（往 R1）要設 ip arp inspection trust，R1 是手動 IP、不在綁定表裡，它的 ARP 會被擋。'}`)});
+add('config','no ip arp inspection vlan WORD',(a,ctx)=>{const v=vlist(a[0])||[];R().dai=R().dai.filter(x=>!v.includes(x))});
+
+/* ---------- 終端機 ---------- */
+const BUF={},HIST={};let CT,dev='SW1',hi=-1,busy=false;
+function initTerms(){
+ BUF.SW1=[];HIST.SW1=[];CT={mode:'user',cur:null,ask:null,out:t=>{for(const l of String(t).split('\n'))BUF.SW1.push(l)}};
+ o2(CT,'','SW1 con0 is now available','','Press RETURN to get started.','');
+ for(const id of PCS){BUF[id]=[`${DEV[id].n}（MAC ${winMac(DEV[id].mac)}）`,'輸入 help 查看可用指令。',''];HIST[id]=[]}
+}
+initTerms();
+LOG=t=>{CT.out(t)};
+function execCtx(ctx,line){
+ if(ctx.ask){const a=ctx.ask;ctx.ask=null;ctx.out(a.prompt+line);a.cb(line);return}
+ const p0=rp(ctx);ctx.out(p0+line);
+ if(!line.trim())return;
+ if(/\?\s*$/.test(line)){$('#cmd').value=P.help(ctx.mode,line,ctx.out);return}
+ const r=P.exec(ctx.mode,line,p0.length,ctx.out,ctx);
+ if(r.bad!==undefined){r.caret();if(/port-security|snooping trust|inspection trust/i.test(line)&&ctx.mode!=='if')last('要在介面模式',false,'這是介面設定：先 interface fa0/1（或 interface range fa0/1 - 2）再下。')}
+ settle();
+}
+const pcOut=(id,t)=>{for(const l of String(t).split('\n'))BUF[id].push(l)};
+async function pcPing(id,dst){
+ const o=t=>pcOut(id,t),H=S.host[id];
+ poison();
+ const r=reach(id,dst,false);
+ busy=true;sync();
+ if(r.kind==='nolink'||r.kind==='noip'){
+  for(let i=0;i<4;i++){await wait(120);o('PING: transmit failed. General failure.')}o('');
+ }else{
+  o(`Pinging ${dst} with 32 bytes of data:`);
+  for(let i=0;i<4;i++){await wait(220);o(r.kind==='ok'?`Reply from ${dst}: bytes=32 time${r.mitm?'=3ms':'<1ms'} TTL=${r.ttl}`:r.kind==='arp'?`Reply from ${H.ip}: Destination host unreachable.`:'Request timed out.')}
+  const rec=r.kind==='ok'||r.kind==='arp';
+  o('');o(`Ping statistics for ${dst}:`);o(`    Packets: Sent = 4, Received = ${rec?4:0}, Lost = ${rec?0:4} (${rec?0:100}% loss),`);o('');
+ }
+ const k=portOf(id);
+ let why;
+ if(r.kind==='nolink'){why=!k?`${DEV[id].n} 沒有接在交換器上。`:S.err[k]?`${sh(k)} 是 err-disabled，整個埠被關了。`:IF(k).shut?`${sh(k)} 被 shutdown 了。`:!psPass(k,id)?`${sh(k)} 的 Port Security 不認識這台的 MAC（violation ${IF(k).ps.viol}），封包被丟掉。`:'網路線沒接上。';}
+ else if(r.kind==='noip')why=`${DEV[id].n} 沒有拿到 IP（169.254.x.x 是 APIPA：DHCP 失敗時 Windows 自己給的位址）。先 ipconfig 看看，再 ipconfig /renew。`;
+ else if(r.kind==='arp')why=r.why==='r1Drop'?'ARP 解析失敗：R1 回的 ARP Reply 在 G0/1 被 DAI 丟掉了。R1 是手動設定的 IP，不在 DHCP Snooping 綁定表裡。通往 R1 的 G0/1 要設 ip arp inspection trust。':r.why==='selfDrop'?`ARP 解析失敗：${DEV[id].n} 自己送出的 ARP 在 ${sh(k)} 被 DAI 丟掉，因為綁定表裡沒有它（IP ${H.ip}）。它的 IP 是在 DHCP Snooping 開啟前拿的。執行 ipconfig /renew 重新拿一次，綁定表就會有記錄。`:r.why==='peerDrop'?'ARP 解析失敗：對方的 ARP Reply 被 DAI 丟掉（對方不在綁定表裡）。':'ARP 解析失敗：找不到這個 IP 的設備。';
+ else if(r.kind==='timeout')why=r.why==='hrNoWan'?`${DEV[id].n} 的閘道是 192.168.0.1（家用無線路由器），它沒接到公司網路，所以到不了。問題出在 IP 是從錯的 DHCP 伺服器拿的。`:r.why==='xGone'?'ARP 快取裡閘道的 MAC 是陌生筆電的（被欺騙過），但它已經離線，封包送不出去。用 arp -d 清掉快取。':'沒有回應。';
+ else why=r.mitm?'通了，但是封包先送到了陌生筆電（a4c3.f0aa.1234），它看完才轉給 R1。從使用者看完全正常，所以 ARP 欺騙很難發現。用 arp -a 檢查閘道的 MAC。':'通了。';
+ if(r.kind==='ok'&&dst==='10.1.10.1'){
+  if(id==='X'&&k==='fa0/2'&&!IF('fa0/2').ps.on)S.done.xIn=1;
+  if(id==='B'&&S.done.errdis&&!S.err['fa0/2'])S.done.recov=1;
+  if(id==='A'&&!r.mitm&&daiOn()&&IF('gi0/1').arpTrust)S.done.aClean=1;
+ }
+ last(`${DEV[id].n} ping ${dst}`,r.kind==='ok'&&!r.mitm,why);
+ busy=false;refresh();
+}
+async function pcRenew(id){
+ const o=t=>pcOut(id,t);
+ if(!linkOk(id)){o('');o('無法對 乙太網路 執行任何操作，因為它的媒體已中斷連線。');o('');last('ipconfig /renew',false,`${DEV[id].n} 的網路連線中斷了（沒接上、埠被關、或被 Port Security 擋下）。`);refresh();return}
+ busy=true;sync();await wait(700);
+ const r=dhcp(id),H=S.host[id];
+ if(!r.ok){o('');o('更新介面 乙太網路 時發生錯誤: 無法連絡您的 DHCP 伺服器。要求已逾時。');o('')}
+ else{o('');o('Windows IP 設定');o('');o('乙太網路卡 乙太網路:');o('');o(`   IPv4 位址 . . . . . . . . . . . . : ${H.ip}`);o(`   子網路遮罩 . . . . . . . . . . . : 255.255.255.0`);o(`   預設閘道 . . . . . . . . . . . . : ${H.gw}`);o('')}
+ const W=r.why||[];
+ let why;
+ if(r.ok&&r.srv==='HR'){why=`拿到 ${H.ip}，閘道 192.168.0.1，是會議室那台家用無線路由器發的！它比 R1 近、回得比較快，電腦就用了它的。現在這台電腦連不到公司網路。`;if(id==='A')S.done.rogue=1}
+ else if(r.ok){why=`拿到 ${H.ip}，閘道 10.1.10.1，是 R1 發的。${W.includes('hrDrop')?'家用路由器的 Offer 在 Fa0/3 被 DHCP Snooping 丟掉了（看 SW1 的 log）。':''}${snoopOn()?' 這筆租約已經記進綁定表。':''}`;
+  if(id==='A'&&snoopOn()&&portOf('HR')&&phys(portOf('HR'))&&!IF(portOf('HR')).trust)S.done.snoopOk=1}
+ else why=W.includes('r1Untrust')?'DHCP 失敗。連 R1 的 Offer 也被 DHCP Snooping 丟掉了：G0/1 沒有設 ip dhcp snooping trust，交換器把它當成不信任埠。':W.includes('opt82')?'DHCP 失敗。G0/1 已經信任，但 R1 不回應：交換器在 Discover 裡加了 Option 82，R1（同網段的 Cisco DHCP 伺服器，沒有經過 relay）看到 Option 82 而 giaddr 是 0，就把請求丟掉。在 SW1 全域下 no ip dhcp snooping information option。':'DHCP 失敗，沒有任何伺服器回應。';
+ last(`${DEV[id].n} ipconfig /renew`,r.ok&&r.srv==='R1',why);
+ busy=false;refresh();
+}
+function execPC(id,line){
+ const o=t=>pcOut(id,t),H=S.host[id];
+ o('C:\\>'+line);
+ const w=line.trim().split(/\s+/).filter(Boolean);if(!w.length)return;
+ const c=w[0].toLowerCase(),a1=(w[1]||'').toLowerCase();
+ if(c==='ipconfig'&&a1==='/renew'){pcRenew(id);return}
+ if(c==='ipconfig'&&a1==='/release'){if(linkOk(id)){S.bind=S.bind.filter(b=>b.mac!==DEV[id].mac);H.ip='';H.gw='';S.arp[id]={}}o('');o('乙太網路卡 乙太網路:');o('');o('   IPv4 位址 . . . . . . . . . . . . : 0.0.0.0');o('');return}
+ if(c==='ipconfig'){const up=linkOk(id);o('');o('乙太網路卡 乙太網路:');o('');
+  if(!portOf(id)||!phys(portOf(id))){o('   媒體狀態 . . . . . . . . . . . . : 媒體已中斷連線');o('')}
+  else{if(a1==='/all'){o(`   實體位址 . . . . . . . . . . . . : ${winMac(DEV[id].mac).toUpperCase()}`);o(`   DHCP 已啟用 . . . . . . . . . . . : 是`)}
+   o(`   ${H.ip.startsWith('169.254')?'自動設定 IPv4 位址':'IPv4 位址'} . . . . . . . . . . . . : ${H.ip||'0.0.0.0'}`);o('   子網路遮罩 . . . . . . . . . . . : 255.255.'+(H.ip.startsWith('169.254')?'0.0':'255.0'));o(`   預設閘道 . . . . . . . . . . . . : ${H.gw}`);if(a1==='/all'&&H.srv)o(`   DHCP 伺服器 . . . . . . . . . . . : ${H.srv}`);o('')}
+  if(H.ip.startsWith('192.168.0.'))last(`${DEV[id].n} ipconfig`,false,'IP 是 192.168.0.x、閘道 192.168.0.1：這不是公司的網段（10.1.10.0/24），是假的 DHCP 伺服器發的。');
+  else if(H.ip.startsWith('169.254'))last(`${DEV[id].n} ipconfig`,false,'169.254.x.x 是 APIPA：DHCP 失敗，Windows 自己給的位址，什麼都連不到。');
+  return}
+ if(c==='ping'){if(!w[1]||!/^\d+\.\d+\.\d+\.\d+$/.test(w[1])){o('用法：ping IP位址');o('');return}pcPing(id,w[1]);return}
+ if(c==='arp'&&a1==='-a'){poison();const T=S.arp[id],ks=Object.keys(T);
+  if(!ks.length){o('找不到 ARP 項目。');o('');}
+  else{o('');o(`介面: ${H.ip} --- 0x6`);o('  網際網路網址          實體位址              類型');for(const ip of ks)o(`  ${ip.padEnd(22)}${winMac(T[ip]).padEnd(22)}動態`);o('')}
+  const bad=T['10.1.10.1']===DEV.X.mac;
+  if(bad&&id==='A')S.done.poison=1;
+  last(`${DEV[id].n} arp -a`,!bad,bad?`10.1.10.1（閘道）對應到 ${winMac(DEV.X.mac)}，那是陌生筆電的 MAC！真正的 R1 是 ${winMac(DEV.R1.mac)}。這台電腦的 ARP 快取被下毒了，所有往外的流量都會先送到陌生筆電。`:ks.length?`閘道 10.1.10.1 的 MAC 是 ${winMac(DEV.R1.mac)}，正確。`:'ARP 快取是空的。ping 一下閘道就會有記錄。');
+  return}
+ if(c==='arp'&&a1==='-d'){S.arp[id]={};o('');poison();last(`${DEV[id].n} arp -d`,true,S.attack&&S.arp[id]['10.1.10.1']?'清掉了，但攻擊還在進行，下一個假的 ARP 馬上又把快取改回來。要從交換器擋（DAI）。':'ARP 快取清空了，下次通訊會重新查詢。');return}
+ if(c==='cls'){BUF[id]=[];return}
+ if(c==='help'||c==='?'){['ipconfig [/all]           顯示 IP 設定','ipconfig /renew           重新向 DHCP 要 IP','ipconfig /release         釋放 IP','ping IP                   測試連線（閘道 10.1.10.1、外網 8.8.8.8）','arp -a                    看 ARP 快取（IP 對應到哪個 MAC）','arp -d                    清除 ARP 快取','cls                       清除畫面',''].forEach(o);return}
+ o(`'${w[0]}' 不是內部或外部命令、可執行的程式或批次檔。`);o('');
+}
+
+/* ---------- 實體接線 ---------- */
+const SLOT={'fa0/2':[['B','員工 B'],['X','陌生筆電'],['','（空）']],'fa0/3':[['','（空）'],['HR','家用無線路由器'],['X','陌生筆電']]};
+function renderPhys(){
+ const box=$('#phys');
+ box.innerHTML='<b>實體接線</b>'+Object.entries(SLOT).map(([k,L])=>`<label>${sh(k)}${k==='fa0/2'?'（員工 B 座位）':'（會議室）'} <select data-k="${k}">${L.map(([v,t])=>`<option value="${v}"${(S.plug[k]||'')===v?' selected':''}>${t}</option>`).join('')}</select></label>`).join('')
+  +`<button id="atk" aria-pressed="${S.attack}" ${linkOk('X')?'':'disabled'}>${S.attack?'停止 ARP 欺騙':'陌生筆電：發動 ARP 欺騙'}</button>`;
+ $$('#phys select').forEach(s=>s.onchange=()=>{
+  if(busy){renderPhys();return}
+  const k=s.dataset.k,v=s.value||null;
+  for(const q of Object.keys(SLOT))if(q!==k&&v&&S.plug[q]===v)S.plug[q]=null;
+  const old=S.plug[k];S.plug[k]=v;
+  if(old&&old!==v&&PCS.includes(old)){S.arp[old]={}}
+  settle();
+  const p=k==='fa0/2'?IF(k).ps:null;
+  if(v==='X'&&k==='fa0/2')last('陌生筆電接上 Fa0/2',!S.err[k],S.err[k]?'Fa0/2 的 Port Security 只認得員工 B 的 MAC，陌生 MAC 一出現就違規，埠進入 err-disabled（看 SW1 的 log）。':p.on&&!psPass(k,'X')?`陌生 MAC 被 Port Security 丟掉了（violation ${p.viol}），但埠沒有關。`:p.on?'Port Security 開了，但它學到了陌生筆電的 MAC（數量還沒滿）。sticky 只會記住「先來的」，所以要在正確的設備接著時開。':`陌生筆電一接上就自動跑 DHCP，拿到 ${S.host.X.ip||'IP'}。切到「陌生筆電」試試 ping 10.1.10.1。`);
+  else if(v==='HR')last('家用無線路由器接上 Fa0/3',true,'有人在會議室接了一台家用無線路由器，它內建 DHCP 伺服器，會發 192.168.0.x 的 IP。切到員工 A 執行 ipconfig /renew 看看會發生什麼事。');
+  else if(v==='B'&&k==='fa0/2')last('員工 B 接回 Fa0/2',phys(k),S.err[k]?'接回來了，但 Fa0/2 還是 err-disabled。到 SW1 對 Fa0/2 下 shutdown 再 no shutdown。':'員工 B 接回來了。');
+  else if(v==='X'&&k==='fa0/3')last('陌生筆電接上 Fa0/3',true,`會議室的網路孔沒有開 Port Security，陌生筆電拿到 ${S.host.X.ip}。${snoopOn()?'因為是在 DHCP Snooping 開啟後拿的，綁定表裡有它（MAC ↔ 它自己的 IP）。':''}`);
+  refresh();
+ });
+ const b=$('#atk');b.onclick=()=>{if(busy)return;S.attack=!S.attack;
+  if(S.attack){const before=S.dai.drop;S.atkN=0;poison();const blocked=S.dai.drop>before;
+   last('ARP 欺騙',blocked,blocked?'陌生筆電送出「10.1.10.1 的 MAC 是我」的假 ARP，在 '+sh(portOf('X'))+' 被 DAI 丟掉了：綁定表裡它的 MAC 對應的是 '+S.host.X.ip+'，不是 10.1.10.1。看 SW1 的 %SW_DAI log。':'陌生筆電開始每隔幾秒送出假的 ARP Reply：「10.1.10.1 的 MAC 是 a4c3.f0aa.1234」。切到員工 A，用 arp -a 看看。')}
+  else last('停止 ARP 欺騙',true,'攻擊停止了，但已經被改掉的 ARP 快取不會自己變回來，要等它過期或 arp -d。');
+  refresh()};
+}
+
+/* ---------- 拓樸圖 ---------- */
+const NS='http://www.w3.org/2000/svg';
+function el(t,a,txt){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e}
+const POS={SW1:[390,200],R1:[390,55],'fa0/1':[110,120],'fa0/2':[110,300],'fa0/3':[670,300]};
+function draw(){
+ const svg=$('#net');svg.innerHTML='';
+ const ln=(a,b,off)=>svg.append(el('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],class:off?'off':''}));
+ ln(POS.R1,POS.SW1,!phys('gi0/1'));
+ for(const k of ['fa0/1','fa0/2','fa0/3'])if(S.plug[k])ln(POS[k],POS.SW1,!phys(k));
+ const box=(key,id,label,sub,cls,w=150,h=50)=>{const [x,y]=POS[key],g=el('g',{class:'nd '+cls+(dev===id?' sel':''),'data-n':id||''});g.append(el('rect',{x:x-w/2,y:y-h/2,width:w,height:h,rx:10}),el('text',{x,y:y+(sub?-3:6),'text-anchor':'middle'},label));if(sub)g.append(el('text',{x,y:y+15,'text-anchor':'middle',class:'m'},sub));svg.append(g)};
+ box('SW1','SW1','SW1','2960 · VLAN 10','',160,62);
+ box('R1','','R1 閘道 + DHCP','10.1.10.1','rt np',190);
+ for(const k of ['fa0/1','fa0/2','fa0/3']){const id=S.plug[k];
+  if(!id)box(k,'',k==='fa0/3'?'會議室網路孔':'空座位','（沒有接設備）','jack np');
+  else if(id==='HR')box(k,'','家用無線路由器','DHCP 192.168.0.x','bad np',170);
+  else box(k,id,DEV[id].n,S.host[id].ip&&linkOk(id)?S.host[id].ip:'（沒有 IP）',id==='X'?'pc bad':'pc');
+ }
+ const lab={'fa0/1':[218,148,'middle'],'fa0/2':[218,262,'middle'],'fa0/3':[560,262,'middle'],'gi0/1':[400,128,'start']};
+ for(const [k,[x,y,a]] of Object.entries(lab)){
+  const st=S.err[k]?'err':phys(k)?'up':'dn',c=IF(k);
+  svg.append(el('text',{x,y,'text-anchor':a,class:'st '+st},`${sh(k)} ${S.err[k]?'err-disabled':IF(k).shut?'shutdown':phys(k)?'●':'○'}`));
+  const tags=[c.ps.on?`🔒PS max ${c.ps.max}${c.ps.sticky?' sticky':''}`:'',c.trust?'DHCP trust':'',c.arpTrust?'ARP trust':''].filter(Boolean).join(' · ');
+  if(tags)svg.append(el('text',{x,y:y+16,'text-anchor':a,class:'tag'},tags));
+ }
+ const flags=[snoopOn()?'DHCP Snooping：VLAN 10':'',daiOn()?'DAI：VLAN 10':''].filter(Boolean);
+ flags.forEach((t,i)=>svg.append(el('text',{x:390,y:252+i*16,'text-anchor':'middle',class:'tag'},t)));
+ if(S.attack){const [x,y]=POS[portOf('X')];svg.append(el('text',{x,y:y+44,'text-anchor':'middle',class:'atk'},'⚠ 假 ARP：「10.1.10.1 是我」'))}
+ $$('#net .nd:not(.np)').forEach(g=>g.onclick=()=>{if(g.dataset.n)selectDev(g.dataset.n)});
+}
+
+/* ---------- 任務 ---------- */
+const stickyOk=(k,id)=>{const p=IF(k).ps;return p.on&&p.max===1&&p.sticky&&p.macs.some(m=>m.mac===DEV[id].mac&&m.t==='sticky')};
+const saved=()=>!!S.start&&runText(S.start)===runText(R());
+const TASKS=[
+ ['① Port Security：陌生設備不准進來'],
+ ['先觀察：把陌生筆電接到 Fa0/2，它直接就能上網','實體接線：Fa0/2 選「陌生筆電」\n切到陌生筆電：\nipconfig\nping 10.1.10.1',()=>!!S.done.xIn],
+ ['接回員工 B，在 Fa0/1–2 開 Port Security：最多 1 個 MAC、sticky','實體接線：Fa0/2 選「員工 B」\nSW1：\nenable\nconfigure terminal\ninterface range fa0/1 - 2\nswitchport port-security\nswitchport port-security maximum 1\nswitchport port-security mac-address sticky\n（violation 預設就是 shutdown）',()=>stickyOk('fa0/1','A')&&stickyOk('fa0/2','B')],
+ ['再把陌生筆電接到 Fa0/2，看埠被關成 err-disabled','實體接線：Fa0/2 選「陌生筆電」\nSW1：\ndo show port-security interface fa0/2\ndo show interfaces status',()=>!!S.done.errdis&&!!S.done.shps],
+ ['復原 Fa0/2：員工 B 接回來後可以 ping 到閘道','實體接線：Fa0/2 選「員工 B」\nSW1：\ninterface fa0/2\nshutdown\nno shutdown\n員工 B：ping 10.1.10.1',()=>!!S.done.recov],
+ ['② DHCP Snooping：擋下假的 DHCP 伺服器'],
+ ['會議室接了家用無線路由器：員工 A 重新拿 IP，拿到 192.168.0.x','實體接線：Fa0/3 選「家用無線路由器」\n員工 A：\nipconfig /renew\nping 10.1.10.1',()=>!!S.done.rogue],
+ ['開 DHCP Snooping，讓員工 A 拿回正確的 IP（家用路由器還接著）','SW1（全域設定模式）：\nip dhcp snooping\nip dhcp snooping vlan 10\nno ip dhcp snooping information option\ninterface g0/1\nip dhcp snooping trust\n員工 A：ipconfig /renew\n（可以先不下 no … information option，看看會發生什麼事）',()=>!!S.done.snoopOk],
+ ['看綁定表：show ip dhcp snooping binding','SW1：\ndo show ip dhcp snooping binding',()=>!!S.done.binding],
+ ['③ DAI：擋下 ARP 欺騙'],
+ ['把陌生筆電接到會議室，發動 ARP 欺騙，在員工 A 用 arp -a 發現','實體接線：Fa0/3 選「陌生筆電」\n按「陌生筆電：發動 ARP 欺騙」\n員工 A：\nping 10.1.10.1（還是通的！）\narp -a',()=>!!S.done.poison],
+ ['開 DAI，擋下假 ARP；員工 A 清掉快取後連到真正的閘道','SW1（全域）：\nip arp inspection vlan 10\ninterface g0/1\nip arp inspection trust\n（攻擊還在進行中，開了 DAI 之後看 SW1 的 %SW_DAI log）\n員工 A：\narp -d\nping 10.1.10.1\narp -a',()=>!!S.done.daiBlock&&!!S.done.aClean],
+ ['存檔','end\ncopy running-config startup-config',saved]
+];
+$('#tasks').innerHTML=TASKS.map(t=>t.length===1?`<li class="grp">${t[0]}</li>`:`<li class="t"><span class="chk"></span><div><div class="tt">${t[0]}</div><details><summary>提示</summary><pre>${esc(t[1])}</pre></details></div></li>`).join('');
+function renderTasks(){
+ S.done.t=S.done.t||{};
+ const real=TASKS.filter(t=>t.length>1),ok=real.map((t,i)=>{if(t[2]())S.done.t[i]=1;return !!S.done.t[i]}),n=ok.filter(Boolean).length;
+ $$('#tasks li.t').forEach((li,i)=>li.classList.toggle('ok',ok[i]));
+ $('#cnt').textContent=`${n} / ${real.length} 完成`;$('#barI').style.width=n/real.length*100+'%';
+ $('#win').hidden=n<real.length;
+ const L=S.last;
+ $('#diagB').innerHTML=L?`<p><span class="chip ${L.ok?'y':'n'}">${L.ok?'結果':'注意'}</span><b>${esc(L.title)}</b></p><p>${esc(L.why)}</p>`:'<p style="color:var(--mute)">測試結果和原因會顯示在這裡。</p>';
+}
+
+/* ---------- 介面 ---------- */
+const isSW=d=>d==='SW1';
+$('#devs').innerHTML='<button role="tab" data-d="SW1">SW1 主控台</button>'+PCS.map(id=>`<button role="tab" class="pc" data-d="${id}">${DEV[id].n}</button>`).join('');
+function curPrompt(){if(isSW(dev))return CT.ask?CT.ask.prompt:rp(CT);return 'C:\\>'}
+function sync(){$('#out').textContent=BUF[dev].slice(-700).join('\n');$('#pr').textContent=curPrompt();$('#cmd').disabled=busy;const t=$('#term');t.scrollTop=t.scrollHeight}
+function refresh(){save();draw();renderPhys();renderTasks();sync()}
+function selectDev(d){
+ dev=d;hi=-1;
+ $$('#devs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.d===d));
+ $('#keys').textContent=isSW(d)?'Tab 補完 · ↑↓ 歷史指令 · 輸入 ? 看可用指令 · 可以縮寫，例如 conf t、int ra fa0/1 - 2、sw port-sec、sh port-sec'
+  :`${DEV[d].n}（${portOf(d)?'接在 '+sh(portOf(d)):'目前沒接上'}）。可用指令：ipconfig、ipconfig /renew、ping、arp -a、arp -d、help`;
+ draw();sync();if(!busy)$('#cmd').focus({preventScroll:true});
+}
+$$('#devs button').forEach(b=>b.onclick=()=>selectDev(b.dataset.d));
+$('#term').addEventListener('click',()=>{if(!getSelection().toString())$('#cmd').focus()});
+$('#cli').addEventListener('submit',e=>{
+ e.preventDefault();if(busy)return;
+ const inp=$('#cmd'),v=inp.value;inp.value='';hi=-1;
+ if(v.trim())HIST[dev].push(v);
+ if(isSW(dev))execCtx(CT,v);else execPC(dev,v);
+ refresh();
+});
+$('#cmd').addEventListener('keydown',e=>{
+ const inp=e.target,H=HIST[dev],ctx=isSW(dev)?CT:null;
+ if(e.key==='Tab'){e.preventDefault();if(ctx&&!ctx.ask){const v=P.tab(ctx.mode,inp.value);if(v)inp.value=v}else if(!ctx){const m=['ipconfig','ping','arp','help','cls'].filter(x=>x.startsWith(inp.value.trim().toLowerCase()));if(inp.value.trim()&&m.length===1)inp.value=m[0]+' '}}
+ else if(e.key==='ArrowUp'){if(!H.length)return;e.preventDefault();hi=hi<0?H.length-1:Math.max(0,hi-1);inp.value=H[hi]}
+ else if(e.key==='ArrowDown'){if(hi<0)return;e.preventDefault();hi++;if(hi>=H.length){hi=-1;inp.value=''}else inp.value=H[hi]}
+ else if(e.ctrlKey&&(e.key==='z'||e.key==='Z')&&ctx&&['config','if'].includes(ctx.mode)){e.preventDefault();ctx.out(rp(ctx)+'^Z');ctx.mode='priv';ctx.out('%SYS-5-CONFIG_I: Configured from console by console');ctx.out('');refresh()}
+});
+let armed=0;
+$('#reset').onclick=()=>{
+ const b=$('#reset');
+ if(!armed){armed=1;b.textContent='再按一次確認重設';setTimeout(()=>{armed=0;b.textContent='重設實驗'},3000);return}
+ armed=0;b.textContent='重設實驗';S=fresh();initTerms();selectDev('SW1');refresh();
+};
+window.__lab={exec:(d,l)=>{selectDev(d);if(isSW(d))execCtx(CT,l);else execPC(d,l);refresh()},plug:(k,v)=>{const s=$(`#phys select[data-k="${k}"]`);s.value=v;s.onchange()},atk:()=>$('#atk').click(),S:()=>S,busy:()=>busy,buf:d=>BUF[d]};
+selectDev('SW1');refresh();
+})();
+</script>
+<script src="../assets/nav.js"></script>
+</body>
+</html>
