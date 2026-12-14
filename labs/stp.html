@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>實作 6：STP / RSTP</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+.doc{max-width:1180px}
+.fig{overflow-x:auto;margin:6px 0 4px}
+.fig svg{display:block;width:100%;min-width:620px;max-width:900px;height:auto;margin:0 auto}
+.fig text{font:600 15px Figtree,"Noto Sans TC",sans-serif;fill:var(--ink)}
+.fig text.m{font:12.5px "JetBrains Mono",monospace;fill:var(--mute)}
+.fig text.cut{font:700 13px Figtree,"Noto Sans TC",sans-serif;fill:var(--red)}
+.fig .nd rect{fill:var(--bg);stroke:var(--ink);stroke-width:2}
+.fig .nd{cursor:pointer}
+.fig .nd.sel rect{stroke:var(--red);stroke-width:4}
+.fig .nd.pc rect{fill:var(--zA);stroke:var(--blue)}
+.fig .nd.isp rect{fill:var(--panel);stroke:var(--mute);stroke-dasharray:5 4}
+.fig .nd.np{cursor:default}
+.fig line{stroke:var(--ink);stroke-width:3}
+.fig line.off{stroke:var(--red);stroke-dasharray:8 7}
+.fig line.path{stroke:var(--ok);stroke-width:8;opacity:.55}
+.cuts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 12px}
+.cuts b{font-size:14px;margin-right:4px}
+.cuts button{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600;font-size:14px}
+.cuts button.on{background:var(--red);border-color:var(--red);color:#fff}
+.labgrid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:900px){.labgrid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border-radius:14px;padding:16px}
+.dev{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.dev button{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600}
+.dev button.pc{font-size:14px}
+.dev button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.term{background:#0b0e13;color:#d6dde7;border-radius:12px;padding:12px 14px;font:14px/1.5 "JetBrains Mono",monospace;height:440px;overflow:auto;cursor:text}
+.term:focus-within{outline:2px solid var(--blue)}
+.term pre{margin:0;white-space:pre-wrap;word-break:break-all;font:inherit;background:none;padding:0;color:inherit}
+.inl{display:flex;align-items:baseline}
+.inl span{white-space:pre;color:#fff}
+.inl input{flex:1;min-width:0;background:none;border:0;color:#fff;font:16px "JetBrains Mono",monospace;padding:0;outline:none;caret-color:#ffb400}
+.keys{font-size:13px;color:var(--mute);margin:8px 0 0}
+.prog{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.prog h3{margin:0}
+.prog span{color:var(--mute);font-size:14px;white-space:nowrap}
+.bar{height:8px;background:var(--rule);border-radius:4px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .4s}
+.tasks{list-style:none;margin:6px 0 0;padding:0}
+.tasks .grp{font-size:13px;font-weight:800;color:var(--mute);padding:12px 0 2px;display:block}
+.tasks li.t{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--rule)}
+.chk{width:24px;height:24px;border-radius:50%;border:2px solid var(--mute);display:grid;place-items:center;margin-top:2px}
+.tasks li.ok .chk{background:var(--ok);border-color:var(--ok)}
+.tasks li.ok .chk::after{content:"";width:10px;height:6px;border:solid #fff;border-width:0 0 2.5px 2.5px;transform:translateY(-1px) rotate(-45deg)}
+.tasks li.ok .tt{color:var(--mute)}
+.tasks details summary{cursor:pointer;color:var(--blue);font-size:14px}
+.tasks details pre{background:var(--bg);border-radius:8px;padding:8px 10px;margin:6px 0 0;font:13px/1.5 "JetBrains Mono",monospace;overflow-x:auto}
+.diag{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--bg)}
+.diag h4{margin:0 0 4px;font-size:15px}
+.diag p{margin:6px 0 0;font-size:15px}
+.chip{display:inline-block;padding:1px 10px;border-radius:999px;font-size:13px;font-weight:700;color:#fff;margin-right:6px}
+.chip.y{background:var(--ok)}
+.chip.n{background:var(--red)}
+.win{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--ok);color:#fff;font-weight:600}
+.pbtn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600;margin-top:14px}
+.fig .nd.root rect{stroke:var(--amber);stroke-width:4}
+.fig .nd.bad rect{fill:#fde8e8;stroke:var(--red)}
+.fig .nd.np{cursor:default}
+.fig line.lk{cursor:pointer}
+.fig line.hit{stroke:transparent;stroke-width:22;cursor:pointer}
+.fig text.ps{font:700 12px "JetBrains Mono",monospace;paint-order:stroke;stroke:var(--bg);stroke-width:5px}
+.fig text.ps.FWD{fill:var(--ok)}
+.fig text.ps.BLK,.fig text.ps.BKN,.fig text.ps.err{fill:var(--red)}
+.fig text.ps.LIS,.fig text.ps.LRN{fill:var(--amberInk)}
+.fig text.crown{font:700 13px Figtree,"Noto Sans TC",sans-serif;fill:var(--amberInk)}
+.fig svg#storm{max-width:520px;min-width:0}
+.mon{margin:8px 0 14px;padding:12px 14px;border-radius:12px;background:var(--panel)}
+.mon .hd{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;font-size:14px}
+.mon .hd b{font-size:15px}
+.strip{display:flex;gap:2px;margin:8px 0 4px;height:22px}
+.strip i{flex:1;border-radius:2px;background:var(--rule)}
+.strip i.y{background:var(--ok)}
+.strip i.n{background:var(--red)}
+.mon .hist{font-size:13px;color:var(--mute)}
+.phys{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 0 14px}
+.phys b{font-size:14px}
+.phys button,.phys select{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);font:inherit;font-weight:600}
+.phys button[aria-pressed=true]{background:var(--red);color:#fff;border-color:var(--red)}
+.storm .ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0}
+.storm button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600}
+.storm label{display:flex;gap:8px;align-items:center;font-weight:600}
+.storm input{width:22px;height:22px}
+.storm .ct{font:14px "JetBrains Mono",monospace}
+</style>
+</head>
+<body data-root="../" data-page="labs/stp.html">
+<main class="doc">
+  <p class="crumb">CCNA 情境實作 · 實作 6</p>
+  <h1>STP / RSTP：多拉一條線，網路就掛了？</h1>
+  <p class="lead">為了不怕斷線，三台交換器互相接成一個三角形，任一條線斷了都還有另一條路。但乙太網路的框架沒有「存活時間」，一個廣播會在三角形裡<b>永遠繞下去</b>。STP（Spanning Tree Protocol）會自動擋掉一個埠，讓網路變成沒有迴圈的「樹」，等真的斷線時再把它打開。</p>
+
+  <div class="goal"><b>這個實作會練到</b>
+    <ul>
+      <li>根橋選舉：Bridge ID = 優先權 + MAC，<b>越小越優先</b></li>
+      <li>根埠、指定埠、被擋的埠（Alternate）怎麼決定；用 <code>show spanning-tree</code> 讀出來</li>
+      <li>用 priority 指定誰當根橋和備援根橋</li>
+      <li>斷線後的收斂時間：傳統 PVST+ 30–50 秒、Rapid PVST+ 約 1 秒</li>
+      <li>PortFast、BPDU Guard：電腦插上馬上能用、擋住別人亂接的交換器</li>
+    </ul>
+  </div>
+
+  <h2>為什麼需要 STP：廣播風暴</h2>
+  <p>交換器收到廣播，會從「除了進來的那個埠以外的所有埠」送出去。三台接成三角形時，SW2 送給 SW3、SW3 再送回 SW1、SW1 又送給 SW2……沒有任何機制讓它停下來。</p>
+  <div class="try storm">
+    <div class="fig"><svg id="storm" viewBox="0 0 520 250" role="img" aria-label="三台交換器的三角形，示範廣播在迴圈裡打轉"></svg></div>
+    <div class="ctl"><button id="sGo">PC 送出一個廣播（ARP）</button><label><input type="checkbox" id="sStp"> 開啟 STP</label><span class="ct" id="sCt" aria-live="polite"></span></div>
+  </div>
+  <div class="note">真實網路的情況更糟：每台交換器埠更多，廣播每繞一圈就<b>複製成好幾份</b>，幾秒內就把頻寬和交換器 CPU 吃光；MAC 表也會因為同一個來源一下從這個埠、一下從那個埠進來而不停跳動（MAC flapping）。整個網路會癱瘓，連登入交換器都很困難。</div>
+
+  <h2>STP 怎麼選出一棵樹</h2>
+  <div class="stepper reveal">
+    <div class="seq">
+      <div class="who a">所有交換器<br><small>互送 BPDU</small></div><div></div><div class="who b">結果<br><small>一棵沒有迴圈的樹</small></div>
+      <div class="step" data-say="<b>① 選根橋（Root Bridge）</b>：每台交換器每 2 秒送出 BPDU，裡面有自己的 <b>Bridge ID = 優先權（預設 32768）+ VLAN 編號 + MAC</b>。大家比較，<b>最小的</b>當根橋。優先權都一樣時，比 MAC：<b>MAC 最小的通常是最舊的那台</b>，這就是為什麼一定要手動指定根橋。"><div></div><div class="ar r">BPDU：我的 Bridge ID 是 32769.0019.aa11.3300</div><div class="side-note">最小的當根橋</div></div>
+      <div class="step" data-say="<b>② 每台非根橋選一個根埠（Root Port）</b>：到根橋的路徑成本最低的那個埠。成本看速度：<b>1 Gbps = 4、100 Mbps = 19、10 Mbps = 100</b>。成本一樣時，依序比較：對方的 Bridge ID → 對方的 Port ID。"><div></div><div class="ar r">到根橋成本最低的埠 = 根埠</div><div class="side-note">Root · FWD</div></div>
+      <div class="step" data-say="<b>③ 每一條線選一個指定埠（Designated Port）</b>：線的兩端，誰到根橋的成本比較低，誰就是指定埠，負責在這條線上轉送。成本一樣時，比 Bridge ID。根橋的所有埠都是指定埠。"><div></div><div class="ar r">每條線上離根橋比較近的那端 = 指定埠</div><div class="side-note">Desg · FWD</div></div>
+      <div class="step" data-say="<b>④ 剩下的埠全部擋掉</b>：既不是根埠也不是指定埠，就進入 Blocking（RSTP 叫 Alternate / Discarding）。它還是會一直收 BPDU，<b>一旦正常的路斷了，它就準備接手</b>。"><div></div><div class="ar l">其他埠：Blocking（Alternate）</div><div class="side-note">Altn · BLK</div></div>
+    </div>
+  </div>
+
+  <h3>埠的狀態與收斂時間</h3>
+  <div class="scroll"><table>
+    <thead><tr><th></th><th>STP（802.1D）/ PVST+</th><th>RSTP（802.1w）/ Rapid PVST+</th></tr></thead>
+    <tbody>
+      <tr><td>不轉送</td><td>Blocking → Listening（15 秒）</td><td rowspan="1">Discarding</td></tr>
+      <tr><td>學 MAC 但不轉送</td><td>Learning（15 秒）</td><td>Learning</td></tr>
+      <tr><td>正常轉送</td><td>Forwarding</td><td>Forwarding</td></tr>
+      <tr><td>斷線後恢復</td><td><b>30～50 秒</b>：等 Max Age（20 秒）+ 兩次 Forward Delay（15 + 15 秒）</td><td><b>約 1 秒</b>：Alternate 埠直接接手；交換器之間用 Proposal / Agreement 握手，不用等計時器</td></tr>
+      <tr><td>Cisco 指令</td><td><code>spanning-tree mode pvst</code>（預設）</td><td><code>spanning-tree mode rapid-pvst</code></td></tr>
+    </tbody>
+  </table></div>
+  <p><b>PVST+</b> 的「PV」是 Per-VLAN：每個 VLAN 各跑一棵樹，所以 Bridge ID 裡會加上 VLAN 編號（sys-id-ext）。這就是為什麼 VLAN 1 的優先權顯示 32769 = 32768 + 1。</p>
+
+  <h3>接電腦的埠：PortFast 和 BPDU Guard</h3>
+  <ul>
+    <li><b>PortFast</b>：告訴交換器「這個埠接的是電腦，不會形成迴圈」，一插上就直接 Forwarding，不用等 30 秒。沒有 PortFast 時，電腦開機會因為等太久而 DHCP 逾時。RSTP 把這種埠叫 <b>Edge Port</b>。</li>
+    <li><b>BPDU Guard</b>：開了 PortFast 的埠如果收到 BPDU，代表有人接了交換器，直接 <b>err-disabled</b>。這樣別人亂接的交換器就不會搶走根橋、也不會造成迴圈。</li>
+    <li><b>Root Guard</b>：可以收 BPDU，但如果收到「比現在的根橋更好」的 BPDU，就把埠擋住（root-inconsistent）。用在接到別人管理的交換器的埠。</li>
+  </ul>
+
+  <h2>動手實作</h2>
+  <p>三台 2960 之間是 1 Gbps 的 trunk（成本 4）。PC1 接在 SW2、PC2 接在 SW3。下方的「持續 ping」會一直從 PC1 ping PC2，每格代表 1 秒，<b>時間加速 5 倍</b>。點拓樸圖上的線可以拔掉 / 接回。</p>
+
+  <div class="tool">
+    <div class="fig"><svg id="net" viewBox="0 0 780 420" role="img" aria-label="拓樸：SW1 在上，SW2 在左下，SW3 在右下，三台互相連接；PC1 接 SW2，PC2 接 SW3"></svg></div>
+    <div class="mon">
+      <div class="hd"><b>PC1 → PC2 持續 ping</b><span id="monNow"></span><span class="hist">STP 時鐘 ×5 · 每格 1 秒，最近 60 秒</span></div>
+      <div class="strip" id="strip" aria-hidden="true"></div>
+      <div class="hist" id="monHist" aria-live="polite"></div>
+    </div>
+    <div class="phys" id="phys"></div>
+    <div class="labgrid">
+      <div>
+        <div class="dev" role="tablist" aria-label="選擇交換器" id="devs"></div>
+        <div class="term" id="term">
+          <pre id="out"></pre>
+          <form class="inl" id="cli"><span id="pr"></span><input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="輸入指令"></form>
+        </div>
+        <p class="keys" id="keys"></p>
+      </div>
+      <div class="card">
+        <div class="prog"><h3>任務</h3><span id="cnt"></span></div>
+        <div class="bar"><i id="barI"></i></div>
+        <div class="win" id="win" hidden>全部完成！根橋在你指定的核心交換器上，斷線 1 秒內恢復，電腦一插就通，別人亂接的交換器也被擋下了。</div>
+        <ul class="tasks" id="tasks"></ul>
+        <div class="diag"><h4>說明</h4><div id="diagB"></div></div>
+        <button class="pbtn" id="reset">重設實驗</button>
+      </div>
+    </div>
+  </div>
+
+  <h2>常用指令整理</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>目的</th><th>指令</th></tr></thead>
+    <tbody>
+      <tr><td>看 STP 狀態</td><td><code>show spanning-tree</code>、<code>show spanning-tree root</code>、<code>show spanning-tree summary</code></td></tr>
+      <tr><td>指定根橋</td><td><code>spanning-tree vlan 1 priority 4096</code>（必須是 4096 的倍數）或 <code>spanning-tree vlan 1 root primary</code></td></tr>
+      <tr><td>指定備援根橋</td><td><code>spanning-tree vlan 1 priority 8192</code> 或 <code>spanning-tree vlan 1 root secondary</code></td></tr>
+      <tr><td>改用 RSTP</td><td><code>spanning-tree mode rapid-pvst</code>（每一台都要）</td></tr>
+      <tr><td>PortFast / BPDU Guard（介面）</td><td><code>spanning-tree portfast</code>、<code>spanning-tree bpduguard enable</code></td></tr>
+      <tr><td>全部 access 埠一次開（全域）</td><td><code>spanning-tree portfast default</code>、<code>spanning-tree portfast bpduguard default</code></td></tr>
+      <tr><td>Root Guard（介面）</td><td><code>spanning-tree guard root</code></td></tr>
+      <tr><td>調整路徑（介面）</td><td><code>spanning-tree cost 19</code>、<code>spanning-tree port-priority 64</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>Bridge ID 越小越優先；優先權一樣就比 MAC，所以不手動指定時，常常是最舊的交換器當根橋。</li>
+      <li>根橋的埠都是指定埠；每台非根橋一個根埠；每條線一個指定埠；剩下的擋掉。</li>
+      <li>路徑成本：1G = 4、100M = 19。比較順序：成本 → 對方 Bridge ID → 對方 Port ID。</li>
+      <li>PVST+ 收斂 30–50 秒；Rapid PVST+ 約 1 秒。現在的網路幾乎都用 Rapid PVST+。</li>
+      <li>接電腦的埠開 PortFast + BPDU Guard；兩條交換器之間的線不要開 PortFast。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="2" data-e="優先權一樣（32769）時比 MAC，MAC 小的贏。"><p>1. 三台交換器優先權都是預設值，誰會當根橋？</p><button>最新的那台</button><button>埠最多的那台</button><button>MAC 位址最小的那台</button></div>
+    <div class="q" data-a="1" data-e="優先權只能是 4096 的倍數，0 到 61440。"><p>2. 下面哪個是合法的 STP 優先權？</p><button>100</button><button>8192</button><button>32769</button></div>
+    <div class="q" data-a="0" data-e="Max Age 20 秒 + Listening 15 秒 + Learning 15 秒 = 50 秒。"><p>3. 傳統 STP 遇到間接斷線，最長大約要多久才恢復轉送？</p><button>50 秒</button><button>1 秒</button><button>5 分鐘</button></div>
+    <div class="q" data-a="1" data-e="PortFast 讓接電腦的埠跳過 Listening / Learning 直接轉送；BPDU Guard 收到 BPDU 就 err-disabled。"><p>4. 員工抱怨電腦開機後要等半分鐘才拿得到 IP，該在交換器上設什麼？</p><button>spanning-tree mode pvst</button><button>在接電腦的埠開 spanning-tree portfast</button><button>把優先權調成 0</button></div>
+    <div class="q" data-a="2" data-e="兩端成本一樣（都是 4），比 Bridge ID，SW2 的 8193 比 SW3 的 32769 小，所以 SW2 那端是指定埠，SW3 那端被擋。"><p>5. SW1 是根橋（4097），SW2 優先權 8193，SW3 是 32769。SW2–SW3 之間那條線，哪一端會被擋？</p><button>SW2 那端</button><button>兩端都不擋</button><button>SW3 那端</button></div>
+  </div>
+</main>
+<script src="../assets/ios.js"></script>
+<script>
+(()=>{
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clone=o=>JSON.parse(JSON.stringify(o));
+const NS='http://www.w3.org/2000/svg';
+function el(t,a,txt){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e}
+
+/* ---------- 廣播風暴示範 ---------- */
+(()=>{
+ const P={A:[260,40],B:[90,200],C:[430,200]},E=[['A','B'],['B','C'],['C','A']];
+ const svg=$('#storm');let timer=0,fr=0,dup=0;
+ function base(hl,blk){
+  svg.innerHTML='';
+  E.forEach(([a,b],i)=>{svg.append(el('line',{x1:P[a][0],y1:P[a][1],x2:P[b][0],y2:P[b][1],class:hl&&hl.includes(i)?'path':''}))});
+  if(blk){const m=[(P.B[0]+P.C[0])/2,(P.B[1]+P.C[1])/2];svg.append(el('text',{x:m[0],y:m[1]+6,'text-anchor':'middle',class:'cut'},'✕ STP 擋住'))}
+  for(const [k,n] of [['A','SW1'],['B','SW2'],['C','SW3']]){const g=el('g',{class:'nd np'});g.append(el('rect',{x:P[k][0]-45,y:P[k][1]-20,width:90,height:40,rx:9}),el('text',{x:P[k][0],y:P[k][1]+6,'text-anchor':'middle'},n));svg.append(g)}
+ }
+ base();
+ $('#sGo').onclick=()=>{
+  clearInterval(timer);fr=0;dup=0;const stp=$('#sStp').checked;let step=0;
+  const seqLoop=[[0],[1,2],[0,1],[2,0],[1,2],[0,1],[2,0]];
+  timer=setInterval(()=>{
+   step++;
+   if(stp){
+    const s=[[0,2],[0,2]][step-1];
+    if(!s){clearInterval(timer);$('#sCt').textContent=`轉送 ${fr} 次就結束了：每台交換器各收到一份，SW2–SW3 那條線被擋住，廣播不會繞回來。`;base(null,true);return}
+    fr+=2;base(s,true);$('#sCt').textContent=`轉送 ${fr} 次…`;return;
+   }
+   const s=seqLoop[(step-1)%seqLoop.length];fr+=2;dup+=step>1?2:0;base(s,false);
+   $('#sCt').textContent=`已轉送 ${fr} 次 · PC 收到重複廣播 ${dup} 份 · ${step>4?'MAC 表：PC 一下在 Gi0/1、一下在 Gi0/2（flapping）':''}`;
+   if(step>=(reduce?3:24)){clearInterval(timer);$('#sCt').textContent+=' …永遠不會停，除非拔線或開 STP。'}
+  },reduce?50:380);
+ };
+})();
+
+/* ---------- 拓樸 ---------- */
+const SWS=['SW1','SW2','SW3'];
+const MAC={SW1:'0cd9.9622.1100',SW2:'0cd9.9622.2200',SW3:'0019.aa11.3300',RG:'0000.0c12.3456'};
+const LINKS={L12:[['SW1','gi0/1'],['SW2','gi0/1']],L13:[['SW1','gi0/2'],['SW3','gi0/1']],L23:[['SW2','gi0/2'],['SW3','gi0/2']]};
+const PORTS=['fa0/1','fa0/2','gi0/1','gi0/2'];
+const ALLIF=[...Array.from({length:24},(_,i)=>'fa0/'+(i+1)),'gi0/1','gi0/2'];
+const pName=k=>(k.startsWith('fa')?'FastEthernet':'GigabitEthernet')+k.slice(2);
+const sh=k=>(k.startsWith('fa')?'Fa':'Gi')+k.slice(2);
+const pnum=k=>k.startsWith('fa')?+k.slice(4):24+(+k.slice(4));
+const KEY='ccna-l6-stp-v1';
+const freshIf=k=>({shut:false,trunk:k.startsWith('gi'),pf:false,bg:false,rg:false,cost:0,pp:128});
+const freshSw=id=>{const ifs={};for(const k of ALLIF)ifs[k]=freshIf(k);return{hn:id,mode:'pvst',prio:32768,pfDef:false,bgDef:false,ifs}};
+const fresh=()=>({cfg:{SW1:freshSw('SW1'),SW2:freshSw('SW2'),SW3:freshSw('SW3')},start:{},cut:{},rogue:false,err:{},done:{sh:{}},outs:[],last:null});
+const load=()=>{try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.cfg&&j.cfg.SW1)return j}catch(e){}return null};
+let S=load()||fresh();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const CF=id=>S.cfg[id],IF=(id,k)=>S.cfg[id].ifs[k];
+const last=(title,ok,why)=>{S.last={title,ok,why}};
+const bid=id=>id==='RG'?[1,MAC.RG]:[CF(id).prio+1,MAC[id]];
+const bidLt=(a,b)=>a[0]!==b[0]?a[0]<b[0]:a[1]<b[1];
+const bidTxt=b=>`${b[0]}.${b[1]}`;
+const rapid=id=>id!=='RG'&&CF(id).mode==='rapid-pvst';
+const allRapid=()=>SWS.every(rapid);
+
+/* 鄰居：回傳 [裝置, 埠] 或 'PC' 或 null */
+function peer(id,k){
+ for(const [n,[a,b]] of Object.entries(LINKS)){if(a[0]===id&&a[1]===k)return{dev:b[0],k:b[1],link:n};if(b[0]===id&&b[1]===k)return{dev:a[0],k:a[1],link:n}}
+ if(k==='fa0/1'&&(id==='SW2'||id==='SW3'))return{dev:id==='SW2'?'PC1':'PC2',pc:true};
+ if(id==='SW2'&&k==='fa0/2'&&S.rogue)return{dev:'RG',k:'fa0/1',link:'LR'};
+ return null;
+}
+const ifUp=(id,k)=>!IF(id,k).shut&&!S.err[id+':'+k];
+function portUp(id,k){const p=peer(id,k);if(!p||!ifUp(id,k))return false;if(p.pc||p.dev==='RG')return true;if(S.cut[p.link])return false;return ifUp(p.dev,p.k)}
+const pfOper=(id,k)=>!IF(id,k).trunk&&(IF(id,k).pf||CF(id).pfDef);
+const bgOn=(id,k)=>IF(id,k).bg||(CF(id).bgDef&&pfOper(id,k));
+const getsBpdu=(id,k)=>{const p=peer(id,k);return !!p&&!p.pc&&portUp(id,k)};
+const edge=(id,k)=>pfOper(id,k)&&!getsBpdu(id,k);
+const cost=(id,k)=>IF(id,k).cost||(k.startsWith('gi')?4:19);
+const pid=(id,k)=>[IF(id,k).pp,pnum(k)];
+
+/* ---------- STP 計算 ---------- */
+function computeWith(excl){
+ const nodes=[...SWS,...(S.rogue?['RG']:[])];
+ const edges=[];
+ for(const id of SWS)for(const k of PORTS){const p=peer(id,k);if(!p||p.pc||!portUp(id,k))continue;if(excl.includes(id+':'+k))continue;
+  if(p.dev==='RG')edges.push({a:id,ak:k,b:'RG',bk:'fa0/1'});else if(id<p.dev)edges.push({a:id,ak:k,b:p.dev,bk:p.k})}
+ /* 每個連通區塊選根 */
+ const adj={};nodes.forEach(n=>adj[n]=[]);
+ for(const e of edges){adj[e.a].push({to:e.b,via:e.ak,from:e.bk});adj[e.b].push({to:e.a,via:e.bk,from:e.ak})}
+ const comp={};let ci=0;
+ for(const n of nodes){if(comp[n]!==undefined)continue;const q=[n];comp[n]=ci;while(q.length){const x=q.shift();for(const y of adj[x])if(comp[y.to]===undefined){comp[y.to]=ci;q.push(y.to)}}ci++}
+ const root={};for(let c=0;c<ci;c++){const m=nodes.filter(n=>comp[n]===c).reduce((a,b)=>bidLt(bid(b),bid(a))?b:a);nodes.filter(n=>comp[n]===c).forEach(n=>root[n]=m)}
+ const pc=(id,k)=>id==='RG'?19:cost(id,k);
+ /* Dijkstra：進入節點時加上接收埠的成本 */
+ const rpc={};nodes.forEach(n=>rpc[n]=root[n]===n?0:Infinity);
+ const done=new Set();
+ while(true){let u=null;for(const n of nodes)if(!done.has(n)&&rpc[n]<Infinity&&(u===null||rpc[n]<rpc[u]))u=n;if(u===null)break;done.add(u);
+  for(const y of adj[u]){const c=rpc[u]+pc(y.to,y.from);if(c<rpc[y.to])rpc[y.to]=c}}
+ /* 根埠 */
+ const rport={};
+ for(const n of nodes){if(root[n]===n)continue;let best=null;
+  for(const y of adj[n]){const t=[rpc[y.to]+pc(n,y.via),bid(y.to),y.to==='RG'?[128,1]:pid(y.to,y.from),n==='RG'?[128,1]:pid(n,y.via)];
+   const lt=(a,b)=>{if(a[0]!==b[0])return a[0]<b[0];if(a[1][0]!==b[1][0]||a[1][1]!==b[1][1])return bidLt(a[1],b[1]);for(const i of [2,3]){if(a[i][0]!==b[i][0])return a[i][0]<b[i][0];if(a[i][1]!==b[i][1])return a[i][1]<b[i][1]}return false};
+   if(!best||lt(t,best.t))best={t,k:y.via}}
+  rport[n]=best&&best.k}
+ const roles={};
+ for(const e of edges){
+  const ta=[rpc[e.a],bid(e.a),e.a==='RG'?[128,1]:pid(e.a,e.ak)],tb=[rpc[e.b],bid(e.b),e.b==='RG'?[128,1]:pid(e.b,e.bk)];
+  const aWins=ta[0]!==tb[0]?ta[0]<tb[0]:(ta[1][0]!==tb[1][0]||ta[1][1]!==tb[1][1])?bidLt(ta[1],tb[1]):ta[2][1]<tb[2][1];
+  const [d,dk,o,ok]=aWins?[e.a,e.ak,e.b,e.bk]:[e.b,e.bk,e.a,e.ak];
+  roles[d+':'+dk]='Desg';roles[o+':'+ok]=rport[o]===ok?'Root':'Altn';
+ }
+ for(const id of SWS)for(const k of PORTS){const p=peer(id,k);if(p&&p.pc&&portUp(id,k))roles[id+':'+k]='Desg'}
+ return{root,rpc,rport,roles,edges};
+}
+function compute(){
+ /* Root Guard：收到比目前根橋更好的 BPDU 就擋住 */
+ const rgPorts=[];for(const id of SWS)for(const k of PORTS)if(IF(id,k).rg&&getsBpdu(id,k))rgPorts.push(id+':'+k);
+ let r=computeWith(rgPorts);const bkn=[];
+ for(const key of rgPorts){const [id,k]=key.split(':'),p=peer(id,k);
+  if(bidLt(bid(r.root[p.dev]),bid(r.root[id])))bkn.push(key)}
+ r=computeWith(bkn);bkn.forEach(k=>r.roles[k]='BKN');r.bkn=bkn;
+ return r;
+}
+
+/* ---------- 埠狀態與時鐘 ---------- */
+let T=0,TOP=null,PST={},MON=[],PEND=null,LOG={};
+const logTo=(id,t)=>LOG[id]&&LOG[id](t);
+function bpduGuard(){
+ for(const id of SWS)for(const k of PORTS){const key=id+':'+k;if(S.err[key])continue;
+  if(bgOn(id,k)&&getsBpdu(id,k)){
+   S.err[key]='bpduguard';
+   logTo(id,`%SPANTREE-2-BLOCK_BPDUGUARD: Received BPDU on port ${pName(k)} with BPDU Guard enabled. Disabling port.`);
+   logTo(id,`%PM-4-ERR_DISABLE: bpduguard error detected on ${sh(k)}, putting ${sh(k)} in err-disable state`);
+   const p=peer(id,k);
+   logTo(id,`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(k)}, changed state to down`);logTo(id,`%LINK-3-UPDOWN: Interface ${pName(k)}, changed state to down`);
+   if(p&&SWS.includes(p.dev)){logTo(p.dev,`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(p.k)}, changed state to down`);logTo(p.dev,`%LINK-3-UPDOWN: Interface ${pName(p.k)}, changed state to down`)}
+   last('BPDU Guard',p.dev==='RG',p.dev==='RG'?`SW2 ${sh(k)} 收到舊交換器送來的 BPDU，BPDU Guard 立刻把埠關成 err-disabled。根橋保住了，那台交換器也接不進網路。`:`${id} ${sh(k)} 接的是另一台交換器（${p.dev}），正常就會收到 BPDU，BPDU Guard 把它關掉了！BPDU Guard 只該開在接電腦的埠。用 no spanning-tree bpduguard enable 拿掉，再 shutdown / no shutdown 救回來。`);
+  }
+ }
+}
+function seqFor(id,k,kind,oldRole,newRole){
+ if(edge(id,k))return[];
+ const p=peer(id,k);
+ if(rapid(id)){
+  if(p&&!p.pc&&p.dev!=='RG'&&rapid(p.dev))return[['BLK',2]];
+  if(oldRole==='Altn'&&newRole==='Root')return[];
+  return[['BLK',15],['LRN',15]];
+ }
+ const extra=kind==='fail'&&oldRole==='Altn'&&newRole==='Desg'?20:0;
+ return[...(extra?[['BLK',extra]]:[]),['LIS',15],['LRN',15]];
+}
+function recompute(kind,init){
+ bpduGuard();
+ const old=TOP;TOP=compute();
+ if(old&&TOP.bkn)for(const key of TOP.bkn)if(!old.bkn||!old.bkn.includes(key)){const [id,k]=key.split(':');logTo(id,`%SPANTREE-2-ROOTGUARD_BLOCK: Root guard blocking port ${pName(k)} on VLAN0001.`)}
+ for(const id of SWS)for(const k of PORTS){
+  const key=id+':'+k,p=PST[key]||(PST[key]={st:'down',role:null,seq:null});
+  if(!portUp(id,k)){p.st='down';p.role=null;p.seq=null;continue}
+  const role=TOP.roles[key];
+  if(role==='Altn'||role==='BKN'||!role){p.st='BLK';p.seq=null;p.role=role;continue}
+  if(init){p.st='FWD';p.seq=null;p.role=role;continue}
+  if(p.st==='FWD'&&p.role){p.role=role;continue}
+  if(p.seq&&p.role&&p.role!=='Altn'){p.role=role;continue}
+  const sq=seqFor(id,k,kind,p.role,role);p.role=role;
+  if(!sq.length){p.st='FWD';p.seq=null}else{p.seq=sq;p.st=sq[0][0];p.t=T+sq[0][1]}
+ }
+}
+function advance(){
+ for(const p of Object.values(PST)){
+  while(p.seq&&T>=p.t){p.seq.shift();if(p.seq.length){p.st=p.seq[0][0];p.t=T+p.seq[0][1]}else{p.st='FWD';p.seq=null}}
+ }
+}
+const fwd=(id,k)=>PST[id+':'+k]&&PST[id+':'+k].st==='FWD';
+function path(){
+ if(!fwd('SW2','fa0/1')||!fwd('SW3','fa0/1'))return null;
+ const prev={SW2:null},q=['SW2'];
+ while(q.length){const x=q.shift();if(x==='SW3')break;
+  for(const k of PORTS){
+   const p=peer(x,k);if(!p||p.pc||!fwd(x,k))continue;
+   if(p.dev==='RG'){/* 舊交換器只有一個埠，不會把封包送回同一個埠 */continue}
+   if(!fwd(p.dev,p.k))continue;
+   if(prev[p.dev]===undefined){prev[p.dev]={from:x,link:p.link};q.push(p.dev)}
+  }
+ }
+ if(prev.SW3===undefined)return null;
+ const L=[];let c='SW3';while(prev[c]){L.push(prev[c].link);c=prev[c].from}return L;
+}
+function event(kind,cause,linkId){
+ const before=path();
+ recompute(kind);
+ if(cause){PEND={cause,rapid:allRapid(),pf:edge('SW2','fa0/1'),onPath:cause==='cut'?!!(before&&before.includes(linkId)):true,fails:0,at:T}}
+}
+function tick(){
+ T++;advance();
+ const ok=!!path();
+ MON.push(ok);if(MON.length>60)MON.shift();
+ if(PEND){
+  if(!ok)PEND.fails++;
+  else if(PEND.fails>0||T-PEND.at>=3){S.outs.push({cause:PEND.cause,rapid:PEND.rapid,pf:PEND.pf,onPath:PEND.onPath,sec:PEND.fails});
+   const o=PEND;o.sec=o.fails;PEND=null;
+   if(o.cause==='cut'&&o.onPath)last(`斷線後恢復：中斷 ${o.sec} 秒`,o.sec<=3,o.rapid?`Rapid PVST+：Alternate 埠直接接手，交換器之間用 Proposal / Agreement 握手，大約 1 秒就恢復。`:`傳統 PVST+：被擋的埠要經過${o.sec>=40?' Max Age 20 秒 +':''} Listening 15 秒 + Learning 15 秒才開始轉送。${o.sec>=40?'這次是「間接斷線」：SW3 要等 Max Age 過期才發現 SW2 傳來的資訊已經不對。':''}`);
+   if(o.cause==='replug')last(`PC1 重插網路線：中斷 ${o.sec} 秒`,o.sec<=1,o.pf?'PortFast（Edge Port）：一插上就直接 Forwarding。':'沒有 PortFast，交換器不知道接的是電腦還是交換器，只好照規矩走 Listening → Learning（或 RSTP 的 Discarding → Learning），30 秒後才轉送。電腦開機時 DHCP 常常因此逾時。');
+  }
+ }
+ draw();drawMon();renderTasks();if(T%5===0)save();
+}
+
+/* ---------- show 輸出 ---------- */
+const stName={FWD:'FWD',BLK:'BLK',LIS:'LIS',LRN:'LRN'};
+function showStp(id,o){
+ const r=TOP.root[id],rb=bid(r),me=bid(id),c=CF(id);
+ o('');o('VLAN0001');o(`  Spanning tree enabled protocol ${c.mode==='rapid-pvst'?'rstp':'ieee'}`);
+ o(`  Root ID    Priority    ${rb[0]}`);o(`             Address     ${rb[1]}`);
+ if(r===id)o('             This bridge is the root');
+ else{o(`             Cost        ${TOP.rpc[id]}`);o(`             Port        ${pnum(TOP.rport[id])} (${pName(TOP.rport[id])})`)}
+ o('             Hello Time   2 sec  Max Age 20 sec  Forward Delay 15 sec');o('');
+ o(`  Bridge ID  Priority    ${me[0]}  (priority ${c.prio} sys-id-ext 1)`);o(`             Address     ${me[1]}`);o('             Hello Time   2 sec  Max Age 20 sec  Forward Delay 15 sec');o('             Aging Time  300 sec');o('');
+ o('Interface           Role Sts Cost      Prio.Nbr Type');o('------------------- ---- --- --------- -------- --------------------------------');
+ for(const k of ['fa0/1','fa0/2','gi0/1','gi0/2']){const key=id+':'+k,p=PST[key];if(!p||p.st==='down')continue;
+  const role=p.role==='BKN'?'Desg':p.role,st=p.role==='BKN'?'BKN*':stName[p.st];
+  const pr=peer(id,k);let ty='P2p';if(edge(id,k))ty+=' Edge';else if(rapid(id)&&pr&&(pr.dev==='RG'||(!pr.pc&&!rapid(pr.dev))))ty+=' Peer(STP)';if(p.role==='BKN')ty+=' *ROOT_Inc';
+  o(`${sh(k).padEnd(20)}${role.padEnd(5)}${st.padEnd(st.length>3?4:4)}${String(cost(id,k)).padEnd(10)}${(IF(id,k).pp+'.'+pnum(k)).padEnd(9)}${ty}`)}
+ o('');
+}
+function stpDiag(id){
+ const r=TOP.root[id],alt=Object.entries(PST).filter(([k,p])=>p.role==='Altn').map(([k])=>k.replace(':',' ').replace(/(gi|fa)0/,m=>m==='gi0'?'Gi0':'Fa0'));
+ if(r==='RG'){S.done.rgSeen=1;return`根橋變成 ${bidTxt(bid('RG'))}：那是同事接在 SW2 Fa0/2 的舊交換器！它以前在別的分公司當根橋，優先權設成 0，設定沒清就拿來用，一接上就搶走了根橋。現在 SW1–SW3 的直連線被擋掉，兩台之間的流量都要繞經 SW2；整個網路的樹狀結構，變成由一台放在桌上的舊設備決定。`}
+ const why=r==='SW3'&&CF('SW3').prio===32768&&CF('SW1').prio===32768&&CF('SW2').prio===32768?'三台優先權都是 32769，比 MAC：SW3 的 0019.aa11.3300 最小（它是最舊的那台），所以它當上根橋。核心交換器 SW1 反而不是根，SW1 和 SW2 之間的流量都要繞到 SW3。':'';
+ return`${id} 看到的根橋是 ${r}（${bidTxt(bid(r))}）。${r===id?'「This bridge is the root」：這台就是根橋，所有埠都是 Desg。':`往根橋的路從 ${sh(TOP.rport[id])} 走（Root 埠），成本 ${TOP.rpc[id]}。`}${why}${alt.length?` 目前被擋的埠（Altn BLK）：${alt.join('、')}。`:''}`;
+}
+function runText(id,c){
+ const L=['!','version 15.2','no service pad','service timestamps log datetime msec','!',`hostname ${c.hn}`,'!'];
+ if(c.pfDef)L.push('spanning-tree portfast default');if(c.bgDef)L.push('spanning-tree portfast bpduguard default');
+ L.push(`spanning-tree mode ${c.mode}`,'spanning-tree extend system-id');
+ if(c.prio!==32768)L.push(`spanning-tree vlan 1 priority ${c.prio}`);
+ L.push('!');
+ for(const k of ALLIF){const x=c.ifs[k];L.push(`interface ${pName(k)}`);
+  if(x.trunk)L.push(' switchport mode trunk');
+  if(x.shut)L.push(' shutdown');
+  if(x.pf)L.push(' spanning-tree portfast');if(x.bg)L.push(' spanning-tree bpduguard enable');if(x.rg)L.push(' spanning-tree guard root');
+  if(x.cost)L.push(` spanning-tree cost ${x.cost}`);if(x.pp!==128)L.push(` spanning-tree port-priority ${x.pp}`);
+  L.push('!')}
+ L.push('interface Vlan1',' no ip address',' shutdown','!','line con 0','line vty 0 4',' login','line vty 5 15',' login','!','end');
+ return L.join('\n');
+}
+
+/* ---------- 指令 ---------- */
+const C=[];const add=(m,p,f)=>C.push({m:m.split(','),p,f});
+const DESC={'enable':'進入特權模式','disable':'回到使用者模式','exit':'離開 / 回到上一層','end':'回到特權模式','configure':'進入設定模式','configure terminal':'從終端機設定',
+ 'show':'顯示資訊','show running-config':'目前執行中的設定','show startup-config':'NVRAM 裡的開機設定','show spanning-tree':'STP 狀態（根橋、每個埠的角色）','show spanning-tree root':'只看根橋','show spanning-tree summary':'模式與統計','show interfaces':'介面資訊','show interfaces status':'每個埠的狀態',
+ 'copy':'複製檔案','copy running-config':'目前的設定','startup-config':'開機設定（NVRAM）','write':'寫入 NVRAM','write memory':'寫入 NVRAM',
+ 'spanning-tree':'STP 設定','spanning-tree mode':'STP 版本','pvst':'傳統 PVST+（802.1D）','rapid-pvst':'Rapid PVST+（802.1w）','spanning-tree vlan':'針對某個 VLAN','priority':'優先權（4096 的倍數）','root':'自動設定優先權','primary':'當根橋（24576 或更低）','secondary':'當備援根橋（28672）',
+ 'spanning-tree portfast':'接電腦的埠：直接轉送','spanning-tree portfast default':'所有 access 埠都開 PortFast','bpduguard':'BPDU Guard','spanning-tree bpduguard':'BPDU Guard','spanning-tree bpduguard enable':'收到 BPDU 就 err-disabled','spanning-tree portfast bpduguard':'BPDU Guard','spanning-tree portfast bpduguard default':'所有 PortFast 埠都開 BPDU Guard',
+ 'spanning-tree guard':'防護','spanning-tree guard root':'Root Guard','spanning-tree cost':'這個埠的路徑成本','spanning-tree port-priority':'埠優先權（16 的倍數）',
+ 'interface':'選擇介面','interface range':'一次選多個介面','shutdown':'關閉介面','hostname':'設定主機名稱','no':'取消某項設定','do':'在設定模式執行特權指令'};
+const ARGD={'spanning-tree vlan WORD':'VLAN 編號，這個實驗用 1','priority <0-61440>':'0、4096、8192 … 61440','spanning-tree cost <1-200000000>':'1G 預設 4，100M 預設 19','spanning-tree port-priority <0-240>':'預設 128，16 的倍數','interface range LINE':'例如 fa0/1 - 2'};
+function ifKey(w){const m=String(w).toLowerCase().match(/^([a-z]+)(\d+)\/(\d+)$/);if(!m||m[2]!=='0')return null;
+ if('fastethernet'.startsWith(m[1])&&+m[3]>=1&&+m[3]<=24)return 'fa0/'+(+m[3]);
+ if('gigabitethernet'.startsWith(m[1])&&+m[3]>=1&&+m[3]<=2)return 'gi0/'+(+m[3]);return null}
+function parseRange(s){const out=[];for(const part of s.split(',')){const m=part.match(/^\s*([a-z]+)\s*(\d+)\/(\d+)\s*(?:-\s*(\d+))?\s*$/i);if(!m)return null;const a=+m[3],b=m[4]?+m[4]:a;if(b<a)return null;for(let i=a;i<=b;i++){const k=ifKey(m[1]+m[2]+'/'+i);if(!k)return null;out.push(k)}}return out.length?[...new Set(out)]:null}
+const P=IOSParser({C,DESC,ARGD,ARG:{INTF:{ok:w=>!!ifKey(w),d:'介面，例如 fa0/1、g0/1'}},doModes:['config','if']});
+const rp=ctx=>CF(ctx.id).hn+({user:'>',priv:'#',config:'(config)#'}[ctx.mode]||(ctx.cur&&ctx.cur.length>1?'(config-if-range)#':'(config-if)#'));
+const o2=(ctx,...l)=>l.forEach(x=>ctx.out(x));
+let pendKind=null;const mark=k=>{pendKind=pendKind==='fail'?'fail':k};
+
+add('user','enable',(a,ctx)=>{ctx.mode='priv'});
+add('priv','enable',()=>{});
+add('priv','disable',(a,ctx)=>{ctx.mode='user'});
+add('user,priv','exit',(a,ctx)=>{o2(ctx,'',`${CF(ctx.id).hn} con0 is now available`,'','Press RETURN to get started.','');ctx.mode='user'});
+add('priv','configure terminal',(a,ctx)=>{ctx.out('Enter configuration commands, one per line.  End with CNTL/Z.');ctx.mode='config'});
+add('config,if','end',(a,ctx)=>{ctx.mode='priv';o2(ctx,'','%SYS-5-CONFIG_I: Configured from console by console','')});
+add('config','exit',(a,ctx)=>{ctx.mode='priv'});
+add('if','exit',(a,ctx)=>{ctx.mode='config'});
+add('config','hostname WORD',(a,ctx)=>{CF(ctx.id).hn=a[0]});
+add('config,if','interface INTF',(a,ctx)=>{ctx.cur=[ifKey(a[0])];ctx.mode='if'});
+add('config,if','interface range LINE',(a,ctx)=>{const L=parseRange(a[0]);if(!L){o2(ctx,'% Command rejected: Bad interface range.','');return}ctx.cur=L;ctx.mode='if'});
+
+add('user,priv','show spanning-tree',(a,ctx)=>{showStp(ctx.id,ctx.out);S.done.sh[ctx.id]=1;last(`${ctx.id} show spanning-tree`,TOP.root[ctx.id]===ctx.id||TOP.root[ctx.id]==='SW1',stpDiag(ctx.id))});
+add('user,priv','show spanning-tree vlan WORD',(a,ctx)=>{if(a[0]!=='1'){o2(ctx,`Spanning tree instance(s) for vlan ${a[0]} does not exist.`,'');return}showStp(ctx.id,ctx.out);S.done.sh[ctx.id]=1;last(`${ctx.id} show spanning-tree`,true,stpDiag(ctx.id))});
+add('user,priv','show spanning-tree root',(a,ctx)=>{const id=ctx.id,r=TOP.root[id],b=bid(r);
+ o2(ctx,'','                                        Root    Hello Max Fwd','Vlan                   Root ID          Cost    Time  Age Dly  Root Port','---------------- -------------------- --------- ----- --- ---  ------------',
+  `VLAN0001         ${String(b[0]).padStart(5)} ${b[1]} ${String(TOP.rpc[id]).padStart(9)}    2   20  15  ${r===id?'':sh(TOP.rport[id])}`,'');
+ S.done.sh[id]=1;last(`${id} show spanning-tree root`,true,stpDiag(id))});
+add('user,priv','show spanning-tree summary',(a,ctx)=>{const id=ctx.id,c=CF(id);const cnt={BLK:0,LIS:0,LRN:0,FWD:0};for(const k of PORTS){const p=PST[id+':'+k];if(p&&cnt[p.st]!==undefined)cnt[p.st]++}
+ o2(ctx,`Switch is in ${c.mode} mode`,`Root bridge for: ${TOP.root[id]===id?'VLAN0001':'none'}`,'Extended system ID                      is enabled',`Portfast Default                        is ${c.pfDef?'enabled':'disabled'}`,`PortFast BPDU Guard Default             is ${c.bgDef?'enabled':'disabled'}`,'Portfast BPDU Filter Default            is disabled','Loopguard Default                       is disabled','EtherChannel misconfig guard            is enabled','UplinkFast                              is disabled','BackboneFast                            is disabled','Configured Pathcost method used is short','',
+  'Name                   Blocking Listening Learning Forwarding STP Active','---------------------- -------- --------- -------- ---------- ----------',
+  `VLAN0001                     ${cnt.BLK}         ${cnt.LIS}        ${cnt.LRN}          ${cnt.FWD}          ${cnt.BLK+cnt.LIS+cnt.LRN+cnt.FWD}`,'')});
+const stOf=(id,k)=>S.err[id+':'+k]?'err-disabled':IF(id,k).shut?'disabled':portUp(id,k)?'connected':'notconnect';
+add('user,priv','show interfaces status',(a,ctx)=>{const id=ctx.id;ctx.out('Port      Name               Status       Vlan       Duplex  Speed Type');
+ for(const k of ALLIF){const s=stOf(id,k),c=s==='connected';ctx.out(sh(k).padEnd(29)+s.padEnd(13)+(IF(id,k).trunk?'trunk':'1').padEnd(11)+(c?'a-full':'  auto').padStart(6)+(c?(k.startsWith('gi')?' a-1000':'  a-100'):'   auto').padStart(7)+' '+(k.startsWith('gi')?'10/100/1000BaseTX':'10/100BaseTX'))}ctx.out('')});
+add('priv','show running-config',(a,ctx)=>{const t=runText(ctx.id,CF(ctx.id));o2(ctx,'Building configuration...','',`Current configuration : ${t.length} bytes`,t,'')});
+add('priv','show startup-config',(a,ctx)=>{const s=S.start[ctx.id];if(s){const t=runText(ctx.id,s);o2(ctx,`Using ${t.length} out of 65536 bytes`,t,'')}else o2(ctx,'startup-config is not present','')});
+const doSave=ctx=>{o2(ctx,'Building configuration...','[OK]','');S.start[ctx.id]=clone(CF(ctx.id))};
+add('priv','copy running-config startup-config',(a,ctx)=>{ctx.ask={prompt:'Destination filename [startup-config]? ',cb:()=>doSave(ctx)}});
+add('priv','write',(a,ctx)=>doSave(ctx));add('priv','write memory',(a,ctx)=>doSave(ctx));
+
+add('config','spanning-tree mode pvst',(a,ctx)=>{const c=CF(ctx.id);if(c.mode!=='pvst'){c.mode='pvst';resetPorts(ctx.id)}});
+add('config','spanning-tree mode rapid-pvst',(a,ctx)=>{const c=CF(ctx.id);if(c.mode!=='rapid-pvst'){c.mode='rapid-pvst';resetPorts(ctx.id);
+ const others=SWS.filter(x=>x!==ctx.id&&!rapid(x));last(`${ctx.id} 改成 rapid-pvst`,!others.length,others.length?`${ctx.id} 改好了。但 ${others.join('、')} 還是 pvst：跟它們相連的線會退回傳統 STP 的計時器（show spanning-tree 的 Type 會顯示 Peer(STP)）。每一台都要改。`:'三台都是 Rapid PVST+ 了。改模式時 STP 會重新收斂一次，所以剛剛 ping 斷了一下。')}});
+const vl1=(ctx,v)=>{if(!String(v).split(',').some(x=>x==='1'||/^1-/.test(x))){last('VLAN',false,'這個實驗只有 VLAN 1，請用 spanning-tree vlan 1 …');return false}return true};
+add('config','spanning-tree vlan WORD priority <0-61440>',(a,ctx)=>{if(!vl1(ctx,a[0]))return;const n=+a[1];
+ if(n%4096){o2(ctx,'% Bridge Priority must be in increments of 4096.','% Allowed values are:','  0     4096  8192  12288 16384 20480 24576 28672','  32768 36864 40960 45056 49152 53248 57344 61440','');last('STP 優先權',false,'優先權只能是 4096 的倍數（因為 Bridge ID 的後 12 個位元被拿去放 VLAN 編號了）。');return}
+ CF(ctx.id).prio=n;mark('cfg');afterPrio(ctx.id)});
+add('config','no spanning-tree vlan WORD priority',(a,ctx)=>{CF(ctx.id).prio=32768;mark('cfg')});
+add('config','spanning-tree vlan WORD root primary',(a,ctx)=>{if(!vl1(ctx,a[0]))return;const r=TOP.root[ctx.id];let n=24576;
+ if(r!==ctx.id){const rb=bid(r);if(!bidLt([24577,MAC[ctx.id]],rb))n=Math.max(0,rb[0]-1-4096)}CF(ctx.id).prio=n;mark('cfg');afterPrio(ctx.id)});
+add('config','spanning-tree vlan WORD root secondary',(a,ctx)=>{if(!vl1(ctx,a[0]))return;CF(ctx.id).prio=28672;mark('cfg');afterPrio(ctx.id)});
+function afterPrio(id){const c=CF(id);
+ last(`${id} 優先權 ${c.prio}`,true,`${id} 的 Bridge ID 變成 ${c.prio+1}.${MAC[id]}。STP 會重新選根橋，路徑改變時被打開的埠要重新走一次狀態（PVST+ 約 30 秒），所以 ping 會斷一下。${id==='SW1'&&c.prio<32768?' 用 show spanning-tree 確認 SW1 是不是「This bridge is the root」。':''}${id==='SW2'?' SW2 的優先權比 SW3 小，SW2–SW3 那條線就會由 SW2 那端轉送、SW3 那端被擋。':''}`)}
+add('config','spanning-tree portfast default',(a,ctx)=>{CF(ctx.id).pfDef=true;mark('cfg');o2(ctx,'%Warning: this command enables portfast by default on all interfaces. You',' should now disable portfast explicitly on switched ports leading to hubs,',' switches and bridges as they may create temporary bridging loops.')});
+add('config','no spanning-tree portfast default',(a,ctx)=>{CF(ctx.id).pfDef=false;mark('cfg')});
+add('config','spanning-tree portfast bpduguard default',(a,ctx)=>{CF(ctx.id).bgDef=true;mark('cfg')});
+add('config','no spanning-tree portfast bpduguard default',(a,ctx)=>{CF(ctx.id).bgDef=false;mark('cfg')});
+const each=(ctx,f)=>{for(const k of ctx.cur)f(k,IF(ctx.id,k))};
+add('if','spanning-tree portfast',(a,ctx)=>each(ctx,(k,x)=>{x.pf=true;mark('cfg');
+ if(x.trunk){o2(ctx,`%Warning: portfast should only be enabled on ports connected to a single`,' host. Connecting hubs, concentrators, switches, bridges, etc... to this',' interface  when portfast is enabled, can cause temporary bridging loops.',' Use with CAUTION','',`%Portfast has been configured on ${pName(k)} but will only`,' have effect when the interface is in a non-trunking mode.');last('PortFast',false,`${sh(k)} 是接其他交換器的 trunk，PortFast 不會生效，也不該開：兩台交換器之間就是可能形成迴圈的地方。`)}
+ else o2(ctx,'%Warning: portfast should only be enabled on ports connected to a single',' host. Connecting hubs, concentrators, switches, bridges, etc... to this',' interface  when portfast is enabled, can cause temporary bridging loops.',' Use with CAUTION','',`%Portfast has been configured on ${pName(k)} but will only`,' have effect when the interface is in a non-trunking mode.')}));
+add('if','no spanning-tree portfast',(a,ctx)=>each(ctx,(k,x)=>{x.pf=false;mark('cfg')}));
+add('if','spanning-tree bpduguard enable',(a,ctx)=>each(ctx,(k,x)=>{x.bg=true;mark('cfg')}));
+add('if','no spanning-tree bpduguard enable',(a,ctx)=>each(ctx,(k,x)=>{x.bg=false;mark('cfg')}));
+add('if','no spanning-tree bpduguard',(a,ctx)=>each(ctx,(k,x)=>{x.bg=false;mark('cfg')}));
+add('if','spanning-tree guard root',(a,ctx)=>each(ctx,(k,x)=>{x.rg=true;mark('cfg');o2(ctx,`%Root guard enabled on port ${pName(k)}.`)}));
+add('if','no spanning-tree guard root',(a,ctx)=>each(ctx,(k,x)=>{x.rg=false;mark('cfg')}));
+add('if','spanning-tree cost <1-200000000>',(a,ctx)=>each(ctx,(k,x)=>{x.cost=+a[0];mark('cfg')}));
+add('if','no spanning-tree cost',(a,ctx)=>each(ctx,(k,x)=>{x.cost=0;mark('cfg')}));
+add('if','spanning-tree port-priority <0-240>',(a,ctx)=>each(ctx,(k,x)=>{if(+a[0]%16){o2(ctx,'% Port Priority in increments of 16 is required','% Allowed values are:','  0   16  32  48  64  80  96  112 128 144 160 176 192 208 224 240');return}x.pp=+a[0];mark('cfg')}));
+add('if','shutdown',(a,ctx)=>each(ctx,(k,x)=>{if(x.shut)return;x.shut=true;const key=ctx.id+':'+k;delete S.err[key];mark('fail');
+ o2(ctx,`%LINK-5-CHANGED: Interface ${pName(k)}, changed state to administratively down`,`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(k)}, changed state to down`)}));
+add('if','no shutdown',(a,ctx)=>each(ctx,(k,x)=>{const key=ctx.id+':'+k;if(S.err[key]&&!x.shut){last('no shutdown',false,`${sh(k)} 是 err-disabled，要先 shutdown 再 no shutdown。`);return}if(!x.shut)return;x.shut=false;mark('up');
+ if(portUp(ctx.id,k))o2(ctx,`%LINK-3-UPDOWN: Interface ${pName(k)}, changed state to up`,`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(k)}, changed state to up`)}));
+function resetPorts(id){for(const k of PORTS){const p=PST[id+':'+k];if(p&&p.st!=='down'){p.st='BLK';p.role=null;p.seq=null}}
+ /* 鄰居那端也重新協商 */
+ for(const k of PORTS){const pr=peer(id,k);if(pr&&SWS.includes(pr.dev)){const q=PST[pr.dev+':'+pr.k];if(q&&q.st!=='down'){q.st='BLK';q.role=null;q.seq=null}}}
+ mark('cfg')}
+
+/* ---------- 終端機 ---------- */
+const BUF={},HIST={},CT={};let dev='SW1',hi=-1;
+function initTerms(){for(const id of SWS){BUF[id]=[];HIST[id]=[];CT[id]={id,mode:'user',cur:null,ask:null,out:t=>{for(const l of String(t).split('\n'))BUF[id].push(l)}};LOG[id]=CT[id].out;o2(CT[id],'',`${id} con0 is now available`,'','Press RETURN to get started.','')}}
+initTerms();
+function execCtx(ctx,line){
+ if(ctx.ask){const a=ctx.ask;ctx.ask=null;ctx.out(a.prompt+line);a.cb(line);return}
+ const p0=rp(ctx);ctx.out(p0+line);
+ if(!line.trim())return;
+ if(/\?\s*$/.test(line)){$('#cmd').value=P.help(ctx.mode,line,ctx.out);return}
+ pendKind=null;
+ const r=P.exec(ctx.mode,line,p0.length,ctx.out,ctx);
+ if(r.bad!==undefined)r.caret();
+ if(pendKind)event(pendKind,'cfg');
+}
+
+/* ---------- 實體操作 ---------- */
+function cutLink(n){
+ const was=!!S.cut[n];S.cut[n]=!was;
+ for(const [id,k] of LINKS[n]){if(!ifUp(id,k))continue;const s=was?'up':'down';LOG[id](`%LINK-3-UPDOWN: Interface ${pName(k)}, changed state to ${s}`);LOG[id](`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(k)}, changed state to ${s}`)}
+ event(was?'up':'fail',was?'cfg':'cut',n);
+ const nm=LINKS[n].map(x=>x[0]).join('–');
+ last(was?`接回 ${nm}`:`拔掉 ${nm}`,true,was?'線接回來了。STP 重新計算，可能會有一個埠回到被擋的狀態。':(PEND&&PEND.onPath?`這條線在 PC1 → PC2 的路上，看上面的持續 ping 斷多久。${allRapid()?'':'傳統 PVST+ 要等 30～50 秒（×5 加速，大約 6～10 秒）。'}`:'這條線本來就沒在用（有一端被擋），所以 ping 不受影響。想觀察收斂，要拔 PC1 → PC2 路上的那條線。'));
+ refresh();
+}
+function replug(){
+ const key='SW2:fa0/1';if(!ifUp('SW2','fa0/1'))return;
+ LOG.SW2(`%LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to down`);LOG.SW2(`%LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down`);
+ LOG.SW2(`%LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up`);
+ PST[key]={st:'down',role:null,seq:null};
+ event('up','replug');
+ LOG.SW2(`%LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up`);
+ last('PC1 重插網路線',true,edge('SW2','fa0/1')?'Fa0/1 是 PortFast（Edge）埠，一插上就轉送。':'看持續 ping：沒有 PortFast，要等 30 秒（×5 加速約 6 秒）才通。');
+ refresh();
+}
+function setRogue(v){
+ if(S.rogue===v)return;S.rogue=v;
+ const k='fa0/2';
+ if(ifUp('SW2',k)){const s=v?'up':'down';LOG.SW2(`%LINK-3-UPDOWN: Interface ${pName(k)}, changed state to ${s}`);LOG.SW2(`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(k)}, changed state to ${s}`)}
+ event(v?'up':'fail','cfg');
+ if(v&&!S.err['SW2:fa0/2']){const r=TOP.root.SW1;last('舊交換器接上 SW2 Fa0/2',r!=='RG',r==='RG'?'同事從別的分公司拿回一台舊交換器，接上來就用，設定都沒清。到任一台交換器 show spanning-tree，看看現在根橋是誰。':TOP.bkn&&TOP.bkn.length?'Root Guard 發現它送來的 BPDU 比現在的根橋更好，把 Fa0/2 擋成 root-inconsistent（BKN*）。':'接上了。')}
+ refresh();
+}
+function renderPhys(){
+ $('#phys').innerHTML='<b>實體操作</b>'+Object.keys(LINKS).map(n=>`<button data-l="${n}" aria-pressed="${!!S.cut[n]}">${S.cut[n]?'接回':'拔掉'} ${LINKS[n].map(x=>x[0]).join('–')}</button>`).join('')
+  +'<button id="rp">重插 PC1 網路線</button>'
+  +`<label>SW2 Fa0/2 <select id="rg"><option value="">（空）</option><option value="1"${S.rogue?' selected':''}>同事的舊交換器</option></select></label>`;
+ $$('#phys [data-l]').forEach(b=>b.onclick=()=>cutLink(b.dataset.l));
+ $('#rp').onclick=replug;$('#rg').onchange=e=>setRogue(!!e.target.value);
+}
+
+/* ---------- 畫圖 ---------- */
+const POS={SW1:[390,70],SW2:[170,270],SW3:[610,270],PC1:[70,380],PC2:[710,380],RG:[300,390]};
+const LP={'SW1:gi0/1':[310,135,'end'],'SW1:gi0/2':[470,135,'start'],'SW2:gi0/1':[222,215,'end'],'SW3:gi0/1':[560,215,'start'],'SW2:gi0/2':[262,262,'start'],'SW3:gi0/2':[518,262,'end'],'SW2:fa0/1':[118,318,'end'],'SW2:fa0/2':[222,318,'start'],'SW3:fa0/1':[662,318,'start']};
+function portLabelPos(a,b,f=.2){return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]}
+function draw(){
+ if(!TOP)return;
+ const svg=$('#net');svg.innerHTML='';
+ const pth=path()||[];
+ const ends=[];
+ for(const [n,[a,b]] of Object.entries(LINKS)){
+  const A=POS[a[0]],B=POS[b[0]],cut=!!S.cut[n];
+  if(pth.includes(n))svg.append(el('line',{x1:A[0],y1:A[1],x2:B[0],y2:B[1],class:'path'}));
+  svg.append(el('line',{x1:A[0],y1:A[1],x2:B[0],y2:B[1],class:cut?'off':''}));
+  const h=el('line',{x1:A[0],y1:A[1],x2:B[0],y2:B[1],class:'hit','data-l':n});h.append(el('title',{},(cut?'接回 ':'拔掉 ')+a[0]+'–'+b[0]));svg.append(h);
+  if(cut){const m=portLabelPos(A,B,.5);svg.append(el('text',{x:m[0],y:m[1]-8,'text-anchor':'middle',class:'cut'},'✂ 已拔掉'))}
+  ends.push([a,A,B],[b,B,A]);
+ }
+ svg.append(el('line',{x1:POS.SW2[0],y1:POS.SW2[1],x2:POS.PC1[0],y2:POS.PC1[1]}),el('line',{x1:POS.SW3[0],y1:POS.SW3[1],x2:POS.PC2[0],y2:POS.PC2[1]}));
+ ends.push([['SW2','fa0/1'],POS.SW2,POS.PC1],[['SW3','fa0/1'],POS.SW3,POS.PC2]);
+ if(S.rogue){svg.append(el('line',{x1:POS.SW2[0],y1:POS.SW2[1],x2:POS.RG[0],y2:POS.RG[1],class:S.err['SW2:fa0/2']?'off':''}));ends.push([['SW2','fa0/2'],POS.SW2,POS.RG])}
+ const box=(id,label,sub,cls,w=150,h=54)=>{const [x,y]=POS[id],g=el('g',{class:'nd '+cls+(dev===id?' sel':''),'data-n':id});g.append(el('rect',{x:x-w/2,y:y-h/2,width:w,height:h,rx:10}),el('text',{x,y:y+(sub?-4:6),'text-anchor':'middle'},label));if(sub)g.append(el('text',{x,y:y+15,'text-anchor':'middle',class:'m'},sub));svg.append(g)};
+ for(const id of SWS){const b=bid(id);box(id,id+(id==='SW3'?'（最舊）':id==='SW1'?'（核心）':''),`${b[0]}.${b[1].slice(-4)}`,TOP.root[id]===id?'root':'',170);
+  if(TOP.root[id]===id){svg.append(el('text',{x:POS[id][0],y:POS[id][1]-36,'text-anchor':'middle',class:'crown'},'👑 根橋'))}}
+ box('PC1','PC1','','pc np',90,40);box('PC2','PC2','','pc np',90,40);
+ if(S.rogue){box('RG','同事的舊交換器','1.…3456（優先權 0）',TOP.root.SW1==='RG'?'bad np root':'bad np',170);if(TOP.root.SW2==='RG')svg.append(el('text',{x:POS.RG[0],y:POS.RG[1]+44,'text-anchor':'middle',class:'crown'},'👑 根橋（被搶走了！）'))}
+ for(const [[id,k],A,B] of ends){
+  const p=PST[id+':'+k];const lp=LP[id+':'+k];
+  let st,cls;
+  if(S.err[id+':'+k]){st='err-disabled';cls='err'}else if(!p||p.st==='down'){continue}else{
+   const left=p.seq?Math.max(0,p.t-T):0;
+   st=p.role==='BKN'?'BKN*':`${p.role==='Altn'?'Altn':p.role==='Root'?'Root':'Desg'} ${p.st}${p.seq&&left?` ${left}s`:''}`;cls=p.role==='BKN'?'BKN':p.st}
+  svg.append(el('text',{x:lp[0],y:lp[1],'text-anchor':lp[2],class:'ps '+cls},`${sh(k)} ${st}`));
+ }
+ $$('#net .nd:not(.np)').forEach(g=>g.onclick=()=>selectDev(g.dataset.n));
+ $$('#net line.hit').forEach(l=>l.onclick=()=>cutLink(l.dataset.l));
+}
+function drawMon(){
+ const s=$('#strip');s.innerHTML=Array.from({length:60},(_,i)=>{const v=MON[MON.length-60+i];return `<i class="${v===undefined?'':v?'y':'n'}"></i>`}).join('');
+ const ok=MON[MON.length-1];let run=0;for(let i=MON.length-1;i>=0&&!MON[i];i--)run++;
+ $('#monNow').innerHTML=ok?'<span class="chip y">通</span>':`<span class="chip n">不通</span>已中斷 ${run} 秒`;
+ const H=S.outs.slice(-4).reverse().map(o=>`${o.cause==='cut'?'拔線':o.cause==='replug'?'重插 PC1':'設定變更'}（${o.rapid?'Rapid PVST+':'PVST+'}${o.cause==='replug'?o.pf?'、PortFast':'、無 PortFast':''}）：中斷 ${o.sec} 秒`);
+ $('#monHist').textContent=H.length?'最近：'+H.join(' · '):'';
+}
+
+/* ---------- 任務 ---------- */
+const saved=()=>SWS.every(id=>S.start[id]&&runText(id,S.start[id])===runText(id,CF(id)));
+const rootNoRogue=()=>{const r=S.rogue;if(!r)return TOP.root.SW1;S.rogue=false;const t=computeWith([]).root.SW1;S.rogue=r;return t};
+const TASKS=[
+ ['① 根橋選舉'],
+ ['三台都 show spanning-tree，找出現在的根橋','每台交換器：\nenable\nshow spanning-tree\n看 Root ID 和「This bridge is the root」\n也看看哪個埠是 Altn BLK',()=>SWS.every(id=>S.done.sh[id])],
+ ['讓核心 SW1 當根橋、SW2 當備援根橋','SW1：\nconfigure terminal\nspanning-tree vlan 1 priority 4096\nSW2：\nconfigure terminal\nspanning-tree vlan 1 priority 8192\n（也可以用 root primary / root secondary）',()=>rootNoRogue()==='SW1'&&bidLt(bid('SW2'),bid('SW3'))],
+ ['② 斷線與收斂'],
+ ['PVST+：拔掉 PC1 → PC2 路上的線，量中斷時間','點拓樸圖上 SW1–SW2 的線（或按「拔掉 SW1–SW2」）\n看持續 ping 斷了幾秒（應該 30～50 秒）\n量完再接回',()=>S.outs.some(o=>o.cause==='cut'&&o.onPath&&!o.rapid&&o.sec>=25)],
+ ['三台都改成 Rapid PVST+，再拔一次','三台都：\nconfigure terminal\nspanning-tree mode rapid-pvst\n等 ping 恢復後，再拔 SW1–SW2（記得先接回）',()=>S.outs.some(o=>o.cause==='cut'&&o.onPath&&o.rapid&&o.sec<=3)],
+ ['③ 接電腦的埠'],
+ ['重插 PC1 的網路線，看要等多久才通','按「重插 PC1 網路線」\n沒有 PortFast：30 秒',()=>S.outs.some(o=>o.cause==='replug'&&!o.pf&&o.sec>=25)],
+ ['SW2、SW3 接電腦的 Fa0/1 開 PortFast，再重插一次','SW2 和 SW3：\ninterface fa0/1\nspanning-tree portfast\n再按「重插 PC1 網路線」',()=>pfOper('SW2','fa0/1')&&pfOper('SW3','fa0/1')&&S.outs.some(o=>o.cause==='replug'&&o.pf&&o.sec<=1)],
+ ['同事在 SW2 Fa0/2 接了一台舊交換器：看看根橋變成誰','實體操作：SW2 Fa0/2 選「同事的舊交換器」\n（它以前在別處當根橋，優先權是 0）\n任一台：show spanning-tree',()=>!!S.done.rgSeen],
+ ['在 SW2 Fa0/2 開 PortFast + BPDU Guard，把它擋下來','SW2：\ninterface fa0/2\nspanning-tree portfast\nspanning-tree bpduguard enable\n（或全域 spanning-tree portfast default 加 spanning-tree portfast bpduguard default）',()=>S.rogue&&S.err['SW2:fa0/2']==='bpduguard'&&TOP.root.SW1==='SW1'],
+ ['三台都存檔','每台：\nend\ncopy running-config startup-config',saved]
+];
+$('#tasks').innerHTML=TASKS.map(t=>t.length===1?`<li class="grp">${t[0]}</li>`:`<li class="t"><span class="chk"></span><div><div class="tt">${t[0]}</div><details><summary>提示</summary><pre>${esc(t[1])}</pre></details></div></li>`).join('');
+let lastN=-1;
+function renderTasks(){
+ S.done.t=S.done.t||{};
+ const real=TASKS.filter(t=>t.length>1),ok=real.map((t,i)=>{if(t[2]())S.done.t[i]=1;return !!S.done.t[i]}),n=ok.filter(Boolean).length;
+ $$('#tasks li.t').forEach((li,i)=>li.classList.toggle('ok',ok[i]));
+ $('#cnt').textContent=`${n} / ${real.length} 完成`;$('#barI').style.width=n/real.length*100+'%';
+ $('#win').hidden=n<real.length;
+ const L=S.last,h=L?`<p><span class="chip ${L.ok?'y':'n'}">${L.ok?'結果':'注意'}</span><b>${esc(L.title)}</b></p><p>${esc(L.why)}</p>`:'<p style="color:var(--mute)">結果和原因會顯示在這裡。</p>';
+ if($('#diagB').innerHTML!==h)$('#diagB').innerHTML=h;
+}
+
+/* ---------- 介面 ---------- */
+$('#devs').innerHTML=SWS.map(id=>`<button role="tab" data-d="${id}">${id} 主控台</button>`).join('');
+function curPrompt(){const c=CT[dev];return c.ask?c.ask.prompt:rp(c)}
+function sync(){$('#out').textContent=BUF[dev].slice(-700).join('\n');$('#pr').textContent=curPrompt();const t=$('#term');t.scrollTop=t.scrollHeight}
+function refresh(){save();draw();drawMon();renderPhys();renderTasks();sync()}
+function selectDev(d){
+ if(!SWS.includes(d))return;dev=d;hi=-1;
+ $$('#devs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.d===d));
+ $('#keys').textContent='Tab 補完 · ↑↓ 歷史指令 · 輸入 ? 看可用指令 · 可以縮寫，例如 conf t、sh span、span vlan 1 pri 4096、int fa0/1';
+ draw();sync();$('#cmd').focus({preventScroll:true});
+}
+$$('#devs button').forEach(b=>b.onclick=()=>selectDev(b.dataset.d));
+$('#term').addEventListener('click',()=>{if(!getSelection().toString())$('#cmd').focus()});
+$('#cli').addEventListener('submit',e=>{
+ e.preventDefault();
+ const inp=$('#cmd'),v=inp.value;inp.value='';hi=-1;
+ if(v.trim())HIST[dev].push(v);
+ execCtx(CT[dev],v);refresh();
+});
+let bufLen=0;
+$('#cmd').addEventListener('keydown',e=>{
+ const inp=e.target,H=HIST[dev],ctx=CT[dev];
+ if(e.key==='Tab'){e.preventDefault();if(!ctx.ask){const v=P.tab(ctx.mode,inp.value);if(v)inp.value=v}}
+ else if(e.key==='ArrowUp'){if(!H.length)return;e.preventDefault();hi=hi<0?H.length-1:Math.max(0,hi-1);inp.value=H[hi]}
+ else if(e.key==='ArrowDown'){if(hi<0)return;e.preventDefault();hi++;if(hi>=H.length){hi=-1;inp.value=''}else inp.value=H[hi]}
+ else if(e.ctrlKey&&(e.key==='z'||e.key==='Z')&&['config','if'].includes(ctx.mode)){e.preventDefault();ctx.out(rp(ctx)+'^Z');ctx.mode='priv';ctx.out('%SYS-5-CONFIG_I: Configured from console by console');ctx.out('');refresh()}
+});
+let armed=0;
+$('#reset').onclick=()=>{
+ const b=$('#reset');
+ if(!armed){armed=1;b.textContent='再按一次確認重設';setTimeout(()=>{armed=0;b.textContent='重設實驗'},3000);return}
+ armed=0;b.textContent='重設實驗';S=fresh();PST={};TOP=null;MON=[];PEND=null;initTerms();recompute('cfg',true);selectDev('SW1');refresh();
+};
+/* 終端機有新訊息（log）時更新畫面 */
+setInterval(()=>{const n=BUF[dev].length;if(n!==bufLen){bufLen=n;sync()}},300);
+recompute('cfg',true);
+setInterval(tick,200);
+window.__lab={exec:(d,l)=>{selectDev(d);execCtx(CT[d],l);refresh()},cut:cutLink,replug,rogue:setRogue,S:()=>S,T:()=>T,PST:()=>PST,TOP:()=>TOP,path,buf:d=>BUF[d]};
+selectDev('SW1');refresh();
+})();
+</script>
+<script src="../assets/nav.js"></script>
+</body>
+</html>
