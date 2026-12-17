@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>實作 11：IPv6 路由</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+.doc{max-width:1180px}
+.fig{overflow-x:auto;margin:6px 0 4px}
+.fig svg{display:block;width:100%;min-width:620px;max-width:900px;height:auto;margin:0 auto}
+.fig text{font:600 15px Figtree,"Noto Sans TC",sans-serif;fill:var(--ink)}
+.fig text.m{font:12px "JetBrains Mono",monospace;fill:var(--mute)}
+.fig text.nt{font:700 12px "JetBrains Mono",monospace;fill:var(--blue);paint-order:stroke;stroke:var(--bg);stroke-width:5px}
+.fig text.ok{fill:var(--ok)}
+.fig text.bad{fill:var(--red)}
+.fig .nd rect{fill:var(--bg);stroke:var(--ink);stroke-width:2}
+.fig .nd{cursor:pointer}
+.fig .nd.sel rect{stroke:var(--red);stroke-width:4}
+.fig .nd.pc rect{fill:var(--zA);stroke:var(--blue)}
+.fig .nd.isp rect{fill:var(--panel);stroke:var(--mute);stroke-dasharray:5 4}
+.fig .nd.np{cursor:default}
+.fig line{stroke:var(--ink);stroke-width:3}
+.fig line.path{stroke:var(--ok);stroke-width:9;opacity:.5}
+.fig line.fail{stroke:var(--red);stroke-width:9;opacity:.35}
+.labgrid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:900px){.labgrid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border-radius:14px;padding:16px}
+.dev{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.dev button{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600}
+.dev button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.term{background:#0b0e13;color:#d6dde7;border-radius:12px;padding:12px 14px;font:14px/1.5 "JetBrains Mono",monospace;height:440px;overflow:auto;cursor:text}
+.term:focus-within{outline:2px solid var(--blue)}
+.term pre{margin:0;white-space:pre-wrap;word-break:break-all;font:inherit;background:none;padding:0;color:inherit}
+.inl{display:flex;align-items:baseline}
+.inl span{white-space:pre;color:#fff}
+.inl input{flex:1;min-width:0;background:none;border:0;color:#fff;font:16px "JetBrains Mono",monospace;padding:0;outline:none;caret-color:#ffb400}
+.keys{font-size:13px;color:var(--mute);margin:8px 0 0}
+.prog{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.prog h3{margin:0}
+.prog span{color:var(--mute);font-size:14px;white-space:nowrap}
+.bar{height:8px;background:var(--rule);border-radius:4px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .4s}
+.tasks{list-style:none;margin:6px 0 0;padding:0}
+.tasks .grp{font-size:13px;font-weight:800;color:var(--mute);padding:12px 0 2px;display:block}
+.tasks li.t{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--rule)}
+.chk{width:24px;height:24px;border-radius:50%;border:2px solid var(--mute);display:grid;place-items:center;margin-top:2px}
+.tasks li.ok .chk{background:var(--ok);border-color:var(--ok)}
+.tasks li.ok .chk::after{content:"";width:10px;height:6px;border:solid #fff;border-width:0 0 2.5px 2.5px;transform:translateY(-1px) rotate(-45deg)}
+.tasks li.ok .tt{color:var(--mute)}
+.tasks details summary{cursor:pointer;color:var(--blue);font-size:14px}
+.tasks details pre{background:var(--bg);border-radius:8px;padding:8px 10px;margin:6px 0 0;font:13px/1.5 "JetBrains Mono",monospace;overflow-x:auto}
+.diag{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--bg)}
+.diag h4{margin:0 0 4px;font-size:15px}
+.diag p{margin:6px 0 0;font-size:15px}
+.chip{display:inline-block;padding:1px 10px;border-radius:999px;font-size:13px;font-weight:700;color:#fff;margin-right:6px}
+.chip.y{background:var(--ok)}
+.chip.n{background:var(--red)}
+.win{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--ok);color:#fff;font-weight:600}
+.pbtn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600;margin-top:14px}
+.eui{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0}
+.eui input{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);font:16px "JetBrains Mono",monospace;width:220px}
+.eui ol{margin:6px 0 0;padding-left:22px;font-size:15px}
+.eui ol li{margin:4px 0}
+.eui code{font-size:15px}
+.eui .flip{color:var(--red);font-weight:700}
+.eui .ins{color:var(--blue);font-weight:700}
+</style>
+</head>
+<body data-root="../" data-page="labs/ipv6.html">
+<main class="doc">
+  <p class="crumb">CCNA 情境實作 · 實作 11</p>
+  <h1>IPv6 路由：公司導入雙堆疊</h1>
+  <p class="lead">公司的 IPv4 一切正常，現在 ISP 配給公司一段 IPv6 位址 <code>2001:db8:acad::/48</code>，要讓員工電腦和伺服器<b>同時</b>用 IPv4 和 IPv6（雙堆疊，Dual Stack）。IPv6 的觀念在<a href="../intro/ipv6.html">概論 12：IPv6 入門</a>介紹過，這次要在路由器上實際設定：位址、SLAAC、靜態路由。</p>
+
+  <div class="goal"><b>這個實作會練到</b>
+    <ul>
+      <li><code>ipv6 unicast-routing</code>：沒開它，路由器不轉送 IPv6，也不送 RA</li>
+      <li>介面位址：手動、EUI-64、link-local（自動產生或手動指定）</li>
+      <li>SLAAC：電腦怎麼靠路由器的 RA 自己產生位址和閘道</li>
+      <li>IPv6 靜態路由、預設路由 <code>::/0</code>；下一跳用 link-local 時一定要指定介面</li>
+      <li>用 <code>show ipv6 interface brief</code>、<code>show ipv6 route</code>、<code>tracert</code> 驗證</li>
+    </ul>
+  </div>
+
+  <h2>雙堆疊是什麼</h2>
+  <p>IPv4 和 IPv6 是兩套互不相通的協定。最常見的過渡方式是<b>雙堆疊</b>：每個介面同時設定 IPv4 和 IPv6 位址，各自有自己的路由表（<code>show ip route</code> 和 <code>show ipv6 route</code>），互不干擾。電腦連到一個網站時，DNS 如果同時查到 IPv4 和 IPv6，通常優先用 IPv6。</p>
+
+  <h2>路由器上的 IPv6 位址</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>類型</th><th>例子</th><th>說明</th></tr></thead>
+    <tbody>
+      <tr><td>Global Unicast（GUA）</td><td><code>2001:db8:acad:1::1/64</code></td><td>全球唯一、可以上網的位址，相當於 IPv4 的公有 IP</td></tr>
+      <tr><td>Link-local</td><td><code>fe80::…</code></td><td>只在<b>同一條線</b>上有效，不會被路由。IPv6 一啟用就自動產生；路由器之間的協定（RA、OSPFv3）都用它當來源</td></tr>
+      <tr><td>Multicast</td><td><code>ff02::1</code>、<code>ff02::2</code>、<code>ff02::1:ffxx:xxxx</code></td><td>所有節點、所有路由器、Solicited-node（NDP 用來取代 ARP 廣播）</td></tr>
+    </tbody>
+  </table></div>
+  <p>一個介面可以有好幾個 IPv6 位址。介面 ID（後 64 位元）可以手動指定（<code>::1</code>），也可以用 <b>EUI-64</b> 從 MAC 位址自動產生。</p>
+
+  <h3>EUI-64 計算</h3>
+  <div class="try">
+    <div class="eui"><label for="mac"><b>MAC 位址</b></label><input id="mac" value="a0b1.c2d3.0100" spellcheck="false" autocomplete="off"></div>
+    <div class="eui" id="euiOut" aria-live="polite"></div>
+  </div>
+
+  <h2>SLAAC：電腦自己產生位址</h2>
+  <div class="stepper reveal">
+    <div class="seq">
+      <div class="who a">PC-A<br><small>剛接上網路</small></div><div></div><div class="who b">R1<br><small>ipv6 unicast-routing</small></div>
+      <div class="step" data-say="<b>① 先有 link-local</b>：電腦一啟用 IPv6，就自己產生 <b>fe80::</b> 開頭的位址，先用 DAD（重複位址偵測）確認沒人用。有了它，電腦就能在這條線上講話。"><div></div><div class="ar r">（自己產生 fe80::8d4c:2b19:a7e3:61f0）</div><div class="side-note">link-local</div></div>
+      <div class="step" data-say="<b>② Router Solicitation（RS）</b>：電腦送到 <b>ff02::2</b>（所有路由器）：「這裡有路由器嗎？網段是什麼？」"><div></div><div class="ar r">RS → ff02::2</div><div class="side-note">ICMPv6 類型 133</div></div>
+      <div class="step" data-say="<b>③ Router Advertisement（RA）</b>：開了 <code>ipv6 unicast-routing</code> 的路由器會回應，也會每 200 秒主動送到 <b>ff02::1</b>。內容有前綴 <b>2001:db8:acad:1::/64</b>，來源是路由器的 <b>link-local</b>：電腦就把這個 link-local 當成預設閘道。"><div></div><div class="ar l">RA：前綴 2001:db8:acad:1::/64，來源 fe80::a2b1:c2ff:fed3:100</div><div class="side-note">ICMPv6 類型 134</div></div>
+      <div class="step" data-say="<b>④ 電腦自己組位址</b>：前綴 + 自己產生的介面 ID。Windows 預設用<b>隨機</b>的介面 ID（隱私考量），還會多一個定期更換的「暫時位址」；有些系統用 EUI-64。完成後一樣先做 DAD。"><div></div><div class="ar r">2001:db8:acad:1:5d2e:9c1a:3f47:b812</div><div class="side-note">不需要 DHCP 伺服器</div></div>
+    </div>
+  </div>
+  <div class="note">RA 裡的旗標決定電腦要不要再去問 DHCPv6：<b>SLAAC</b>（預設）只用 RA；<b>Stateless DHCPv6</b>（O 旗標）位址自己產生、DNS 等資訊問 DHCPv6；<b>Stateful DHCPv6</b>（M 旗標）位址也由 DHCPv6 發。</div>
+
+  <h2>IPv6 靜態路由</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>寫法</th><th>例子</th><th>說明</th></tr></thead>
+    <tbody>
+      <tr><td>下一跳（global）</td><td><code>ipv6 route 2001:db8:acad:2::/64 2001:db8:acad:12::2</code></td><td>最常見，路由器會遞迴查出要從哪個介面出去</td></tr>
+      <tr><td>完整指定（介面 + link-local）</td><td><code>ipv6 route ::/0 g0/1 fe80::1</code></td><td>下一跳是 link-local 時<b>一定要寫介面</b>：每條線都有 fe80::，只寫位址不知道是哪一條</td></tr>
+      <tr><td>只寫介面</td><td><code>ipv6 route 2001:db8:acad:2::/64 g0/1</code></td><td>只適合點對點線路；乙太網路上路由器不知道要交給誰</td></tr>
+      <tr><td>預設路由</td><td><code>ipv6 route ::/0 2001:db8:ffff::1</code></td><td><code>::/0</code> = 所有 IPv6 位址，相當於 IPv4 的 0.0.0.0/0</td></tr>
+      <tr><td>浮動靜態路由</td><td>在最後加管理距離，例如 <code>… 2001:db8:acad:12::2 5</code></td><td>平常不用，主要路由消失時才出現</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>動手實作</h2>
+  <p>PC-A 在 R1 這邊，伺服器在 R2 這邊，R1 另外接 ISP。所有 IPv4 都已經設好、可以互通。ISP 的工程師已經把 R1 Gi0/2 的 IPv6 位址（<code>2001:db8:ffff::2/64</code>）設好了。伺服器用手動設定：<code>2001:db8:acad:2::100/64</code>，閘道 <code>fe80::2</code>。</p>
+
+  <div class="tool">
+    <div class="fig"><svg id="net" viewBox="0 0 800 360" role="img" aria-label="拓樸：PC-A 接 R1，R1 接 R2，R2 接伺服器，R1 上方接 ISP"></svg></div>
+    <div class="labgrid">
+      <div>
+        <div class="dev" role="tablist" aria-label="選擇裝置" id="devs"></div>
+        <div class="term" id="term">
+          <pre id="out"></pre>
+          <form class="inl" id="cli"><span id="pr"></span><input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="輸入指令"></form>
+        </div>
+        <p class="keys" id="keys"></p>
+      </div>
+      <div class="card">
+        <div class="prog"><h3>任務</h3><span id="cnt"></span></div>
+        <div class="bar"><i id="barI"></i></div>
+        <div class="win" id="win" hidden>全部完成！PC-A 用 SLAAC 拿到 IPv6，伺服器和網際網路都能用 IPv6 連到，IPv4 也照常運作。</div>
+        <ul class="tasks" id="tasks"></ul>
+        <div class="diag"><h4>說明</h4><div id="diagB"></div></div>
+        <button class="pbtn" id="reset">重設實驗</button>
+      </div>
+    </div>
+  </div>
+
+  <h2>常用指令整理</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>目的</th><th>指令</th></tr></thead>
+    <tbody>
+      <tr><td>讓路由器轉送 IPv6、送 RA</td><td><code>ipv6 unicast-routing</code>（全域）</td></tr>
+      <tr><td>介面位址</td><td><code>ipv6 address 2001:db8:acad:1::1/64</code>、<code>ipv6 address 2001:db8:acad:1::/64 eui-64</code></td></tr>
+      <tr><td>手動 link-local</td><td><code>ipv6 address fe80::1 link-local</code></td></tr>
+      <tr><td>只要 link-local</td><td><code>ipv6 enable</code></td></tr>
+      <tr><td>靜態 / 預設路由</td><td><code>ipv6 route 前綴/長度 下一跳</code>、<code>ipv6 route ::/0 g0/1 fe80::1</code></td></tr>
+      <tr><td>檢查</td><td><code>show ipv6 interface brief</code>、<code>show ipv6 interface g0/0</code>、<code>show ipv6 route</code>、<code>show ipv6 neighbors</code></td></tr>
+      <tr><td>電腦端</td><td><code>ipconfig</code>、<code>ping</code>、<code>tracert</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>雙堆疊：IPv4、IPv6 各自設定、各自的路由表，互不影響。</li>
+      <li>沒有 <code>ipv6 unicast-routing</code>：路由器不轉送 IPv6、不送 RA，電腦只有 fe80:: 位址。</li>
+      <li>電腦的 IPv6 預設閘道是路由器的 <b>link-local</b>（從 RA 學到的）。手動設定時，閘道也常用 link-local。</li>
+      <li>EUI-64：MAC 從中間切開、插入 FFFE、第 7 個位元反轉。</li>
+      <li>靜態路由下一跳是 link-local 時，一定要同時指定出口介面。</li>
+      <li>回程路由也要有：A 到得了 B，不代表 B 回得了 A。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="2" data-e="沒開 ipv6 unicast-routing，路由器不會送 RA，電腦無法用 SLAAC 產生 global 位址。"><p>1. 路由器介面設了 <code>ipv6 address 2001:db8:1::1/64</code>，但電腦只有 fe80:: 位址，最可能少了？</p><button>ipv6 enable</button><button>no shutdown</button><button>ipv6 unicast-routing</button></div>
+    <div class="q" data-a="1" data-e="插入 FFFE、反轉第 7 個位元：a0 → a2。所以介面 ID 是 a2b1:c2ff:fed3:0100。"><p>2. MAC 位址 a0b1.c2d3.0100 用 EUI-64 產生的介面 ID 是？</p><button>a0b1:c2ff:fed3:0100</button><button>a2b1:c2ff:fed3:0100</button><button>a0b1:c2d3:fffe:0100</button></div>
+    <div class="q" data-a="0" data-e="每條線上都有 fe80:: 位址，只寫 link-local 路由器不知道從哪個介面出去，所以要寫介面。"><p>3. 哪一個 IPv6 靜態路由寫法是正確的？</p><button>ipv6 route ::/0 g0/1 fe80::1</button><button>ipv6 route ::/0 fe80::1</button><button>ipv6 route 0.0.0.0/0 fe80::1</button></div>
+    <div class="q" data-a="1" data-e="SLAAC 時，電腦把 RA 的來源位址（路由器的 link-local）當成預設閘道。"><p>4. 電腦用 SLAAC 拿到位址後，<code>ipconfig</code> 的 IPv6 預設閘道通常是？</p><button>路由器的 global 位址</button><button>路由器的 link-local 位址（fe80::）</button><button>ff02::2</button></div>
+    <div class="q" data-a="2" data-e="ff02::2 是所有路由器、ff02::1 是所有節點；RS 送到 ff02::2，RA 送到 ff02::1。"><p>5. 電腦送 Router Solicitation 的目的位址是？</p><button>ff02::1</button><button>fe80::1</button><button>ff02::2</button></div>
+  </div>
+</main>
+<script src="../assets/ios.js"></script>
+<script>
+(()=>{
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clone=o=>JSON.parse(JSON.stringify(o));
+const NS='http://www.w3.org/2000/svg';
+function el(t,a,txt){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e}
+
+/* ---------- IPv6 工具 ---------- */
+function p6(s){s=String(s).toLowerCase().replace(/%.*$/,'');if(!/^[0-9a-f:]+$/.test(s)||!s.includes(':'))return null;const dc=s.split('::');if(dc.length>2)return null;
+ const h=x=>x?x.split(':'):[];const a=h(dc[0]),b=dc.length===2?h(dc[1]):[];
+ if(dc.length===1&&a.length!==8)return null;if(dc.length===2&&a.length+b.length>7)return null;
+ const all=[...a,...(dc.length===2?Array(8-a.length-b.length).fill('0'):[]),...b];
+ if(all.some(x=>!/^[0-9a-f]{1,4}$/.test(x)))return null;return all.map(x=>parseInt(x,16))}
+function f6(a){let bs=-1,bl=0;for(let i=0;i<8;){if(a[i]===0){let j=i;while(j<8&&a[j]===0)j++;if(j-i>bl&&j-i>1){bs=i;bl=j-i}i=j}else i++}
+ const hx=a.map(x=>x.toString(16));if(bs<0)return hx.join(':');return hx.slice(0,bs).join(':')+'::'+hx.slice(bs+bl).join(':')}
+const n6=s=>{const a=p6(s);return a?f6(a):null};
+const U=s=>s.toUpperCase();
+const maskW=(len,i)=>{const b=Math.max(0,Math.min(16,len-16*i));return b?(0xffff<<(16-b))&0xffff:0};
+const inNet=(a,p,len)=>a.every((x,i)=>(x&maskW(len,i))===(p[i]&maskW(len,i)));
+const netOf=(a,len)=>a.map((x,i)=>x&maskW(len,i));
+const eq6=(a,b)=>a&&b&&a.every((x,i)=>x===b[i]);
+const isLL=a=>(a[0]&0xffc0)===0xfe80;
+function euiId(mac){const h=mac.replace(/\./g,'').toLowerCase();const b=h.match(/../g).map(x=>parseInt(x,16));b[0]^=2;return[(b[0]<<8)|b[1],(b[2]<<8)|0xff,0xfe00|b[3],(b[4]<<8)|b[5]]}
+const mac6=m=>m.replace(/\./g,'').match(/..../g).join('.');
+
+/* EUI-64 計算器 */
+(()=>{const up=()=>{const v=$('#mac').value.trim().toLowerCase().replace(/[-:]/g,'').replace(/\./g,'');
+ if(!/^[0-9a-f]{12}$/.test(v)){$('#euiOut').innerHTML='<p>請輸入 12 個十六進位數字，例如 a0b1.c2d3.0100 或 A0-B1-C2-D3-01-00。</p>';return}
+ const b=v.match(/../g),f=(parseInt(b[0],16)^2).toString(16).padStart(2,'0'),bit=(parseInt(b[0],16)&2)?'1 → 0':'0 → 1';
+ const id=[f+b[1],b[2]+'ff','fe'+b[3],b[4]+b[5]];
+ $('#euiOut').innerHTML=`<ol><li>從中間切開：<code>${b.slice(0,3).join('')}</code> | <code>${b.slice(3).join('')}</code></li><li>中間插入 <code class="ins">FFFE</code>：<code>${b.slice(0,3).join('')}<span class="ins">fffe</span>${b.slice(3).join('')}</code></li><li>第一個位元組 <code>${b[0]}</code> 的第 7 個位元（U/L 位元）反轉（${bit}）：<code class="flip">${b[0]} → ${f}</code></li><li>介面 ID：<code>${id.join(':')}</code><br>link-local：<code>${f6(p6('fe80::'+id.join(':')))}</code></li></ol>`};
+ $('#mac').oninput=up;up()})();
+
+/* ---------- 拓樸 ---------- */
+const RT=['R1','R2'],IFS=['g0/0','g0/1','g0/2'];
+const pName=k=>'GigabitEthernet'+k.slice(1),sh=k=>'Gi'+k.slice(1);
+const RMAC={'R1:g0/0':'a0b1.c2d3.0100','R1:g0/1':'a0b1.c2d3.0101','R1:g0/2':'a0b1.c2d3.0102','R2:g0/0':'a0b1.c2d3.0200','R2:g0/1':'a0b1.c2d3.0201','R2:g0/2':'a0b1.c2d3.0202'};
+const PCA={mac:'0050.56c0.00a1',ll:'fe80::8d4c:2b19:a7e3:61f0',iid:'5d2e:9c1a:3f47:b812',tmp:'e4a1:73c2:9b0d:5a6f',v4:'192.168.1.10'};
+const SRV={mac:'0050.56c0.0064',ll:'fe80::250:56ff:fec0:64',a:'2001:db8:acad:2::100',gw:'fe80::2',v4:'192.168.2.100'};
+const ISPN={g:'2001:db8:ffff::1',ll:'fe80::1',mac:'00e0.f7aa.0001'};
+const NET='2001:4860:4860::8888';
+const LINKS={L1:[['R1','g0/0'],['PCA']],L12:[['R1','g0/1'],['R2','g0/1']],L2:[['R2','g0/0'],['SRV']],LI:[['R1','g0/2'],['ISP']]};
+const KEY='ccna-l11-v6-v1';
+const fi=(ip4,m4)=>({ip4,m4,shut:false,g:[],ll:null,en:false});
+const freshR=id=>id==='R1'?{hn:'R1',v6r:false,ifs:{'g0/0':fi('192.168.1.1','255.255.255.0'),'g0/1':fi('10.0.12.1','255.255.255.252'),'g0/2':Object.assign(fi('203.0.113.2','255.255.255.252'),{g:[{a:'2001:db8:ffff::2',len:64,eui:false}]})},r6:[],r4:[['192.168.2.0','255.255.255.0','10.0.12.2'],['0.0.0.0','0.0.0.0','203.0.113.1']]}
+ :{hn:'R2',v6r:false,ifs:{'g0/0':fi('192.168.2.1','255.255.255.0'),'g0/1':fi('10.0.12.2','255.255.255.252'),'g0/2':fi('','')},r6:[],r4:[['0.0.0.0','0.0.0.0','10.0.12.1']]};
+const fresh=()=>{const c={R1:freshR('R1'),R2:freshR('R2')};return{cfg:c,start:clone(c),done:{},last:null}};
+const load=()=>{try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.cfg&&j.cfg.R2)return j}catch(e){}return null};
+let S=load()||fresh();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const CF=id=>S.cfg[id],IF=(id,k)=>S.cfg[id].ifs[k];
+const last=(title,ok,why)=>{S.last={title,ok,why}};
+
+/* 介面的 IPv6 位址 */
+const v6on=(r,k)=>{const x=IF(r,k);return !x.shut&&(x.g.length>0||!!x.ll||x.en)&&(k!=='g0/2'||r==='R1')};
+const llOf=(r,k)=>x6(IF(r,k).ll||f6([0xfe80,0,0,0,...euiId(RMAC[r+':'+k])]));
+function x6(s){return s}
+function globals(r,k){return IF(r,k).g.map(g=>{let a=p6(g.a);if(g.eui)a=[...a.slice(0,4),...euiId(RMAC[r+':'+k])];return{a:f6(a),len:g.len}})}
+function addrs(node,k){
+ if(RT.includes(node)){if(!v6on(node,k))return[];return[llOf(node,k),...globals(node,k).map(x=>x.a)]}
+ if(node==='PCA'){const L=[PCA.ll];const ra=raInfo();if(ra&&ra.pfx)L.push(f6([...p6(ra.pfx).slice(0,4),...p6('::'+PCA.iid).slice(4)]),f6([...p6(ra.pfx).slice(0,4),...p6('::'+PCA.tmp).slice(4)]));return L}
+ if(node==='SRV')return[SRV.a,SRV.ll];
+ if(node==='ISP')return[ISPN.g,ISPN.ll];
+ if(node==='NET')return[NET];return[]}
+const owns=(node,a)=>{const ks=RT.includes(node)?IFS:[null];return ks.some(k=>addrs(node,k).some(x=>eq6(p6(x),a)))};
+/* R1 送給 PC-A 的 RA */
+function raInfo(){if(!CF('R1').v6r||!v6on('R1','g0/0'))return null;const g=globals('R1','g0/0').find(x=>x.len===64);return{gw:llOf('R1','g0/0'),pfx:g?f6(netOf(p6(g.a),64)):null}}
+const linkOf=(n,k)=>Object.keys(LINKS).find(l=>LINKS[l].some(([a,b])=>a===n&&(b===undefined||b===k)));
+function nbOwning(link,excl,a){for(const [n,k] of LINKS[link]){if(n===excl)continue;if(RT.includes(n)){if(addrs(n,k).some(x=>eq6(p6(x),a)))return{n,k}}else if(addrs(n).some(x=>eq6(p6(x),a)))return{n,k:null}}return null}
+
+/* 路由表 */
+function table(r){const T=[];
+ for(const k of IFS){if(!v6on(r,k))continue;for(const g of globals(r,k)){T.push({c:'C',p:f6(netOf(p6(g.a),g.len)),len:g.len,k});T.push({c:'L',p:g.a,len:128,k})}}
+ for(const s of CF(r).r6){T.push({c:'S',p:s.p,len:s.len,nh:s.nh,k:s.k,ad:s.ad||1})}
+ return T}
+function lookup(r,dst,depth){depth=depth||0;if(depth>3)return null;let best=null;
+ for(const e of table(r)){if(!inNet(dst,p6(e.p),e.len))continue;
+  if(e.c==='S'){if(e.k&&!v6on(r,e.k))continue;if(!e.k&&e.nh){const rr=lookup(r,p6(e.nh),depth+1);if(!rr||rr.c==='S')continue;e.rk=rr.k}}
+  if(!best||e.len>best.len||(e.len===best.len&&(e.ad||0)<(best.ad||0)))best=e}
+ return best}
+
+/* 封包走一趟：回傳 {ok,hops,end} 或 {ok:false,fail} */
+const NB={R1:{},R2:{}};
+function walk(start,dst,srcA){
+ let node={n:start,k:null},hops=[],first=true;
+ for(let ttl=0;ttl<12;ttl++){
+  const n=node.n;
+  if(owns(n,dst))return{ok:true,hops,end:n};
+  if(n==='PCA'||n==='SRV'){
+   if(!first)return{ok:false,fail:{at:n,why:'drop'}};
+   const H=n==='PCA'?{pfx:raInfo()&&raInfo().pfx,gw:raInfo()&&raInfo().gw,link:'L1'}:{pfx:'2001:db8:acad:2::',gw:SRV.gw,link:'L2'};
+   const onlink=isLL(dst)||(H.pfx&&inNet(dst,p6(H.pfx),64));
+   if(onlink){const nb=nbOwning(H.link,n,dst);if(!nb)return{ok:false,fail:{at:n,why:'hostunreach'}};node=nb;first=false;continue}
+   if(n==='PCA'&&!raInfo())return{ok:false,fail:{at:n,why:'nogw'}};
+   const nb=nbOwning(H.link,n,p6(H.gw));if(!nb)return{ok:false,fail:{at:n,why:n==='SRV'?'srvgw':'nogw'}};
+   node=nb;first=false;continue}
+  if(n==='NET'){node={n:'ISP',k:null};first=false;continue}
+  if(n==='ISP'){if(eq6(dst,p6(NET))){hops.push({n:'ISP',a:ISPN.g});node={n:'NET'};continue}
+   if(inNet(dst,p6('2001:db8:acad::'),48)||inNet(dst,p6('2001:db8:ffff::'),64)){const nb=nbOwning('LI','ISP',p6('2001:db8:ffff::2'));if(!nb)return{ok:false,fail:{at:'ISP',why:'isp'}};if(!first)hops.push({n:'ISP',a:ISPN.g});node=nb;first=false;continue}
+   return{ok:false,fail:{at:'ISP',why:'isp'}}}
+  /* 路由器 */
+  const r=n;
+  if(!first&&!CF(r).v6r)return{ok:false,fail:{at:r,why:'norouting'}};
+  const inA=node.k?(globals(r,node.k)[0]||{a:llOf(r,node.k)}).a:null;
+  if(!first)hops.push({n:r,a:inA});
+  const e=lookup(r,dst);
+  if(!e)return{ok:false,fail:{at:r,why:'noroute',from:inA}};
+  let k=e.k||e.rk,nh=e.c==='S'&&e.nh?p6(e.nh):dst;
+  if(e.c==='S'&&e.k&&!e.nh)nh=dst;
+  const nb=nbOwning(linkOf(r,k),r,nh);
+  if(!nb)return{ok:false,fail:{at:r,why:e.c==='S'?(e.nh?'nhgone':'ifonly'):'hostunreach',from:inA,k,nh:f6(nh),e}};
+  const nbm=RT.includes(nb.n)?RMAC[nb.n+':'+nb.k]:nb.n==='PCA'?PCA.mac:nb.n==='SRV'?SRV.mac:ISPN.mac;
+  NB[r][f6(nh)]={mac:nbm,k};
+  node=nb;first=false}
+ return{ok:false,fail:{at:node.n,why:'loop'}}}
+function srcFor(node,dst){if(node==='PCA'){const a=addrs('PCA');return p6(isLL(dst)?a[0]:a[2]||a[0])}if(node==='SRV')return p6(isLL(dst)?SRV.ll:SRV.a);
+ const e=lookup(node,dst);const k=e?(e.k||e.rk):'g0/0';const g=globals(node,k)[0];return p6(g?g.a:llOf(node,k))}
+function ping6(from,dst){
+ const src=srcFor(from,dst);
+ if(from==='PCA'&&!isLL(dst)&&!raInfo())return{ok:false,fail:{at:'PCA',why:'nogw'},dir:'go'};
+ const go=walk(from,dst,src);if(!go.ok)return Object.assign(go,{dir:'go'});
+ const back=walk(go.end,src,dst);if(!back.ok)return Object.assign(back,{dir:'back',goHops:go.hops,end:go.end});
+ return{ok:true,hops:go.hops,end:go.end,back:back.hops}}
+
+/* ---------- 說明 ---------- */
+const nm=n=>({PCA:'PC-A',SRV:'伺服器',ISP:'ISP',NET:'網際網路'}[n]||n);
+function failWhy(res,dst){
+ const f=res.fail,d=res.dir==='back'?`去程到了 ${nm(res.end)}，但<b>回程</b>失敗：`:'';
+ const strip=s=>s.replace(/<\/?b>/g,'');
+ switch(f.why){
+  case 'nogw':return strip('PC-A 沒有 IPv6 預設閘道，也沒有 global 位址：因為 R1 沒有送 RA。R1 要先 ipv6 unicast-routing，Gi0/0 也要有 IPv6 位址，PC-A 才能用 SLAAC 自己產生位址和閘道。');
+  case 'srvgw':return strip(d+`伺服器的閘道是 fe80::2，但 R2 的 Gi0/0 上沒有這個 link-local 位址（現在是 ${v6on('R2','g0/0')?U(llOf('R2','g0/0')):'沒啟用 IPv6'}）。伺服器把回應丟給一個不存在的閘道。在 R2 interface g0/0 設 ipv6 address fe80::2 link-local。`);
+  case 'norouting':return strip(d+`${f.at} 沒有開 ipv6 unicast-routing：介面有 IPv6 位址、自己 ping 得通，但它<b>不會轉送</b>別人的 IPv6 封包，也不會送 RA。`);
+  case 'noroute':return strip(d+`${f.at} 的 IPv6 路由表裡沒有通往 ${U(f6(res.dir==='back'?p6(srcPrintable(res)):dst))} 的路由，回了 Destination net unreachable。用 show ipv6 route 看看，補一條 ipv6 route。`);
+  case 'nhgone':return strip(d+`${f.at} 的靜態路由下一跳 ${U(f.nh)} 在這條線上找不到（打錯了，或對方介面沒有這個位址）。`);
+  case 'ifonly':return strip(d+`${f.at} 的靜態路由只寫了出口介面 ${sh(f.k)}：在乙太網路上，路由器會直接對目的位址做 NDP，但目的不在這條線上，沒人回答。乙太網路要寫下一跳位址。`);
+  case 'hostunreach':return strip(d+`目的位址在 ${f.at} 直連的網段上，但沒有這台主機。`);
+  case 'isp':return strip(d+'ISP 不知道怎麼送到這個位址。');
+  default:return strip(d+'封包在途中被丟掉了。')}}
+let LASTDST=null;const srcPrintable=()=>LASTDST||'';
+
+/* ---------- 路由器 show ---------- */
+function showBrief6(r,o){for(const k of IFS){if(r==='R2'&&k==='g0/2')continue;const x=IF(r,k);o(`${pName(k).padEnd(23)}[${x.shut?'administratively down/down':'up/up'}]`);
+ if(!v6on(r,k))o('    unassigned');else{o('    '+U(llOf(r,k)));for(const g of globals(r,k))o('    '+U(g.a))}}o('')}
+function showIf6(r,k,o){const x=IF(r,k);o(`${pName(k)} is ${x.shut?'administratively down':'up'}, line protocol is ${x.shut?'down':'up'}`);
+ if(!v6on(r,k)){o('  IPv6 is disabled');o('');return}
+ o(`  IPv6 is enabled, link-local address is ${U(llOf(r,k))}`);o('  No Virtual link-local address(es):');
+ const gs=globals(r,k);if(gs.length){o('  Global unicast address(es):');for(const g of gs)o(`    ${U(g.a)}, subnet is ${U(f6(netOf(p6(g.a),g.len)))}/${g.len}${IF(r,k).g.find(z=>z.eui)?' [EUI]':''}`)}
+ o('  Joined group address(es):');o('    FF02::1');if(CF(r).v6r)o('    FF02::2');
+ const sn=new Set([llOf(r,k),...gs.map(g=>g.a)].map(a=>{const p=p6(a);return U(f6([0xff02,0,0,0,0,1,0xff00|(p[6]&0xff),p[7]]))}));
+ for(const s of sn)o('    '+s);
+ o('  MTU is 1500 bytes','  ICMP error messages limited to one every 100 milliseconds','  ICMP redirects are enabled','  ICMP unreachables are sent','  ND DAD is enabled, number of DAD attempts: 1','  ND reachable time is 30000 milliseconds (using 30000)');
+ if(CF(r).v6r){o('  ND advertised reachable time is 0 (unspecified)');o('  ND advertised retransmit interval is 0 (unspecified)');o('  ND router advertisements are sent every 200 seconds');o('  ND router advertisements live for 1800 seconds');o('  ND advertised default router preference is Medium');o('  Hosts use stateless autoconfig for addresses.')}
+ else o('  Hosts use stateless autoconfig for addresses.');
+ o('')}
+function showRoute6(r,o){const T=table(r).filter(e=>e.c!=='S'||lookup(r,p6(e.p))===e||true);
+ const vis=table(r).filter(e=>e.c!=='S'||(e.k?v6on(r,e.k):(()=>{const rr=lookup(r,p6(e.nh));return rr&&rr.c!=='S'})()));
+ o(`IPv6 Routing Table - default - ${vis.length+1} entries`);
+ o('Codes: C - Connected, L - Local, S - Static, U - Per-user Static route','       B - BGP, R - RIP, I1 - ISIS L1, I2 - ISIS L2','       IA - ISIS interarea, IS - ISIS summary, D - EIGRP, EX - EIGRP external','       ND - ND Default, NDp - ND Prefix, DCE - Destination, NDr - Redirect','       O - OSPF Intra, OI - OSPF Inter, OE1 - OSPF ext 1, OE2 - OSPF ext 2','       ON1 - OSPF NSSA ext 1, ON2 - OSPF NSSA ext 2');
+ vis.sort((a,b)=>(a.p==='::'?-1:0)-(b.p==='::'?-1:0));
+ for(const e of vis){o(`${e.c}   ${U(e.p)}/${e.len} [${e.c==='S'?(e.ad||1):0}/0]`);
+  if(e.c==='C')o(`     via ${pName(e.k)}, directly connected`);else if(e.c==='L')o(`     via ${pName(e.k)}, receive`);
+  else o(`     via ${[e.k?pName(e.k):'',e.nh?U(e.nh):''].filter(Boolean).join(', ')}${e.k&&!e.nh?', directly connected':''}`)}
+ o('L   FF00::/8 [0/0]');o('     via Null0, receive');o('')}
+function r6txt(s){return `ipv6 route ${U(s.p)}/${s.len}${s.k?' '+pName(s.k):''}${s.nh?' '+U(s.nh):''}${s.ad&&s.ad!==1?' '+s.ad:''}`}
+function runText(r,c){const sv=S.cfg[r];S.cfg[r]=c;
+ const L=['!','version 15.4','service timestamps log datetime msec','!',`hostname ${c.hn}`,'!'];
+ if(c.v6r)L.push('ipv6 unicast-routing','!');
+ for(const k of IFS){if(r==='R2'&&k==='g0/2')continue;const x=c.ifs[k];L.push(`interface ${pName(k)}`);L.push(x.ip4?` ip address ${x.ip4} ${x.m4}`:' no ip address');
+  if(x.shut)L.push(' shutdown');L.push(' duplex auto',' speed auto');
+  if(x.ll)L.push(` ipv6 address ${U(x.ll)} link-local`);for(const g of x.g)L.push(` ipv6 address ${U(g.a)}/${g.len}${g.eui?' eui-64':''}`);if(x.en)L.push(' ipv6 enable');L.push('!')}
+ L.push('ip forward-protocol nd','!');for(const [n,m,h] of c.r4)L.push(`ip route ${n} ${m} ${h}`);L.push('!');
+ for(const s of c.r6)L.push(r6txt(s));
+ L.push('!','line con 0','line vty 0 4',' login','!','end');S.cfg[r]=sv;return L.join('\n')}
+
+/* ---------- 指令 ---------- */
+const C=[];const add=(m,p,f)=>C.push({m:m.split(','),p,f});
+const DESC={'enable':'進入特權模式','disable':'回到使用者模式','exit':'離開 / 回到上一層','end':'回到特權模式','configure':'進入設定模式','configure terminal':'從終端機設定','ping':'測試連線（IPv4 或 IPv6）',
+ 'show':'顯示資訊','show running-config':'目前執行中的設定','show startup-config':'NVRAM 裡的開機設定','show ip':'IPv4 資訊','show ip interface':'介面 IPv4','show ip interface brief':'IPv4 介面摘要','show ip route':'IPv4 路由表',
+ 'show ipv6':'IPv6 資訊','show ipv6 interface':'介面的 IPv6 詳細資訊','show ipv6 interface brief':'IPv6 介面摘要','show ipv6 route':'IPv6 路由表','show ipv6 neighbors':'IPv6 鄰居（取代 ARP 表）',
+ 'copy':'複製檔案','copy running-config':'目前的設定','startup-config':'開機設定（NVRAM）','write':'寫入 NVRAM','write memory':'寫入 NVRAM',
+ 'ipv6':'IPv6 設定','ipv6 unicast-routing':'轉送 IPv6 封包、送出 RA','ipv6 address':'設定介面 IPv6 位址','ipv6 enable':'只啟用 IPv6（自動產生 link-local）','eui-64':'用 MAC 產生介面 ID','link-local':'手動指定 link-local 位址','ipv6 route':'IPv6 靜態路由',
+ 'ip':'IPv4 設定','ip address':'設定介面 IPv4','interface':'選擇介面','shutdown':'關閉介面','hostname':'設定主機名稱','no':'取消某項設定','do':'在設定模式執行特權指令'};
+const ARGD={'ipv6 address X:X:X:X::X/<0-128>':'位址/前綴長度，例如 2001:db8:acad:1::1/64','ipv6 address X:X:X:X::X':'link-local 位址，例如 fe80::1','ipv6 route X:X:X:X::X/<0-128>':'目的網段，例如 2001:db8:acad:2::/64 或 ::/0','ipv6 route X:X:X:X::X/<0-128> X:X:X:X::X':'下一跳位址','ipv6 route X:X:X:X::X/<0-128> INTF':'出口介面','ipv6 route X:X:X:X::X/<0-128> INTF X:X:X:X::X':'下一跳（link-local 也可以）'};
+function ifKey(w){const m=String(w).toLowerCase().match(/^([a-z]+)(\d+)\/(\d+)$/);if(!m||m[2]!=='0'||!'gigabitethernet'.startsWith(m[1])||+m[3]>2)return null;return 'g0/'+m[3]}
+const okPfx=w=>{const m=String(w).match(/^([^/]+)\/(\d{1,3})$/);return !!m&&!!p6(m[1])&&+m[2]<=128};
+const P=IOSParser({C,DESC,ARGD,ARG:{INTF:{ok:w=>!!ifKey(w),d:'介面，例如 g0/1'},'X:X:X:X::X':{ok:w=>!!p6(w),d:'IPv6 位址'},'X:X:X:X::X/<0-128>':{ok:okPfx,d:'IPv6 前綴/長度'},'A.B.C.D|X:X:X:X::X':{ok:w=>!!p6(w)||/^\d+\.\d+\.\d+\.\d+$/.test(w),d:'IPv4 或 IPv6 位址'}},doModes:['config','if'],ifTypes:['gigabitethernet']});
+const rp=ctx=>CF(ctx.id).hn+({user:'>',priv:'#',config:'(config)#',if:'(config-if)#'}[ctx.mode]);
+const o2=(ctx,...l)=>l.forEach(x=>ctx.out(x));
+
+add('user','enable',(a,ctx)=>{ctx.mode='priv'});
+add('priv','enable',()=>{});
+add('priv','disable',(a,ctx)=>{ctx.mode='user'});
+add('user,priv','exit',(a,ctx)=>{o2(ctx,'',`${CF(ctx.id).hn} con0 is now available`,'','Press RETURN to get started.','');ctx.mode='user'});
+add('priv','configure terminal',(a,ctx)=>{ctx.out('Enter configuration commands, one per line.  End with CNTL/Z.');ctx.mode='config'});
+add('config,if','end',(a,ctx)=>{ctx.mode='priv';o2(ctx,'','%SYS-5-CONFIG_I: Configured from console by console','')});
+add('config','exit',(a,ctx)=>{ctx.mode='priv'});
+add('if','exit',(a,ctx)=>{ctx.mode='config'});
+add('config','hostname WORD',(a,ctx)=>{CF(ctx.id).hn=a[0]});
+add('config,if','interface INTF',(a,ctx)=>{const k=ifKey(a[0]);if(ctx.id==='R2'&&k==='g0/2'){o2(ctx,'% 這台 R2 的 Gi0/2 沒有接線（這個實驗用不到）','');}ctx.cur=k;ctx.mode='if'});
+
+add('user,priv','show ipv6 interface brief',(a,ctx)=>{showBrief6(ctx.id,ctx.out);const r=ctx.id,anyG=IFS.some(k=>globals(r,k).length);
+ last(`${r} show ipv6 interface brief`,anyG,anyG?`每個啟用 IPv6 的介面至少有兩個位址：FE80:: 開頭的 link-local（自動產生，用 EUI-64），和你設定的 global 位址。${r==='R1'?'Gi0/2 是 ISP 工程師設好的。':''}`:`${r} 還沒有任何 IPv6 位址：介面都顯示 unassigned。`)});
+add('user,priv','show ipv6 interface INTF',(a,ctx)=>{const k=ifKey(a[0]);showIf6(ctx.id,k,ctx.out);const r=ctx.id;
+ last(`${r} show ipv6 interface ${sh(k)}`,CF(r).v6r,`Joined group 列出這個介面會聽的多點傳送位址：FF02::1（所有節點）${CF(r).v6r?'、FF02::2（所有路由器：開了 ipv6 unicast-routing 才會加入）':''}，以及每個位址對應的 solicited-node 位址 FF02::1:FFxx:xxxx（NDP 用它取代 ARP 廣播）。${CF(r).v6r?'最後幾行 ND router advertisements 代表它會送 RA。':'沒有 FF02::2、也沒有 RA 的設定：因為還沒開 ipv6 unicast-routing。'}`)});
+add('user,priv','show ipv6 route',(a,ctx)=>{showRoute6(ctx.id,ctx.out);const r=ctx.id,T=table(r);
+ const need=r==='R1'?[['2001:db8:acad:2::','到伺服器網段 2001:db8:acad:2::/64'],[NET,'到網際網路（預設路由 ::/0）']]:[['2001:db8:acad:1::','回到 PC-A 的網段（或預設路由 ::/0）']];
+ const miss=need.filter(([d])=>!lookup(r,p6(d))).map(x=>x[1]);
+ last(`${r} show ipv6 route`,!miss.length,`C = 直連網段、L = 自己介面的位址（/128）、S = 靜態路由。${miss.length?`還缺：${miss.join('、')}。`:'需要的路由都有了。'}${!CF(r).v6r?' 另外，路由表有東西不代表會轉送：還沒開 ipv6 unicast-routing。':''}`)});
+add('user,priv','show ipv6 neighbors',(a,ctx)=>{const r=ctx.id;ctx.out('IPv6 Address                              Age Link-layer Addr State Interface');
+ for(const [ad,v] of Object.entries(NB[r]))ctx.out(`${U(ad).padEnd(42)}${'0'.padStart(3)} ${v.mac.padEnd(15)}REACH ${sh(v.k)}`);ctx.out('');
+ last(`${r} show ipv6 neighbors`,true,'IPv6 用 NDP（Neighbor Solicitation / Advertisement）取代 ARP，這張表就相當於 IPv4 的 ARP 表。有流量經過後才會出現項目。')});
+add('user,priv','show ip interface brief',(a,ctx)=>{o2(ctx,'Interface                  IP-Address      OK? Method Status                Protocol');for(const k of IFS){const x=IF(ctx.id,k);ctx.out(`${pName(k).padEnd(27)}${(x.ip4||'unassigned').padEnd(16)}YES ${(x.ip4?'manual':'unset').padEnd(7)}${(x.shut?'administratively down':x.ip4?'up':'down').padEnd(22)}${x.shut||!x.ip4?'down':'up'}`)}ctx.out('')});
+add('user,priv','show ip route',(a,ctx)=>{const c=CF(ctx.id);o2(ctx,'Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP','       * - candidate default','',`Gateway of last resort is ${c.r4.find(x=>x[0]==='0.0.0.0')[2]} to network 0.0.0.0`,'');
+ for(const [n,m,h] of c.r4)ctx.out(n==='0.0.0.0'?`S*    0.0.0.0/0 [1/0] via ${h}`:`S        ${n}/24 [1/0] via ${h}`);for(const k of IFS){const x=IF(ctx.id,k);if(x.ip4&&!x.shut)ctx.out(`C        ${x.ip4.replace(/\.\d+$/,'.0')}/${x.m4==='255.255.255.0'?24:30} is directly connected, ${pName(k)}`)}ctx.out('');
+ last(`${ctx.id} show ip route`,true,'這是 IPv4 的路由表，早就設好了。雙堆疊時 IPv4 和 IPv6 各有一張路由表，互不影響：IPv6 的要用 show ipv6 route 看。')});
+add('priv','show running-config',(a,ctx)=>{const t=runText(ctx.id,CF(ctx.id));o2(ctx,'Building configuration...','',`Current configuration : ${t.length} bytes`,t,'')});
+add('priv','show startup-config',(a,ctx)=>{const t=runText(ctx.id,S.start[ctx.id]);o2(ctx,`Using ${t.length} out of 262136 bytes`,t,'')});
+const doSave=ctx=>{o2(ctx,'Building configuration...','[OK]','');S.start[ctx.id]=clone(CF(ctx.id))};
+add('priv','copy running-config startup-config',(a,ctx)=>{ctx.ask={prompt:'Destination filename [startup-config]? ',cb:()=>doSave(ctx)}});
+add('priv','write',(a,ctx)=>doSave(ctx));add('priv','write memory',(a,ctx)=>doSave(ctx));
+add('user,priv','ping A.B.C.D|X:X:X:X::X',(a,ctx)=>{const r=ctx.id;
+ if(!p6(a[0])){o2(ctx,'Type escape sequence to abort.',`Sending 5, 100-byte ICMP Echos to ${a[0]}, timeout is 2 seconds:`,'!!!!!','Success rate is 100 percent (5/5), round-trip min/avg/max = 1/1/4 ms','');return}
+ const d=p6(a[0]);if(isLL(d)){o2(ctx,'Output Interface: ','% Interface required for link-local destination','');last('ping link-local',false,'ping link-local 位址時，路由器要你指定從哪個介面送（每條線上都有 fe80::）。可以改 ping 對方的 global 位址。');return}
+ LASTDST=null;const res=ping6(r,d);if(!res.ok&&res.dir==='back')LASTDST=f6(srcFor(r,d));
+ const ch=res.ok?'!':res.fail.why==='noroute'&&res.dir==='go'?'U':'.';
+ o2(ctx,'Type escape sequence to abort.',`Sending 5, 100-byte ICMP Echos to ${U(f6(d))}, timeout is 2 seconds:`,ch.repeat(5),`Success rate is ${res.ok?100:0} percent (${res.ok?5:0}/5)${res.ok?', round-trip min/avg/max = 0/1/4 ms':''}`,'');
+ last(`${r} ping ${U(f6(d))}`,res.ok,res.ok?`${r} 自己 ping 得通。`:failWhy(res,d))});
+
+add('config','ipv6 unicast-routing',(a,ctx)=>{CF(ctx.id).v6r=true;const r=ctx.id;
+ last(`${r} ipv6 unicast-routing`,true,`${r} 開始轉送 IPv6 封包，並在有 IPv6 位址的 LAN 介面送出 RA。${r==='R1'&&raInfo()&&raInfo().pfx?'PC-A 會收到 RA，用 SLAAC 自己產生位址：到 PC-A 用 ipconfig 看看。':''}`)});
+add('config','no ipv6 unicast-routing',(a,ctx)=>{CF(ctx.id).v6r=false});
+const addG=(r,k,a,len,eui)=>{const x=IF(r,k);const key=f6(netOf(p6(a),len));x.g=x.g.filter(g=>!(f6(netOf(p6(g.a),g.len))===key&&g.len===len&&(eui||g.eui)));if(!x.g.some(g=>n6(g.a)===n6(a)))x.g.push({a:n6(a),len,eui})};
+function v6Diag(ctx,extra){const r=ctx.id,k=ctx.cur;const gs=globals(r,k);
+ let s=`${r} ${sh(k)}：link-local ${U(llOf(r,k))}${gs.length?'，global '+gs.map(g=>U(g.a)+'/'+g.len).join('、'):''}。`;
+ if(!CF(r).v6r)s+=' 提醒：還沒開 ipv6 unicast-routing（全域設定），路由器不會轉送 IPv6、也不會送 RA。';
+ last(`${r} ${sh(k)} IPv6 位址`,CF(r).v6r,s+(extra||''))}
+add('if','ipv6 address X:X:X:X::X/<0-128>',(a,ctx)=>{const [ad,l]=a[0].split('/'),len=+l,ap=p6(ad);
+ if(isLL(ap)){o2(ctx,'% Invalid address: use the link-local keyword for link-local addresses','');return}
+ if(eq6(netOf(ap,len),ap)&&len<128){o2(ctx,`% ${U(f6(ap))}/${len} is a network prefix, not a host address`,'');last('位址是網段本身',false,`${f6(ap)}/${len} 的介面 ID 全是 0，這是「網段」不是主機位址。要寫 ${f6(ap).replace(/::$/,'::1')}/${len}，或是加上 eui-64 讓路由器用 MAC 產生介面 ID。`);return}
+ addG(ctx.id,ctx.cur,ad,len,false);
+ let ex='';const want={'R1:g0/0':'2001:db8:acad:1::','R1:g0/1':'2001:db8:acad:12::','R2:g0/1':'2001:db8:acad:12::','R2:g0/0':'2001:db8:acad:2::'}[ctx.id+':'+ctx.cur];
+ if(want&&f6(netOf(ap,64))!==f6(p6(want)))ex=` 注意：這個介面應該在 ${want}/64 網段。`;
+ if(len!==64&&ctx.cur!=='g0/2')ex+=' LAN 上一般都用 /64，SLAAC 也只認 /64。';
+ v6Diag(ctx,ex)});
+add('if','ipv6 address X:X:X:X::X/<0-128> eui-64',(a,ctx)=>{const [ad,l]=a[0].split('/');addG(ctx.id,ctx.cur,ad,+l,true);
+ v6Diag(ctx,` 你只給了前綴，介面 ID 用 EUI-64 從 MAC（${RMAC[ctx.id+':'+ctx.cur]}）算出來：插入 FFFE、反轉第 7 個位元。缺點是位址很長、不好記。`)});
+add('if','ipv6 address X:X:X:X::X link-local',(a,ctx)=>{const ap=p6(a[0]);if(!isLL(ap)){o2(ctx,'% Invalid link-local address','');return}IF(ctx.id,ctx.cur).ll=f6(ap);
+ v6Diag(ctx,` 手動指定 link-local，好記又固定。${ctx.id==='R2'&&ctx.cur==='g0/0'&&f6(ap)==='fe80::2'?'伺服器的閘道就是 fe80::2。':''}`)});
+add('if','ipv6 enable',(a,ctx)=>{IF(ctx.id,ctx.cur).en=true;v6Diag(ctx,' ipv6 enable 只會產生 link-local，沒有 global 位址。')});
+add('if','no ipv6 enable',(a,ctx)=>{IF(ctx.id,ctx.cur).en=false});
+add('if','no ipv6 address',(a,ctx)=>{const x=IF(ctx.id,ctx.cur);x.g=[];x.ll=null});
+add('if','no ipv6 address X:X:X:X::X/<0-128>',(a,ctx)=>{const x=IF(ctx.id,ctx.cur),[ad,l]=a[0].split('/');x.g=x.g.filter(g=>!(n6(g.a)===n6(ad)&&g.len===+l))});
+add('if','no ipv6 address X:X:X:X::X/<0-128> eui-64',(a,ctx)=>{const x=IF(ctx.id,ctx.cur),[ad,l]=a[0].split('/');x.g=x.g.filter(g=>!(g.eui&&n6(g.a)===n6(ad)&&g.len===+l))});
+add('if','no ipv6 address X:X:X:X::X link-local',(a,ctx)=>{IF(ctx.id,ctx.cur).ll=null});
+add('if','ip address A.B.C.D A.B.C.D',(a,ctx)=>{IF(ctx.id,ctx.cur).ip4=a[0];IF(ctx.id,ctx.cur).m4=a[1]});
+add('if','shutdown',(a,ctx)=>{const x=IF(ctx.id,ctx.cur);if(x.shut)return;x.shut=true;o2(ctx,`%LINK-5-CHANGED: Interface ${pName(ctx.cur)}, changed state to administratively down`,`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(ctx.cur)}, changed state to down`)});
+add('if','no shutdown',(a,ctx)=>{const x=IF(ctx.id,ctx.cur);if(!x.shut)return;x.shut=false;o2(ctx,`%LINK-3-UPDOWN: Interface ${pName(ctx.cur)}, changed state to up`,`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(ctx.cur)}, changed state to up`)});
+
+function addRoute(ctx,pfx,k,nh,ad){const r=ctx.id,[pa,l]=pfx.split('/'),len=+l,pp=p6(pa);
+ if(!eq6(netOf(pp,len),pp)){o2(ctx,'% Invalid prefix: host bits set','');last('路由的網段寫錯',false,`${pfx} 的主機位元不是 0，目的網段要寫網段本身，例如 ${f6(netOf(pp,len))}/${len}。`);return}
+ if(nh&&isLL(p6(nh))&&!k){o2(ctx,'% Interface has to be specified for a link-local nexthop','');last('link-local 下一跳要寫介面',false,`${nh} 是 link-local 位址：每條線上都有 fe80:: 位址，路由器不知道是哪一條。要寫成 ipv6 route ${f6(pp)}/${len} g0/1 ${nh}（介面 + link-local）。或是改用對方的 global 位址當下一跳。`);return}
+ const s={p:f6(pp),len,k:k||null,nh:nh?n6(nh):null,ad:ad||1};
+ CF(r).r6=CF(r).r6.filter(x=>!(x.p===s.p&&x.len===s.len&&x.k===s.k&&x.nh===s.nh));CF(r).r6.push(s);
+ let why=`${r} 加了一條靜態路由：往 ${U(s.p)}/${len}${s.nh?' 交給 '+U(s.nh):''}${s.k?' 從 '+sh(s.k)+' 出去':''}。`;
+ if(s.p==='::'&&len===0)why+=' ::/0 是預設路由，所有查不到的目的地都走這條。';
+ if(k&&!nh)why+=' 注意：乙太網路上只寫出口介面，路由器不知道要交給誰。建議加上下一跳位址。';
+ if(nh&&!isLL(p6(nh))){const rr=lookup(r,p6(nh));if(!rr||rr.c==='S')why+=` 但下一跳 ${U(s.nh)} 不在任何直連網段上，這條路由不會生效（show ipv6 route 看不到）。`}
+ if(!CF(r).v6r)why+=' 提醒：還沒開 ipv6 unicast-routing。';
+ last(r6txt(s),true,why)}
+add('config','ipv6 route X:X:X:X::X/<0-128> X:X:X:X::X',(a,ctx)=>addRoute(ctx,a[0],null,a[1]));
+add('config','ipv6 route X:X:X:X::X/<0-128> X:X:X:X::X <1-254>',(a,ctx)=>addRoute(ctx,a[0],null,a[1],+a[2]));
+add('config','ipv6 route X:X:X:X::X/<0-128> INTF',(a,ctx)=>addRoute(ctx,a[0],ifKey(a[1]),null));
+add('config','ipv6 route X:X:X:X::X/<0-128> INTF X:X:X:X::X',(a,ctx)=>addRoute(ctx,a[0],ifKey(a[1]),a[2]));
+add('config','ipv6 route X:X:X:X::X/<0-128> INTF X:X:X:X::X <1-254>',(a,ctx)=>addRoute(ctx,a[0],ifKey(a[1]),a[2],+a[3]));
+const delR=(ctx,pfx,k,nh)=>{const [pa,l]=pfx.split('/');const p=n6(pa);CF(ctx.id).r6=CF(ctx.id).r6.filter(x=>!(x.p===p&&x.len===+l&&(!k||x.k===k)&&(!nh||x.nh===n6(nh))))};
+add('config','no ipv6 route X:X:X:X::X/<0-128>',(a,ctx)=>delR(ctx,a[0]));
+add('config','no ipv6 route X:X:X:X::X/<0-128> X:X:X:X::X',(a,ctx)=>delR(ctx,a[0],null,a[1]));
+add('config','no ipv6 route X:X:X:X::X/<0-128> INTF',(a,ctx)=>delR(ctx,a[0],ifKey(a[1])));
+add('config','no ipv6 route X:X:X:X::X/<0-128> INTF X:X:X:X::X',(a,ctx)=>delR(ctx,a[0],ifKey(a[1]),a[2]));
+
+/* ---------- PC-A ---------- */
+let LASTPATH=null;
+const wa=a=>a;
+function pcExec(line){
+ const o=t=>CT.PCA.out(t),w=line.trim().split(/\s+/),c=(w[0]||'').toLowerCase();
+ if(!c)return;
+ if(c==='cls'){BUF.PCA.length=0;return}
+ if(c==='help'||c==='?'){['ipconfig            顯示 IP 設定（/all 看更多）','ping 位址           測試連線（IPv4 或 IPv6）','tracert 位址        看封包經過哪些路由器','cls                 清除畫面','','常用位址：','  伺服器 IPv4 192.168.2.100 / IPv6 2001:db8:acad:2::100','  網際網路 IPv4 8.8.8.8 / IPv6 2001:4860:4860::8888',''].forEach(o);return}
+ if(c==='ipconfig'){const all=(w[1]||'').toLowerCase()==='/all',ra=raInfo(),A=addrs('PCA');
+  o('');o('Windows IP Configuration');o('');o('Ethernet adapter 乙太網路:');o('');o('   Connection-specific DNS Suffix  . :');
+  if(all){o('   Description . . . . . . . . . . . : Intel(R) Ethernet Connection');o(`   Physical Address. . . . . . . . . : ${PCA.mac.replace(/\./g,'').match(/../g).join('-').toUpperCase()}`);o('   DHCP Enabled. . . . . . . . . . . : Yes');o('   Autoconfiguration Enabled . . . . : Yes')}
+  if(A[1]){o(`   IPv6 Address. . . . . . . . . . . : ${A[1]}${all?'(Preferred)':''}`);o(`   Temporary IPv6 Address. . . . . . : ${A[2]}${all?'(Preferred)':''}`)}
+  o(`   Link-local IPv6 Address . . . . . : ${PCA.ll}%12${all?'(Preferred)':''}`);o(`   IPv4 Address. . . . . . . . . . . : ${PCA.v4}${all?'(Preferred)':''}`);o('   Subnet Mask . . . . . . . . . . . : 255.255.255.0');
+  if(ra){o(`   Default Gateway . . . . . . . . . : ${ra.gw}%12`);o('                                       192.168.1.1')}else o('   Default Gateway . . . . . . . . . : 192.168.1.1');o('');
+  S.done.ipc0=1;if(A[1])S.done.slaac=1;
+  if(!ra)last('PC-A ipconfig',false,'PC-A 有 IPv4，但 IPv6 只有 fe80:: 開頭的 link-local（每台電腦一開機就有，只能在同一條線上用）。沒有 global 位址、也沒有 IPv6 閘道：因為 R1 還沒送 RA（Router Advertisement）。');
+  else if(!A[1])last('PC-A ipconfig',false,`PC-A 收到 R1 的 RA，知道閘道是 ${ra.gw}，但 RA 裡沒有 /64 前綴（R1 Gi0/0 還沒有 /64 的 global 位址），所以沒辦法用 SLAAC 產生位址。`);
+  else last('PC-A ipconfig',true,`SLAAC 成功！PC-A 收到 R1 的 RA（前綴 ${ra.pfx}/64），自己產生了 global 位址：Windows 預設用隨機的介面 ID，還多了一個「暫時位址」（隱私用，對外連線會用它）。預設閘道是 R1 的 <link-local> ${ra.gw}，不是 2001:db8:acad:1::1：RA 的來源是 link-local，電腦就記這個。`.replace(/<link-local> /,'link-local '));
+  return}
+ if(c==='ping'||c==='tracert'){
+  const t=w.slice(1).find(x=>!x.startsWith('-'));if(!t){o(`用法：${c} 位址`);o('');return}
+  if(/^\d+\.\d+\.\d+\.\d+$/.test(t)){const ok=['192.168.2.100','8.8.8.8','192.168.1.1','10.0.12.2','192.168.2.1','10.0.12.1'].includes(t);
+   if(c==='ping'){o('');o(`Pinging ${t} with 32 bytes of data:`);for(let i=0;i<4;i++)o(ok?`Reply from ${t}: bytes=32 time=${t==='8.8.8.8'?12:1}ms TTL=${t==='8.8.8.8'?117:126}`:'Request timed out.');o('');o(`Ping statistics for ${t}:`);o(`    Packets: Sent = 4, Received = ${ok?4:0}, Lost = ${ok?0:4} (${ok?0:100}% loss),`);o('')}
+   else{o('');o(`Tracing route to ${t} over a maximum of 30 hops`);o('');o('  1    <1 ms    <1 ms    <1 ms  192.168.1.1');if(t.startsWith('192.168.2')){o('  2     1 ms     1 ms     1 ms  10.0.12.2');o(`  3     1 ms     1 ms     1 ms  ${t}`)}else{o('  2     8 ms     7 ms     8 ms  203.0.113.1');o(`  3    12 ms    12 ms    11 ms  ${t}`)}o('');o('Trace complete.');o('')}
+   last(`PC-A ${c} ${t}`,ok,'IPv4 本來就設好了，一切正常。雙堆疊：IPv4 照舊運作，IPv6 是另外一套，要另外設定。');return}
+  const d=p6(t);if(!d){o(`Ping request could not find host ${t}. Please check the name and try again.`);o('');return}
+  const D=f6(d);LASTDST=null;
+  const res=ping6('PCA',d);if(!res.ok&&res.dir==='back')LASTDST=f6(srcFor('PCA',d));
+  LASTPATH=res;
+  if(c==='ping'){o('');o(`Pinging ${D} with 32 bytes of data:`);
+   if(!res.ok&&res.fail.why==='nogw'){o('PING: transmit failed. General failure. ');o('PING: transmit failed. General failure. ');o('PING: transmit failed. General failure. ');o('PING: transmit failed. General failure. ')}
+   else for(let i=0;i<4;i++)o(res.ok?`Reply from ${D}: time${res.hops.length?'=1ms':'<1ms'}`:res.dir==='go'&&res.fail.why==='noroute'?`Reply from ${res.fail.from}: Destination net unreachable.`:res.dir==='go'&&['nhgone','ifonly','hostunreach'].includes(res.fail.why)&&res.fail.from?`Reply from ${res.fail.from}: Destination host unreachable.`:'Request timed out.');
+   const rc=res.ok||(res.dir==='go'&&res.fail.from&&res.fail.why!=='norouting')?4:0;
+   o('');o(`Ping statistics for ${D}:`);o(`    Packets: Sent = 4, Received = ${rc}, Lost = ${4-rc} (${(4-rc)*25}% loss),`);o('');
+   if(res.ok){if(D===SRV.a)S.done.pingSrv=1;if(D===NET)S.done.pingNet=1}
+   last(`PC-A ping ${D}`,res.ok,res.ok?`IPv6 通了！去程經過 ${res.hops.map(h=>h.n).join(' → ')||'（同一條線）'}，回程也找得到路。${D===NET?'網際網路的回程：ISP 把 2001:db8:acad::/48 送回 R1。':''}`:failWhy(res,d));
+  }else{o('');o(`Tracing route to ${D} over a maximum of 30 hops`);o('');
+   const hs=res.ok?res.hops:(res.dir==='back'?res.goHops:res.hops||[]);let i=1;
+   for(const h of hs)o(`  ${String(i++).padStart(2)}    <1 ms    <1 ms    <1 ms  ${h.a}`);
+   if(res.ok)o(`  ${String(i).padStart(2)}     1 ms     1 ms     1 ms  ${D}`);else for(let j=0;j<2;j++)o(`  ${String(i++).padStart(2)}     *        *        *     Request timed out.`);
+   o('');o('Trace complete.');o('');
+   if(res.ok&&D===SRV.a)S.done.trc=1;
+   last(`PC-A tracert ${D}`,res.ok,res.ok?`每一跳顯示的是路由器「收到封包的那個介面」的位址：${hs.map(h=>`${h.n} ${h.a}`).join('、')}。最後一行是目的地本身。`:failWhy(res,d))}
+  return}
+ o(`'${w[0]}' 不是內部或外部命令、可執行的程式或批次檔。`);o('');
+}
+
+/* ---------- 終端機 ---------- */
+const DEVS=['R1','R2','PCA'];
+const BUF={},HIST={},CT={};let dev='R1',hi=-1;
+function initTerms(){for(const id of DEVS){BUF[id]=[];HIST[id]=[];CT[id]={id,mode:id==='PCA'?'pc':'user',cur:null,ask:null,out:t=>{for(const l of String(t).split('\n'))BUF[id].push(l)}}}
+ for(const r of RT)o2(CT[r],'',`${r} con0 is now available`,'','Press RETURN to get started.','');
+ BUF.PCA.push('Microsoft Windows [版本 10.0.19045]','(c) Microsoft Corporation. 著作權所有，並保留一切權利。','')}
+initTerms();
+function execCtx(ctx,line){
+ if(ctx.id==='PCA'){ctx.out('C:\\>'+line);pcExec(line);return}
+ if(ctx.ask){const a=ctx.ask;ctx.ask=null;ctx.out(a.prompt+line);a.cb(line);return}
+ const p0=rp(ctx);ctx.out(p0+line);
+ if(!line.trim())return;
+ if(/\?\s*$/.test(line)){$('#cmd').value=P.help(ctx.mode,line,ctx.out);return}
+ const r=P.exec(ctx.mode,line,p0.length,ctx.out,ctx);
+ if(r.bad!==undefined)r.caret();
+}
+
+/* ---------- 畫圖 ---------- */
+const POS={PCA:[85,250],R1:[290,250],R2:[530,250],SRV:[710,250],ISP:[290,62]};
+function draw(){
+ const svg=$('#net');svg.innerHTML='';
+ const ln=(a,b,cls)=>svg.append(el('line',{x1:POS[a][0],y1:POS[a][1],x2:POS[b][0],y2:POS[b][1],class:cls||''}));
+ if(LASTPATH){const seq=['PCA',...(LASTPATH.ok?LASTPATH.hops:LASTPATH.dir==='back'?LASTPATH.goHops:LASTPATH.hops||[]).map(h=>h.n)];const end=LASTPATH.ok||LASTPATH.dir==='back'?LASTPATH.end:LASTPATH.fail.at;if(seq[seq.length-1]!==end)seq.push(end==='NET'?'ISP':end);
+  for(let i=0;i<seq.length-1;i++)if(POS[seq[i]]&&POS[seq[i+1]]&&seq[i]!==seq[i+1])ln(seq[i],seq[i+1],LASTPATH.ok?'path':'fail')}
+ ln('PCA','R1');ln('R1','R2');ln('R2','SRV');ln('R1','ISP');
+ const nt=(x,y,t,a)=>svg.append(el('text',{x,y,'text-anchor':a||'middle',class:'nt'},t));
+ nt(188,320,'2001:db8:acad:1::/64');nt(410,320,'2001:db8:acad:12::/64');nt(622,320,'2001:db8:acad:2::/64');nt(300,150,'2001:db8:ffff::/64','start');
+ const box=(id,label,subs,cls,w,h)=>{const [x,y]=POS[id],g=el('g',{class:'nd '+cls+(dev===id?' sel':''),'data-n':id});g.append(el('rect',{x:x-w/2,y:y-h/2,width:w,height:h,rx:10}),el('text',{x,y:y-h/2+22,'text-anchor':'middle'},label));
+  subs.forEach((s,i)=>{const t=el('text',{x,y:y-h/2+42+i*17,'text-anchor':'middle',class:'m '+(s[1]||'')},s[0]);g.append(t)});svg.append(g)};
+ const ra=raInfo(),A=addrs('PCA');
+ box('PCA','PC-A',[[A[1]?'SLAAC ✓':'只有 fe80::',A[1]?'ok':'bad'],[A[1]?A[1].replace(/^2001:db8:acad:1:/,'…:1:').slice(0,20)+'…':PCA.ll.slice(0,18)+'…']],'pc',150,76);
+ for(const r of RT){const n=IFS.filter(k=>globals(r,k).length).length;box(r,r,[[CF(r).v6r?'IPv6 轉送 ✓':'IPv6 轉送 ✗',CF(r).v6r?'ok':'bad'],[`${n} 個介面有 IPv6`]],'',150,76)}
+ box('SRV','伺服器',[['2001:db8:acad:2::100'],['閘道 fe80::2']],'np',170,76);
+ box('ISP','ISP / 網際網路',[['2001:4860:4860::8888']],'isp np',200,60);
+ $$('#net .nd:not(.np)').forEach(g=>g.onclick=()=>selectDev(g.dataset.n));
+}
+
+/* ---------- 任務 ---------- */
+const hasG=(r,k,pfx)=>globals(r,k).some(g=>inNet(p6(g.a),p6(pfx),64));
+const saved=()=>RT.every(r=>runText(r,S.start[r])===runText(r,CF(r)));
+const TASKS=[
+ ['① 起點'],
+ ['PC-A ipconfig：看看現在有哪些 IPv6 位址','切到 PC-A：\nipconfig\n（也可以 ping 192.168.2.100 確認 IPv4 正常）',()=>!!S.done.ipc0],
+ ['② 位址與 SLAAC'],
+ ['R1：開啟 IPv6 轉送，Gi0/0、Gi0/1 設定 IPv6','R1：\nenable\nconfigure terminal\nipv6 unicast-routing\ninterface g0/0\nipv6 address 2001:db8:acad:1::1/64\ninterface g0/1\nipv6 address 2001:db8:acad:12::1/64',()=>CF('R1').v6r&&hasG('R1','g0/0','2001:db8:acad:1::')&&hasG('R1','g0/1','2001:db8:acad:12::')],
+ ['PC-A 用 SLAAC 拿到 global 位址','PC-A：\nipconfig\n看 IPv6 Address 和 Default Gateway',()=>!!S.done.slaac],
+ ['R2：開啟 IPv6 轉送、設定位址，Gi0/0 的 link-local 設成 fe80::2','R2：\nenable\nconfigure terminal\nipv6 unicast-routing\ninterface g0/1\nipv6 address 2001:db8:acad:12::2/64\ninterface g0/0\nipv6 address 2001:db8:acad:2::1/64\nipv6 address fe80::2 link-local\n（伺服器的閘道是 fe80::2）',()=>CF('R2').v6r&&hasG('R2','g0/1','2001:db8:acad:12::')&&hasG('R2','g0/0','2001:db8:acad:2::')&&IF('R2','g0/0').ll==='fe80::2'],
+ ['③ 靜態路由'],
+ ['PC-A 用 IPv6 ping 到伺服器','先試：PC-A ping 2001:db8:acad:2::100\n看說明找出缺什麼\nR1：\nipv6 route 2001:db8:acad:2::/64 2001:db8:acad:12::2\nR2 也要有回程：\nipv6 route ::/0 2001:db8:acad:12::1',()=>!!S.done.pingSrv],
+ ['PC-A 用 IPv6 連上網際網路','R1 加預設路由，交給 ISP：\nipv6 route ::/0 2001:db8:ffff::1\nPC-A：\nping 2001:4860:4860::8888',()=>!!S.done.pingNet],
+ ['PC-A tracert 伺服器，確認經過 R1、R2','PC-A：\ntracert 2001:db8:acad:2::100',()=>!!S.done.trc],
+ ['兩台都存檔','end\ncopy running-config startup-config',()=>!!S.done.pingSrv&&!!S.done.pingNet&&saved()]
+];
+$('#tasks').innerHTML=TASKS.map(t=>t.length===1?`<li class="grp">${t[0]}</li>`:`<li class="t"><span class="chk"></span><div><div class="tt">${t[0]}</div><details><summary>提示</summary><pre>${esc(t[1])}</pre></details></div></li>`).join('');
+function renderTasks(){
+ S.done.t=S.done.t||{};
+ const real=TASKS.filter(t=>t.length>1),ok=real.map((t,i)=>{if(t[2]())S.done.t[i]=1;return !!S.done.t[i]}),n=ok.filter(Boolean).length;
+ $$('#tasks li.t').forEach((li,i)=>li.classList.toggle('ok',ok[i]));
+ $('#cnt').textContent=`${n} / ${real.length} 完成`;$('#barI').style.width=n/real.length*100+'%';
+ $('#win').hidden=n<real.length;
+ const L=S.last,h=L?`<p><span class="chip ${L.ok?'y':'n'}">${L.ok?'結果':'注意'}</span><b>${esc(L.title)}</b></p><p>${esc(L.why)}</p>`:'<p style="color:var(--mute)">結果和原因會顯示在這裡。</p>';
+ if($('#diagB').innerHTML!==h)$('#diagB').innerHTML=h;
+}
+
+/* ---------- 介面 ---------- */
+$('#devs').innerHTML=DEVS.map(id=>`<button role="tab" data-d="${id}">${id==='PCA'?'PC-A 命令提示字元':id+' 主控台'}</button>`).join('');
+function curPrompt(){const c=CT[dev];if(dev==='PCA')return 'C:\\>';return c.ask?c.ask.prompt:rp(c)}
+function sync(){$('#out').textContent=BUF[dev].slice(-700).join('\n');$('#pr').textContent=curPrompt();const t=$('#term');t.scrollTop=t.scrollHeight}
+function refresh(){save();draw();renderTasks();sync()}
+function selectDev(d){
+ if(!DEVS.includes(d))return;dev=d;hi=-1;
+ $$('#devs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.d===d));
+ $('#keys').textContent=d==='PCA'?'可用指令：ipconfig、ping、tracert、cls、help · ↑↓ 歷史指令':'Tab 補完 · ↑↓ 歷史指令 · 輸入 ? 看可用指令 · 可以縮寫，例如 conf t、int g0/0、sh ipv6 int br、sh ipv6 ro';
+ draw();sync();$('#cmd').focus({preventScroll:true});
+}
+$$('#devs button').forEach(b=>b.onclick=()=>selectDev(b.dataset.d));
+$('#term').addEventListener('click',()=>{if(!getSelection().toString())$('#cmd').focus()});
+$('#cli').addEventListener('submit',e=>{
+ e.preventDefault();
+ const inp=$('#cmd'),v=inp.value;inp.value='';hi=-1;
+ if(v.trim())HIST[dev].push(v);
+ execCtx(CT[dev],v);refresh();
+});
+$('#cmd').addEventListener('keydown',e=>{
+ const inp=e.target,H=HIST[dev],ctx=CT[dev];
+ if(e.key==='Tab'){e.preventDefault();if(dev!=='PCA'&&!ctx.ask){const v=P.tab(ctx.mode,inp.value);if(v)inp.value=v}}
+ else if(e.key==='ArrowUp'){if(!H.length)return;e.preventDefault();hi=hi<0?H.length-1:Math.max(0,hi-1);inp.value=H[hi]}
+ else if(e.key==='ArrowDown'){if(hi<0)return;e.preventDefault();hi++;if(hi>=H.length){hi=-1;inp.value=''}else inp.value=H[hi]}
+ else if(e.ctrlKey&&(e.key==='z'||e.key==='Z')&&dev!=='PCA'&&['config','if'].includes(ctx.mode)){e.preventDefault();ctx.out(rp(ctx)+'^Z');ctx.mode='priv';ctx.out('%SYS-5-CONFIG_I: Configured from console by console');ctx.out('');refresh()}
+});
+let armed=0;
+$('#reset').onclick=()=>{
+ const b=$('#reset');
+ if(!armed){armed=1;b.textContent='再按一次確認重設';setTimeout(()=>{armed=0;b.textContent='重設實驗'},3000);return}
+ armed=0;b.textContent='重設實驗';S=fresh();NB.R1={};NB.R2={};LASTPATH=null;initTerms();selectDev('R1');refresh();
+};
+window.__lab={exec:(d,l)=>{selectDev(d);execCtx(CT[d],l);refresh()},S:()=>S,buf:d=>BUF[d],ping6,p6};
+selectDev('R1');refresh();
+})();
+</script>
+<script src="../assets/nav.js"></script>
+</body>
+</html>
