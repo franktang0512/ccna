@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>實作 7：EtherChannel</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+.doc{max-width:1180px}
+.fig{overflow-x:auto;margin:6px 0 4px}
+.fig svg{display:block;width:100%;min-width:620px;max-width:860px;height:auto;margin:0 auto}
+.fig text{font:600 15px Figtree,"Noto Sans TC",sans-serif;fill:var(--ink)}
+.fig text.m{font:12.5px "JetBrains Mono",monospace;fill:var(--mute)}
+.fig text.cut{font:700 13px Figtree,"Noto Sans TC",sans-serif;fill:var(--red)}
+.fig .nd rect{fill:var(--bg);stroke:var(--ink);stroke-width:2}
+.fig .nd{cursor:pointer}
+.fig .nd.sel rect{stroke:var(--red);stroke-width:4}
+.fig .nd.pc rect{fill:var(--zA);stroke:var(--blue)}
+.fig .nd.srv rect{fill:var(--panel);stroke:var(--mute)}
+.fig .nd.np{cursor:default}
+.fig line{stroke:var(--ink);stroke-width:3}
+.fig line.off{stroke:var(--red);stroke-dasharray:8 7}
+.fig line.path{stroke:var(--ok);stroke-width:9;opacity:.5}
+.fig line.hit{stroke:transparent;stroke-width:24;cursor:pointer}
+.fig ellipse.po{fill:none;stroke:var(--amber);stroke-width:3;stroke-dasharray:7 5}
+.fig text.po{font:700 13px "JetBrains Mono",monospace;fill:var(--amberInk)}
+.fig text.ps{font:700 12px "JetBrains Mono",monospace;paint-order:stroke;stroke:var(--bg);stroke-width:5px}
+.fig text.ps.ok{fill:var(--ok)}
+.fig text.ps.bad{fill:var(--red)}
+.fig text.ps.mid{fill:var(--amberInk)}
+.fig text.bw{font:700 13px "JetBrains Mono",monospace;fill:var(--blue);paint-order:stroke;stroke:var(--bg);stroke-width:5px}
+.labgrid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:900px){.labgrid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border-radius:14px;padding:16px}
+.dev{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.dev button{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600}
+.dev button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.term{background:#0b0e13;color:#d6dde7;border-radius:12px;padding:12px 14px;font:14px/1.5 "JetBrains Mono",monospace;height:440px;overflow:auto;cursor:text}
+.term:focus-within{outline:2px solid var(--blue)}
+.term pre{margin:0;white-space:pre-wrap;word-break:break-all;font:inherit;background:none;padding:0;color:inherit}
+.inl{display:flex;align-items:baseline}
+.inl span{white-space:pre;color:#fff}
+.inl input{flex:1;min-width:0;background:none;border:0;color:#fff;font:16px "JetBrains Mono",monospace;padding:0;outline:none;caret-color:#ffb400}
+.keys{font-size:13px;color:var(--mute);margin:8px 0 0}
+.prog{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.prog h3{margin:0}
+.prog span{color:var(--mute);font-size:14px;white-space:nowrap}
+.bar{height:8px;background:var(--rule);border-radius:4px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .4s}
+.tasks{list-style:none;margin:6px 0 0;padding:0}
+.tasks .grp{font-size:13px;font-weight:800;color:var(--mute);padding:12px 0 2px;display:block}
+.tasks li.t{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--rule)}
+.chk{width:24px;height:24px;border-radius:50%;border:2px solid var(--mute);display:grid;place-items:center;margin-top:2px}
+.tasks li.ok .chk{background:var(--ok);border-color:var(--ok)}
+.tasks li.ok .chk::after{content:"";width:10px;height:6px;border:solid #fff;border-width:0 0 2.5px 2.5px;transform:translateY(-1px) rotate(-45deg)}
+.tasks li.ok .tt{color:var(--mute)}
+.tasks details summary{cursor:pointer;color:var(--blue);font-size:14px}
+.tasks details pre{background:var(--bg);border-radius:8px;padding:8px 10px;margin:6px 0 0;font:13px/1.5 "JetBrains Mono",monospace;overflow-x:auto}
+.diag{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--bg)}
+.diag h4{margin:0 0 4px;font-size:15px}
+.diag p{margin:6px 0 0;font-size:15px}
+.chip{display:inline-block;padding:1px 10px;border-radius:999px;font-size:13px;font-weight:700;color:#fff;margin-right:6px}
+.chip.y{background:var(--ok)}
+.chip.n{background:var(--red)}
+.win{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--ok);color:#fff;font-weight:600}
+.pbtn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600;margin-top:14px}
+.mon{margin:8px 0 14px;padding:12px 14px;border-radius:12px;background:var(--panel)}
+.mon .hd{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;font-size:14px}
+.mon .hd b{font-size:15px}
+.lk{display:grid;grid-template-columns:150px minmax(0,1fr) 130px;gap:10px;align-items:center;margin:8px 0;font-size:14px}
+.lk .u{height:18px;background:var(--rule);border-radius:4px;overflow:hidden}
+.lk .u i{display:block;height:100%;background:var(--blue);transition:width .4s}
+.lk .u i.full{background:var(--red)}
+.lk span:last-child{font:13px "JetBrains Mono",monospace;text-align:right}
+.mon .hist{font-size:13px;color:var(--mute)}
+.phys{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 0 14px}
+.phys b{font-size:14px}
+.phys button{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);font:inherit;font-weight:600}
+.phys button[aria-pressed=true]{background:var(--red);color:#fff;border-color:var(--red)}
+.combo{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:8px 0}
+.combo label{display:flex;gap:8px;align-items:center;font-weight:600}
+.combo select{min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);font:inherit}
+.combo .res{margin-top:6px;padding:10px 12px;border-radius:10px;background:var(--bg);font-size:15px}
+</style>
+</head>
+<body data-root="../" data-page="labs/etherchannel.html">
+<main class="doc">
+  <p class="crumb">CCNA 情境實作 · 實作 7</p>
+  <h1>EtherChannel：拉了兩條線，為什麼只有一條在跑？</h1>
+  <p class="lead">樓層交換器 SW2 到核心交換器 SW1 之間拉了兩條 1 Gbps 的線，想讓頻寬加倍。結果每晚的備份還是一樣慢：STP 為了避免迴圈，把其中一條擋掉了。EtherChannel 把多條實體線<b>綁成一條邏輯連線（Port-channel）</b>，STP 只看到一條，所有線都能一起轉送，斷掉一條也不會中斷。</p>
+
+  <div class="goal"><b>這個實作會練到</b>
+    <ul>
+      <li>為什麼兩台交換器之間的平行線會被 STP 擋掉</li>
+      <li>LACP（active / passive）、PAgP（desirable / auto）、on：哪些組合綁得起來</li>
+      <li>看懂 <code>show etherchannel summary</code> 的 (P)、(I)、(s)、(D)，修好被暫停的成員</li>
+      <li>負載分配是「每個流量」選一條線，一個流量不會超過一條線的速度</li>
+      <li>斷一條成員線，流量不中斷、STP 也不用重算</li>
+    </ul>
+  </div>
+
+  <h2>問題：STP 只讓一條線轉送</h2>
+  <p>對 STP 來說，SW1 和 SW2 之間的兩條線就是一個迴圈（SW1 → 線 A → SW2 → 線 B → SW1）。上一個實作學過，STP 會把其中一條擋成 Alternate。所以兩條 1 Gbps 線<b>實際能用的只有 1 Gbps</b>，另一條只是備用。</p>
+  <p>EtherChannel 的做法是：兩台交換器先講好「這幾條線是同一組」，把它們變成一個邏輯介面 <b>Port-channel</b>（簡稱 Po）。STP 只在 Po 上跑、只看到一條連線，自然就沒有迴圈，裡面的每一條實體線都可以轉送。</p>
+
+  <h2>LACP 怎麼把線綁起來</h2>
+  <div class="stepper reveal">
+    <div class="seq">
+      <div class="who a">SW1<br><small>mode active</small></div><div></div><div class="who b">SW2<br><small>mode active / passive</small></div>
+      <div class="step" data-say="<b>① 主動的一方先開口</b>：設成 <b>active</b> 的埠每 30 秒（或每 1 秒）送出 LACPDU，內容有自己的系統 ID（MAC）、這一組的 key、埠的編號。"><div></div><div class="ar r">LACPDU：我是 0cd9.9622.1100，key 1，要不要一起綁？</div><div class="side-note">active 主動送</div></div>
+      <div class="step" data-say="<b>② 對方回應</b>：<b>active</b> 或 <b>passive</b> 的埠都會回 LACPDU。passive 只會回應、不會主動開口，所以<b>兩邊都 passive 就永遠綁不起來</b>。"><div></div><div class="ar l">LACPDU：我是 0cd9.9622.2200，key 1，好</div><div class="side-note">passive 只回應</div></div>
+      <div class="step" data-say="<b>③ 確認每一條線都接到同一台、設定也一樣</b>：交換器會檢查每條線的對方系統 ID 是不是同一台，還有自己這邊每個成員的設定（trunk / access、allowed VLAN、native VLAN、速度、雙工）是不是一致。<b>不一致的成員會被暫停（suspended）</b>，不能加入。"><div></div><div class="ar r">Gi0/23、Gi0/24 都通過檢查</div><div class="side-note">不一致 → (s)</div></div>
+      <div class="step" data-say="<b>④ 綁成 Port-channel 1</b>：STP 只看到 Po1，成本 3（2 Gbps）。流量用 hash 分配到成員線上：同一個流量永遠走同一條線，封包不會亂序。斷掉一條，流量自動移到剩下的線，<b>STP 不用重新計算</b>。"><div></div><div class="ar r">Po1 up：兩條線一起轉送</div><div class="side-note">Po1 (SU)</div></div>
+    </div>
+  </div>
+
+  <h3>三種方式，哪些組合綁得起來</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>方式</th><th>標準</th><th>會主動開口</th><th>只會回應</th></tr></thead>
+    <tbody>
+      <tr><td><b>LACP</b></td><td>IEEE 802.3ad（現在叫 802.1AX），跨廠牌都能用</td><td><code>active</code></td><td><code>passive</code></td></tr>
+      <tr><td><b>PAgP</b></td><td>Cisco 專有</td><td><code>desirable</code></td><td><code>auto</code></td></tr>
+      <tr><td><b>靜態</b></td><td>不協商，直接綁</td><td colspan="2"><code>on</code>：兩邊都要 on；只要一邊設錯就可能形成迴圈</td></tr>
+    </tbody>
+  </table></div>
+  <div class="try combo-wrap">
+    <p><b>試試看：</b>選兩邊的模式，看綁不綁得起來。</p>
+    <div class="combo">
+      <label>SW1 <select id="cA"></select></label>
+      <label>SW2 <select id="cB"></select></label>
+    </div>
+    <div class="combo"><div class="res" id="cR" aria-live="polite"></div></div>
+  </div>
+
+  <h3>成員的設定必須一致</h3>
+  <ul>
+    <li>同樣的<b>速度和雙工</b>（1G 和 100M 不能綁在一起）</li>
+    <li>同樣是 <b>access</b>（同一個 VLAN）或同樣是 <b>trunk</b>（同樣的 allowed VLAN、native VLAN）</li>
+    <li>一組最多 8 條同時轉送（LACP 可以再多 8 條當 Hot-standby）</li>
+    <li>channel-group 的號碼只在本機有意義，兩邊可以不一樣，但同一組的線要接到<b>同一台</b>交換器</li>
+  </ul>
+  <div class="note">設定的好習慣：先把成員綁好，之後要改 trunk、allowed VLAN 這類設定，就改在 <code>interface port-channel 1</code> 上，交換器會自動套用到所有成員，比較不會出現「某一條設定不一樣」的情況。</div>
+
+  <h3>負載分配：每個流量選一條線</h3>
+  <p>EtherChannel 不是把一個封包切成兩半同時送，而是用封包的位址算一個 hash，決定這個流量走哪一條線。<b>同一個流量永遠走同一條</b>，所以一台電腦傳一個大檔案，最快也只有一條線的速度（1 Gbps）；要很多台電腦同時傳，總頻寬才會接近 2 Gbps。</p>
+  <p>2960 預設用<b>來源 MAC（src-mac）</b>算 hash。可以用 <code>port-channel load-balance src-dst-ip</code> 改用來源和目的 IP，通常分得比較平均。這個設定是整台交換器共用的，而且只影響<b>這台送出去</b>的流量。</p>
+
+  <h2>動手實作</h2>
+  <p>SW2（樓層）的 PC1～PC4 每晚各要上傳 40 GB 的備份到 SW1（核心）旁邊的兩台檔案伺服器，每台電腦最多能傳 500 Mbps。SW1 和 SW2 用 Gi0/23、Gi0/24 兩條 1 Gbps 的 trunk 相連，SW1 已經是 STP 的根橋，兩台都跑 Rapid PVST+。點拓樸圖上的線可以拔掉 / 接回。</p>
+
+  <div class="tool">
+    <div class="fig"><svg id="net" viewBox="0 0 780 460" role="img" aria-label="拓樸：上方兩台檔案伺服器接 SW1，SW1 與 SW2 之間有兩條線 Gi0/23、Gi0/24，下方 PC1 到 PC4 接 SW2"></svg></div>
+    <div class="mon">
+      <div class="hd"><b>今晚的備份：PC1～PC4 各 40 GB → 檔案伺服器</b><span id="eta"></span></div>
+      <div id="lkb"></div>
+      <div class="hist" id="flw" aria-live="polite"></div>
+    </div>
+    <div class="phys" id="phys"></div>
+    <div class="labgrid">
+      <div>
+        <div class="dev" role="tablist" aria-label="選擇交換器" id="devs"></div>
+        <div class="term" id="term">
+          <pre id="out"></pre>
+          <form class="inl" id="cli"><span id="pr"></span><input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="輸入指令"></form>
+        </div>
+        <p class="keys" id="keys"></p>
+      </div>
+      <div class="card">
+        <div class="prog"><h3>任務</h3><span id="cnt"></span></div>
+        <div class="bar"><i id="barI"></i></div>
+        <div class="win" id="win" hidden>全部完成！兩條線一起轉送，備份時間少了一半；斷掉一條也不會中斷。</div>
+        <ul class="tasks" id="tasks"></ul>
+        <div class="diag"><h4>說明</h4><div id="diagB"></div></div>
+        <button class="pbtn" id="reset">重設實驗</button>
+      </div>
+    </div>
+  </div>
+
+  <h2>常用指令整理</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>目的</th><th>指令</th></tr></thead>
+    <tbody>
+      <tr><td>把介面加入 EtherChannel（LACP）</td><td><code>interface range g0/23 - 24</code><br><code>channel-group 1 mode active</code>（或 passive）</td></tr>
+      <tr><td>PAgP / 靜態</td><td><code>channel-group 1 mode desirable</code>（或 auto）、<code>channel-group 1 mode on</code></td></tr>
+      <tr><td>之後改設定</td><td><code>interface port-channel 1</code> → <code>switchport trunk allowed vlan …</code></td></tr>
+      <tr><td>看狀態</td><td><code>show etherchannel summary</code>、<code>show lacp neighbor</code>、<code>show interfaces port-channel 1</code></td></tr>
+      <tr><td>比較成員設定</td><td><code>show interfaces trunk</code>、<code>show running-config interface g0/24</code></td></tr>
+      <tr><td>負載分配</td><td><code>port-channel load-balance src-dst-ip</code>（全域）、<code>show etherchannel load-balance</code></td></tr>
+    </tbody>
+  </table></div>
+  <p><b>Layer 3 EtherChannel：</b>在三層交換器或路由器之間，也可以把 Po 當成路由介面：<code>interface port-channel 1</code> → <code>no switchport</code> → <code>ip address …</code>，成員介面也要 <code>no switchport</code>。<code>show etherchannel summary</code> 會顯示 (RU)。</p>
+  <p><b>延伸觀念：</b>EtherChannel 的兩端各是一台交換器。如果想讓 SW2 的兩條線分別接到<b>兩台</b>核心交換器、又能綁成一條，就要讓兩台核心「看起來像一台」：Cisco 的 StackWise（堆疊）、VSS、vPC 都是這個目的。CCNA 只要知道觀念。</p>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>兩台交換器之間的平行線會被 STP 擋到只剩一條；EtherChannel 讓 STP 只看到一個 Port-channel。</li>
+      <li>LACP 是標準：active + active 或 active + passive 可以；passive + passive 不行。PAgP：desirable + desirable / auto 可以；auto + auto 不行。on 只能配 on。</li>
+      <li>成員的速度、雙工、access / trunk、allowed VLAN、native VLAN 都要一樣，不一樣會被暫停 (s)。</li>
+      <li>(P) bundled、(I) 沒談攏的個別埠、(s) 設定不一致被暫停、(D) down；Po 的 (SU) = Layer 2、使用中。</li>
+      <li>負載分配以「流量」為單位，一個流量最快只有一條成員線的速度。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="2" data-e="passive 只會回應、不會主動送 LACPDU。兩邊都在等對方，永遠綁不起來。"><p>1. SW1 設 <code>channel-group 1 mode passive</code>，SW2 也是 passive，結果是？</p><button>綁成功，用 LACP</button><button>綁成功，用 PAgP</button><button>綁不起來</button></div>
+    <div class="q" data-a="0" data-e="LACP 是 IEEE 標準（802.3ad / 802.1AX）；PAgP 是 Cisco 專有。"><p>2. 要跟其他廠牌的交換器做 EtherChannel，應該用哪一種？</p><button>LACP</button><button>PAgP</button><button>兩種都不行</button></div>
+    <div class="q" data-a="1" data-e="hash 以流量為單位，同一個流量永遠走同一條成員線，所以最快就是一條線的 1 Gbps。"><p>3. 兩條 1 Gbps 綁成 EtherChannel。一台電腦傳一個大檔案到一台伺服器，最快大約多少？</p><button>2 Gbps</button><button>1 Gbps</button><button>500 Mbps</button></div>
+    <div class="q" data-a="2" data-e="(s) = suspended：成員的設定跟 Port-channel 不一致（例如 allowed VLAN 不同），被暫停不能用。"><p>4. <code>show etherchannel summary</code> 看到 <code>Gi0/24(s)</code>，最可能的原因是？</p><button>線被拔掉了</button><button>對方設成 passive</button><button>Gi0/24 的設定跟其他成員不一樣</button></div>
+    <div class="q" data-a="0" data-e="channel-group 號碼只在本機有意義，兩邊不一樣也能綁成功。"><p>5. SW1 用 <code>channel-group 1</code>，SW2 用 <code>channel-group 2</code>，其他都正確，可以綁起來嗎？</p><button>可以</button><button>不行，號碼要一樣</button><button>只有 PAgP 可以</button></div>
+  </div>
+</main>
+<script src="../assets/ios.js"></script>
+<script>
+(()=>{
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clone=o=>JSON.parse(JSON.stringify(o));
+const NS='http://www.w3.org/2000/svg';
+function el(t,a,txt){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e}
+
+/* ---------- 模式組合 ---------- */
+const MODES=['','active','passive','desirable','auto','on'];
+const proto=m=>m==='active'||m==='passive'?'LACP':m==='desirable'||m==='auto'?'PAgP':m==='on'?'on':null;
+function combo(a,b){
+ const pa=proto(a),pb=proto(b);
+ if(!pa&&!pb)return[false,'兩邊都沒設定：就是兩條普通的 trunk，STP 會擋掉一條。'];
+ if(pa==='on'&&pb==='on')return[true,'綁成功（靜態）。兩邊不交換任何訊息，直接綁。缺點是設錯了也不會發現。'];
+ if(pa==='on'||pb==='on')return[false,'綁不起來，而且危險：on 那邊直接把線綁成一條，另一邊卻還當成好幾條個別的線，可能形成迴圈。STP 的 EtherChannel misconfig guard 會把 on 那邊 err-disabled。'];
+ if(!pa||!pb)return[false,`綁不起來：${!pa?'SW1':'SW2'} 沒設定 channel-group，不會回應。另一邊的埠會變成 (I) 個別埠，照常跑 STP。`];
+ if(pa!==pb)return[false,'綁不起來：一邊 LACP、一邊 PAgP，講的不是同一種語言。'];
+ if(pa==='LACP')return a==='active'||b==='active'?[true,'綁成功（LACP）。至少一邊 active 主動送 LACPDU。']:[false,'綁不起來：兩邊都 passive，都在等對方先開口。'];
+ return a==='desirable'||b==='desirable'?[true,'綁成功（PAgP）。至少一邊 desirable 主動送 PAgP 封包。']:[false,'綁不起來：兩邊都 auto，都在等對方先開口。'];
+}
+(()=>{const o=MODES.map(m=>`<option value="${m}">${m||'（不設定）'}</option>`).join('');$('#cA').innerHTML=o;$('#cB').innerHTML=o;$('#cA').value='active';$('#cB').value='passive';
+ const up=()=>{const [ok,t]=combo($('#cA').value,$('#cB').value);$('#cR').innerHTML=`<span class="chip ${ok?'y':'n'}">${ok?'成功':'失敗'}</span>${esc(t)}`};
+ $('#cA').onchange=up;$('#cB').onchange=up;up()})();
+
+/* ---------- 拓樸與設定 ---------- */
+const SWS=['SW1','SW2'],other=id=>id==='SW1'?'SW2':'SW1';
+const MAC={SW1:'0cd9.9622.1100',SW2:'0cd9.9622.2200'};
+const UP=['gi0/23','gi0/24'];
+const ALLIF=Array.from({length:24},(_,i)=>'gi0/'+(i+1));
+const VLANS=[1,10];
+const HOST={FS1:{sw:'SW1',k:'gi0/1',mac:'0050.56a0.0010',ip:'10.1.10.201',nm:'檔案伺服器 1'},FS2:{sw:'SW1',k:'gi0/2',mac:'0050.56a0.0021',ip:'10.1.10.202',nm:'檔案伺服器 2'},
+ PC1:{sw:'SW2',k:'gi0/1',mac:'0050.7966.68a1',ip:'10.1.10.11'},PC2:{sw:'SW2',k:'gi0/2',mac:'0050.7966.68b2',ip:'10.1.10.12'},PC3:{sw:'SW2',k:'gi0/3',mac:'0050.7966.68c3',ip:'10.1.10.13'},PC4:{sw:'SW2',k:'gi0/4',mac:'0050.7966.68d4',ip:'10.1.10.14'}};
+const FLOWS=[['PC1','FS1'],['PC2','FS1'],['PC3','FS2'],['PC4','FS2']];
+const hostAt=(id,k)=>Object.keys(HOST).find(h=>HOST[h].sw===id&&HOST[h].k===k);
+const isPo=k=>k.startsWith('po');
+const pName=k=>isPo(k)?'Port-channel'+k.slice(2):'GigabitEthernet'+k.slice(2);
+const sh=k=>isPo(k)?'Po'+k.slice(2):'Gi'+k.slice(2);
+const pnum=k=>isPo(k)?63+(+k.slice(2)):+k.split('/')[1];
+const KEY='ccna-l7-ec-v1';
+const freshIf=(id,k)=>{const up=UP.includes(k);return{shut:false,trunk:up,vlan:up?1:hostAt(id,k)?10:1,allowed:'all',native:1,grp:null,mode:null,pf:!up&&!!hostAt(id,k),desc:''}};
+const freshSw=id=>{const ifs={};for(const k of ALLIF)ifs[k]=freshIf(id,k);if(id==='SW2')ifs['gi0/24'].allowed=[10];return{hn:id,prio:id==='SW1'?24576:32768,lb:'src-mac',po:{},ifs}};
+const fresh=()=>({cfg:{SW1:freshSw('SW1'),SW2:freshSw('SW2')},start:{},cut:{},err:{},done:{sh:{},t:{}},last:null});
+const load=()=>{try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.cfg&&j.cfg.SW2)return j}catch(e){}return null};
+let S=load()||fresh();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const CF=id=>S.cfg[id],IF=(id,k)=>S.cfg[id].ifs[k];
+const PO=(id,g)=>S.cfg[id].po[g];
+const X=(id,k)=>isPo(k)?PO(id,+k.slice(2)):IF(id,k);
+const last=(title,ok,why)=>{S.last={title,ok,why}};
+const LOG={};const logTo=(id,t)=>LOG[id]&&LOG[id](t);
+
+/* VLAN 清單 */
+function parseVl(s){s=String(s).trim().toLowerCase();if(s==='all')return 'all';if(s==='none')return[];const out=new Set();
+ for(const p of s.split(',')){const m=p.match(/^(\d+)(?:-(\d+))?$/);if(!m)return null;const a=+m[1],b=m[2]?+m[2]:a;if(a<1||b>4094||b<a)return null;for(let i=a;i<=b&&i-a<4094;i++)out.add(i)}
+ return [...out].sort((a,b)=>a-b)}
+const has=(al,v)=>al==='all'||al.includes(v);
+function vlTxt(al){if(al==='all')return '1-4094';if(!al.length)return 'none';const r=[];let s=al[0],p=al[0];for(const v of al.slice(1).concat([null])){if(v===p+1){p=v;continue}r.push(s===p?String(s):s+'-'+p);s=p=v}return r.join(',')}
+const sameAl=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const carries=(x,v)=>x.trunk?has(x.allowed,v):x.vlan===v;
+
+/* ---------- EtherChannel 狀態 ---------- */
+const ifUp=(id,k)=>{const x=IF(id,k);if(x.shut||S.err[id+':'+k])return false;if(x.grp&&PO(id,x.grp)&&PO(id,x.grp).shut)return false;return true};
+const linkUp=k=>!S.cut[k]&&SWS.every(id=>ifUp(id,k));
+function diffWhy(id,k){const x=IF(id,k),p=PO(id,x.grp);if(!p)return null;
+ if(x.trunk!==p.trunk)return{r:'switchport mode is different',t:`${sh(k)} 是 ${x.trunk?'trunk':'access'}，Po${x.grp} 是 ${p.trunk?'trunk':'access'}`};
+ if(x.trunk&&!sameAl(x.allowed,p.allowed))return{r:'vlan mask is different',t:`${sh(k)} 的 allowed VLAN 是 ${vlTxt(x.allowed)}，Po${x.grp} 是 ${vlTxt(p.allowed)}`};
+ if(x.trunk&&x.native!==p.native)return{r:'native vlan is different',t:`${sh(k)} 的 native VLAN 是 ${x.native}，Po${x.grp} 是 ${p.native}`};
+ if(!x.trunk&&x.vlan!==p.vlan)return{r:'access vlan is different',t:`${sh(k)} 是 VLAN ${x.vlan}，Po${x.grp} 是 VLAN ${p.vlan}`};
+ return null}
+const compat=(id,k)=>!IF(id,k).grp||!diffWhy(id,k);
+function EC(){
+ const F={SW1:{},SW2:{}};
+ for(const k of UP){const up=linkUp(k);
+  for(const id of SWS){const o=other(id),x=IF(id,k),y=IF(o,k);
+   if(!x.grp){F[id][k]=null;continue}
+   if(!up){F[id][k]='D';continue}
+   if(!compat(id,k)){F[id][k]='s';continue}
+   const px=proto(x.mode),py=y.grp&&compat(o,k)?proto(y.mode):null;let ok=false;
+   if(px==='on')ok=true;
+   else if(px===py&&px==='LACP')ok=x.mode==='active'||y.mode==='active';
+   else if(px===py&&px==='PAgP')ok=x.mode==='desirable'||y.mode==='desirable';
+   F[id][k]=ok?'P':'I'}}
+ return F}
+function poState(id,g,F){const p=PO(id,g);if(!p||p.shut)return 'SD';return UP.some(k=>IF(id,k).grp===g&&F[id][k]==='P')?'SU':'SD'}
+/* 邏輯連線：Po 或個別的線 */
+function units(F){F=F||EC();const U=[];
+ const pm=UP.filter(k=>F.SW1[k]==='P'&&F.SW2[k]==='P');
+ if(pm.length){const g1=IF('SW1',pm[0]).grp,g2=IF('SW2',pm[0]).grp;U.push({kind:'po',a:'po'+g1,b:'po'+g2,mem:pm,cost:pm.length>=2?3:4})}
+ for(const k of UP){if(!linkUp(k))continue;const ind=f=>f===null||f==='I';if(ind(F.SW1[k])&&ind(F.SW2[k]))U.push({kind:'if',a:k,b:k,mem:[k],cost:4})}
+ return U}
+const uOn=(u,v)=>SWS.every(id=>carries(X(id,id==='SW1'?u.a:u.b),v));
+function stp(v,U){U=U||units();const us=U.filter(u=>uOn(u,v));let best=null;
+ for(const u of us){const t=[u.cost,pnum(u.a)];if(!best||t[0]<best.t[0]||(t[0]===best.t[0]&&t[1]<best.t[1]))best={u,t}}
+ const R={SW1:{},SW2:{}};for(const u of us){R.SW1[u.a]='Desg';R.SW2[u.b]=best&&u===best.u?'Root':'Altn'}
+ return{R,root:best&&best.u,us}}
+
+/* ---------- 流量 ---------- */
+const lbName={'src-mac':'來源 MAC','dst-mac':'目的 MAC','src-dst-mac':'來源 XOR 目的 MAC','src-ip':'來源 IP','dst-ip':'目的 IP','src-dst-ip':'來源 XOR 目的 IP'};
+function hashIdx(lb,s,d,n){const m=h=>parseInt(HOST[h].mac.slice(-2),16),ip=h=>+HOST[h].ip.split('.')[3];
+ const v={'src-mac':m(s),'dst-mac':m(d),'src-dst-mac':m(s)^m(d),'src-ip':ip(s),'dst-ip':ip(d),'src-dst-ip':ip(s)^ip(d)}[lb];return v%n}
+function traffic(){
+ const r=stp(10).root,L={'gi0/23':[],'gi0/24':[]};
+ const fl=FLOWS.map(([s,d])=>({s,d,link:null,rate:0}));
+ if(r){const mem=r.mem;for(const x of fl)x.link=mem[mem.length>1?hashIdx(CF('SW2').lb,x.s,x.d,mem.length):0]}
+ for(const x of fl)if(x.link&&ifUp('SW2',HOST[x.s].k)&&ifUp('SW1',HOST[x.d].k))L[x.link].push(x);
+ const out={};for(const k of UP){const n=L[k].length;for(const x of L[k])x.rate=Math.min(500,1000/n);out[k]=L[k].reduce((a,x)=>a+x.rate,0)}
+ return{unit:r,fl,L:out,tot:fl.reduce((a,x)=>a+x.rate,0)}}
+
+/* ---------- 每次變更後：偵測 on 設錯、產生 log ---------- */
+let PREV=null;
+function settle(init){
+ let F=EC();
+ for(const id of SWS){const o=other(id);
+  const bad=UP.filter(k=>F[id][k]==='P'&&IF(id,k).mode==='on'&&!(IF(o,k).mode==='on'&&F[o][k]==='P'));
+  if(bad.length){const g=IF(id,bad[0]).grp,mem=UP.filter(k=>IF(id,k).grp===g&&ifUp(id,k));
+   for(const k of mem){S.err[id+':'+k]='channel-misconfig';logTo(id,`%SPANTREE-2-CHNL_MISCFG: Detected loop due to etherchannel misconfiguration of ${sh(k)}`)}
+   for(const k of mem)logTo(id,`%PM-4-ERR_DISABLE: channel-misconfig (STP) error detected on Po${g}, putting ${sh(k)} in err-disable state`);
+   for(const k of mem){logTo(id,`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(k)}, changed state to down`);logTo(id,`%LINK-3-UPDOWN: Interface ${pName(k)}, changed state to down`);
+    logTo(o,`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(k)}, changed state to down`);logTo(o,`%LINK-3-UPDOWN: Interface ${pName(k)}, changed state to down`)}
+   last('EtherChannel 設定不一致',false,`${id} 用 mode on 直接把線綁成 Po${g}，但 ${o} 沒有用 on（${IF(o,bad[0]).mode||'沒設定 channel-group'}）。${o} 還把它們當成個別的線，兩邊對不起來就可能形成迴圈，所以 STP 的 EtherChannel misconfig guard 把 ${id} 的成員都關成 err-disabled。修法：兩邊用一樣的方式（建議都改 LACP active），再到 ${id} 的 interface port-channel ${g} 做 shutdown / no shutdown。`);
+   F=EC()}}
+ const cur={};for(const id of SWS){cur[id]={f:{...F[id]},po:{}};for(const g in CF(id).po)cur[id].po[g]=poState(id,+g,F)}
+ if(PREV&&!init)for(const id of SWS){
+  for(const k of UP){const a=PREV[id].f[k],b=cur[id].f[k];
+   if(b==='s'&&a!=='s'){const g=IF(id,k).grp,ref=UP.find(j=>j!==k&&IF(id,j).grp===g);logTo(id,`%EC-5-CANNOT_BUNDLE2: ${sh(k)} is not compatible with ${ref?sh(ref):'Po'+g} and will be suspended (${diffWhy(id,k).r})`)}
+   if(a==='s'&&b&&b!=='s')logTo(id,`%EC-5-COMPATIBLE: ${sh(k)} is compatible with port-channel members`)}
+  for(const g in cur[id].po){const a=PREV[id].po[g],b=cur[id].po[g];if(a===b)continue;
+   if(b==='SU'){logTo(id,`%LINK-3-UPDOWN: Interface Port-channel${g}, changed state to up`);logTo(id,`%LINEPROTO-5-UPDOWN: Line protocol on Interface Port-channel${g}, changed state to up`)}
+   else if(a==='SU'){logTo(id,`%LINEPROTO-5-UPDOWN: Line protocol on Interface Port-channel${g}, changed state to down`);logTo(id,`%LINK-3-UPDOWN: Interface Port-channel${g}, changed state to down`)}}}
+ PREV=cur;
+}
+
+/* ---------- 說明 ---------- */
+function negWhy(id,k){const o=other(id),x=IF(id,k),y=IF(o,k);
+ if(!y.grp)return `${o} 的 ${sh(k)} 還沒設定 channel-group，收不到回應，先當成一般的埠用（STP 照樣會擋掉一條）。`;
+ if(!compat(o,k))return `${o} 那端的 ${sh(k)} 被暫停 (s) 了，不會回應。`;
+ const px=proto(x.mode),py=proto(y.mode);
+ if(px!==py)return `兩邊協定不同：${id} 是 ${x.mode}（${px}），${o} 是 ${y.mode}（${py}），談不攏。`;
+ if(px==='LACP')return '兩邊都是 passive：都在等對方先送 LACPDU，誰也不開口。至少一邊要 active。';
+ if(px==='PAgP')return '兩邊都是 auto：都在等對方先開口。至少一邊要 desirable。';
+ return '對方沒有回應。'}
+function ecDiag(id){
+ const F=EC(),mem=UP.filter(k=>IF(id,k).grp);
+ if(!mem.length)return `${id} 的 Gi0/23、Gi0/24 還沒加入任何 channel-group，是兩條獨立的 trunk，STP 會擋掉其中一條。`;
+ const g=IF(id,mem[0]).grp;
+ if(mem.length===2&&mem.every(k=>F[id][k]==='P'))return `Po${g}(SU)：S = Layer 2、U = 使用中；兩個成員都是 (P) = 已綁進 Port-channel。STP 現在只看到一個 Po${g}（成本 3，2 Gbps），兩條線同時轉送。`;
+ const parts=[`Po${g}(${poState(id,g,F)})：`];
+ for(const k of mem){const f=F[id][k];
+  if(f==='D')parts.push(`${sh(k)} (D) = down：線斷了或埠被關掉。`);
+  else if(f==='s')parts.push(`${sh(k)} (s) = suspended：設定跟 Po${g} 不一致（${diffWhy(id,k).t}），被暫停、不能轉送。成員的 trunk / access、allowed VLAN、native VLAN 都必須一樣。用 show interfaces trunk 或 show running-config interface ${sh(k).toLowerCase()} 比較看看。`);
+  else if(f==='I')parts.push(`${sh(k)} (I) = stand-alone：${negWhy(id,k)}`);
+  else if(f==='P')parts.push(`${sh(k)} (P) = 已綁進 Po${g}。`)}
+ const nm=UP.filter(k=>!IF(id,k).grp);
+ if(nm.length)parts.push(`${nm.map(sh).join('、')} 還沒加入 channel-group。`);
+ return parts.join(' ')}
+const fullBundle=()=>UP.every(k=>SWS.every(id=>EC()[id][k]==='P'));
+
+/* ---------- show 輸出 ---------- */
+function showSum(id,o){
+ const F=EC(),c=CF(id),gs=Object.keys(c.po).map(Number).sort((a,b)=>a-b);
+ ['Flags:  D - down        P - bundled in port-channel','        I - stand-alone s - suspended','        H - Hot-standby (LACP only)','        R - Layer3      S - Layer2','        U - in use      f - failed to allocate aggregator','','        M - not in use, minimum links not met','        u - unsuitable for bundling','        w - waiting to be aggregated','        d - default port','',''].forEach(l=>o(l));
+ o(`Number of channel-groups in use: ${gs.length}`);o(`Number of aggregators:           ${gs.length}`);o('');
+ o('Group  Port-channel  Protocol    Ports');o('------+-------------+-----------+-----------------------------------------------');
+ for(const g of gs){const mem=UP.filter(k=>IF(id,k).grp===g),pr=mem.length?proto(IF(id,mem[0]).mode):'';
+  o(`${String(g).padEnd(7)}${('Po'+g+'('+poState(id,g,F)+')').padEnd(16)}${(pr==='on'?'-':pr).padEnd(10)}${mem.map(k=>(sh(k)+'('+F[id][k]+')').padEnd(12)).join('')}`)}
+ o('')}
+function showStp(id,o,vs){
+ const U=units();
+ for(const v of vs){const T=stp(v,U),c=CF(id),me=[c.prio+v,MAC[id]];
+  const iAmRoot=id==='SW1'||!T.root,rb=iAmRoot?me:[CF('SW1').prio+v,MAC.SW1];
+  o('');o('VLAN'+String(v).padStart(4,'0'));o('  Spanning tree enabled protocol rstp');
+  o(`  Root ID    Priority    ${rb[0]}`);o(`             Address     ${rb[1]}`);
+  if(iAmRoot)o('             This bridge is the root');
+  else{const k=T.root.b;o(`             Cost        ${T.root.cost}`);o(`             Port        ${pnum(k)} (${pName(k)})`)}
+  o('             Hello Time   2 sec  Max Age 20 sec  Forward Delay 15 sec');o('');
+  o(`  Bridge ID  Priority    ${me[0]}  (priority ${c.prio} sys-id-ext ${v})`);o(`             Address     ${me[1]}`);o('             Hello Time   2 sec  Max Age 20 sec  Forward Delay 15 sec');o('             Aging Time  300 sec');o('');
+  o('Interface           Role Sts Cost      Prio.Nbr Type');o('------------------- ---- --- --------- -------- --------------------------------');
+  const row=(k,role,cost,ty)=>o(`${sh(k).padEnd(20)}${role.padEnd(5)}${(role==='Altn'?'BLK':'FWD').padEnd(4)}${String(cost).padEnd(10)}${('128.'+pnum(k)).padEnd(9)}${ty}`);
+  for(const k of ALLIF){const h=hostAt(id,k);if(h&&ifUp(id,k)&&carries(IF(id,k),v))row(k,'Desg',4,'P2p Edge')}
+  const mine=T.us.map(u=>({u,k:id==='SW1'?u.a:u.b})).sort((a,b)=>pnum(a.k)-pnum(b.k));
+  for(const {u,k} of mine)row(k,T.R[id][k],u.cost,'P2p');
+  o('')}}
+function ifText(id,k){const x=X(id,k),L=[`interface ${pName(k)}`];if(!x)return L;
+ if(x.desc)L.push(` description ${x.desc}`);
+ if(x.trunk){if(!sameAl(x.allowed,'all'))L.push(` switchport trunk allowed vlan ${vlTxt(x.allowed)}`);if(x.native!==1)L.push(` switchport trunk native vlan ${x.native}`);L.push(' switchport mode trunk')}
+ else{if(x.vlan!==1)L.push(` switchport access vlan ${x.vlan}`);if(!isPo(k)&&hostAt(id,k)||x.vlan!==1)L.push(' switchport mode access')}
+ if(x.shut)L.push(' shutdown');
+ if(!isPo(k)){if(x.grp)L.push(` channel-group ${x.grp} mode ${x.mode}`);if(x.pf)L.push(' spanning-tree portfast')}
+ return L}
+function runText(id,c){
+ const sv=S.cfg[id];S.cfg[id]=c;
+ const L=['!','version 15.2','no service pad','service timestamps log datetime msec','!',`hostname ${c.hn}`,'!','spanning-tree mode rapid-pvst','spanning-tree extend system-id'];
+ if(c.prio!==32768)L.push(`spanning-tree vlan 1,10 priority ${c.prio}`);
+ if(c.lb!=='src-mac')L.push(`port-channel load-balance ${c.lb}`);
+ L.push('!');
+ for(const g of Object.keys(c.po).map(Number).sort((a,b)=>a-b))L.push(...ifText(id,'po'+g),'!');
+ for(const k of ALLIF)L.push(...ifText(id,k),'!');
+ L.push('interface Vlan1',' no ip address',' shutdown','!','line con 0','line vty 0 4',' login','line vty 5 15',' login','!','end');
+ S.cfg[id]=sv;return L.join('\n')}
+function stpDiag(id){
+ const T=stp(10),U=units(),po=U.find(u=>u.kind==='po');
+ if(po){S.done.stpPo=1;return `STP 現在只看到 ${sh(id==='SW1'?po.a:po.b)} 這一條（成本 ${po.cost}${po.cost===3?'，2 Gbps':''}），兩條實體線都藏在裡面，不會被擋。${id==='SW2'?'SW2 的根埠就是 Po。':''}`}
+ if(id==='SW1')return 'SW1 是根橋，所有埠都是 Desg FWD。被擋的埠要到 SW2 看。';
+ const alt=Object.entries(T.R.SW2).filter(([k,r])=>r==='Altn').map(([k])=>sh(k));
+ const v1=!has(IF('SW2','gi0/24').allowed,1)&&linkUp('gi0/24')&&!IF('SW2','gi0/24').grp;
+ return `SW2 到 SW1 有兩條線，但 STP 只讓 ${T.root?sh(T.root.b):'—'} 轉送（Root FWD）${alt.length?`，${alt.join('、')} 被擋掉（Altn BLK）`:''}。兩條 1 Gbps 線，實際只有 1 Gbps 在用，另一條只是備用，備份流量全部擠在同一條上。${v1?' 另外注意：VLAN0001 的樹裡只有 Gi0/23，Gi0/24 不見了。這是個線索，等一下會用到。':''}`}
+
+/* ---------- 指令 ---------- */
+const C=[];const add=(m,p,f)=>C.push({m:m.split(','),p,f});
+const DESC={'enable':'進入特權模式','disable':'回到使用者模式','exit':'離開 / 回到上一層','end':'回到特權模式','configure':'進入設定模式','configure terminal':'從終端機設定',
+ 'show':'顯示資訊','show running-config':'目前執行中的設定','show running-config interface':'只看某個介面','show startup-config':'NVRAM 裡的開機設定','show spanning-tree':'STP 狀態','show etherchannel':'EtherChannel 資訊','show etherchannel summary':'每個 Port-channel 與成員的狀態','show etherchannel load-balance':'負載分配方式','show lacp':'LACP 資訊','show lacp neighbor':'LACP 鄰居','show interfaces':'介面資訊','show interfaces status':'每個埠的狀態','show interfaces trunk':'trunk 與允許的 VLAN','show interfaces port-channel':'Port-channel 介面',
+ 'copy':'複製檔案','copy running-config':'目前的設定','startup-config':'開機設定（NVRAM）','write':'寫入 NVRAM','write memory':'寫入 NVRAM',
+ 'channel-group':'把介面加入 EtherChannel','mode':'協商方式','active':'LACP：主動送 LACPDU','passive':'LACP：只回應','desirable':'PAgP：主動','auto':'PAgP：只回應','on':'不協商，直接綁（兩邊都要 on）',
+ 'config:port-channel':'EtherChannel 全域設定','port-channel load-balance':'負載分配的 hash 方式','src-mac':'來源 MAC（2960 預設）','dst-mac':'目的 MAC','src-dst-mac':'來源 XOR 目的 MAC','src-ip':'來源 IP','dst-ip':'目的 IP','src-dst-ip':'來源 XOR 目的 IP',
+ 'interface port-channel':'Port-channel 邏輯介面','switchport':'交換埠設定','switchport mode':'access 或 trunk','trunk':'trunk','access':'access','switchport trunk':'trunk 設定','switchport trunk allowed':'允許的 VLAN','switchport trunk allowed vlan':'允許的 VLAN','add':'加入 VLAN','remove':'移除 VLAN','switchport trunk native':'native VLAN','switchport access':'access 設定','switchport access vlan':'access VLAN',
+ 'description':'介面描述','interface':'選擇介面','interface range':'一次選多個介面','shutdown':'關閉介面','hostname':'設定主機名稱','no':'取消某項設定','do':'在設定模式執行特權指令'};
+const ARGD={'channel-group <1-6>':'群組號碼（只在本機有意義）','interface port-channel <1-6>':'Port-channel 號碼','show interfaces port-channel <1-6>':'Port-channel 號碼','switchport trunk allowed vlan WORD':'all、none 或清單，例如 1,10','switchport trunk allowed vlan add WORD':'要加入的 VLAN','switchport trunk allowed vlan remove WORD':'要移除的 VLAN','interface range LINE':'例如 g0/23 - 24'};
+function ifKey(w){w=String(w).toLowerCase();let m=w.match(/^([a-z-]+)(\d+)$/);
+ if(m&&m[1].length>=2&&'port-channel'.startsWith(m[1])&&+m[2]>=1&&+m[2]<=6)return 'po'+(+m[2]);
+ m=w.match(/^([a-z]+)(\d+)\/(\d+)$/);if(!m||m[2]!=='0')return null;
+ if('gigabitethernet'.startsWith(m[1])&&+m[3]>=1&&+m[3]<=24)return 'gi0/'+(+m[3]);return null}
+function parseRange(s){const out=[];for(const part of s.split(',')){const m=part.match(/^\s*([a-z]+)\s*(\d+)\/(\d+)\s*(?:-\s*(\d+))?\s*$/i);if(!m)return null;const a=+m[3],b=m[4]?+m[4]:a;if(b<a)return null;for(let i=a;i<=b;i++){const k=ifKey(m[1]+m[2]+'/'+i);if(!k)return null;out.push(k)}}return out.length?[...new Set(out)]:null}
+const P=IOSParser({C,DESC,ARGD,ARG:{INTF:{ok:w=>!!ifKey(w),d:'介面，例如 g0/23、po1'}},doModes:['config','if'],ifTypes:['gigabitethernet']});
+const rp=ctx=>CF(ctx.id).hn+({user:'>',priv:'#',config:'(config)#'}[ctx.mode]||(ctx.cur&&ctx.cur.length>1?'(config-if-range)#':'(config-if)#'));
+const o2=(ctx,...l)=>l.forEach(x=>ctx.out(x));
+
+add('user','enable',(a,ctx)=>{ctx.mode='priv'});
+add('priv','enable',()=>{});
+add('priv','disable',(a,ctx)=>{ctx.mode='user'});
+add('user,priv','exit',(a,ctx)=>{o2(ctx,'',`${CF(ctx.id).hn} con0 is now available`,'','Press RETURN to get started.','');ctx.mode='user'});
+add('priv','configure terminal',(a,ctx)=>{ctx.out('Enter configuration commands, one per line.  End with CNTL/Z.');ctx.mode='config'});
+add('config,if','end',(a,ctx)=>{ctx.mode='priv';o2(ctx,'','%SYS-5-CONFIG_I: Configured from console by console','')});
+add('config','exit',(a,ctx)=>{ctx.mode='priv'});
+add('if','exit',(a,ctx)=>{ctx.mode='config'});
+add('config','hostname WORD',(a,ctx)=>{CF(ctx.id).hn=a[0]});
+const newPo=(id,g,from)=>{const c=CF(id);if(!c.po[g])c.po[g]={shut:false,trunk:from?from.trunk:false,vlan:from?from.vlan:1,allowed:from?clone(from.allowed):'all',native:from?from.native:1,desc:''};return c.po[g]};
+add('config,if','interface INTF',(a,ctx)=>{const k=ifKey(a[0]);if(isPo(k))newPo(ctx.id,+k.slice(2));ctx.cur=[k];ctx.mode='if'});
+add('config,if','interface port-channel <1-6>',(a,ctx)=>{newPo(ctx.id,+a[0]);ctx.cur=['po'+(+a[0])];ctx.mode='if'});
+add('config,if','interface range LINE',(a,ctx)=>{const L=parseRange(a[0]);if(!L){o2(ctx,'% Command rejected: Bad interface range.','');return}ctx.cur=L;ctx.mode='if'});
+
+/* show */
+add('user,priv','show etherchannel summary',(a,ctx)=>{showSum(ctx.id,ctx.out);const full=fullBundle();if(full)S.done.sumFull=1;S.done.sum=1;last(`${ctx.id} show etherchannel summary`,full,ecDiag(ctx.id))});
+add('user,priv','show etherchannel load-balance',(a,ctx)=>{const lb=CF(ctx.id).lb;const M={'src-mac':['Source MAC address','Source MAC address'],'dst-mac':['Destination MAC address','Destination MAC address'],'src-dst-mac':['Source XOR Destination MAC address','Source XOR Destination MAC address'],'src-ip':['Source MAC address','Source IP address'],'dst-ip':['Destination MAC address','Destination IP address'],'src-dst-ip':['Source XOR Destination MAC address','Source XOR Destination IP address']}[lb];
+ o2(ctx,'EtherChannel Load-Balancing Configuration:',`        ${lb}`,'','EtherChannel Load-Balancing Addresses Used Per-Protocol:',`Non-IP: ${M[0]}`,`  IPv4: ${M[1]}`,`  IPv6: ${M[1]}`,'');
+ last(`${ctx.id} load-balance`,true,`${ctx.id} 用「${lbName[lb]}」算 hash，決定每個流量走哪一條成員線。這個設定只影響 ${ctx.id} 送出去的流量。${ctx.id==='SW2'?'備份是從 SW2 往 SW1 送，所以看的是 SW2 的設定。':'備份是從 SW2 往 SW1 送，用的是 SW2 的設定，SW1 的設定影響的是反方向。'}`)});
+add('user,priv','show lacp neighbor',(a,ctx)=>{const id=ctx.id,o=other(id),F=EC();const gs=[...new Set(UP.filter(k=>proto(IF(id,k).mode)==='LACP').map(k=>IF(id,k).grp))];
+ o2(ctx,'Flags:  S - Device is requesting Slow LACPDUs','        F - Device is requesting Fast LACPDUs','        A - Device is in Active mode       P - Device is in Passive mode','');
+ for(const g of gs){o2(ctx,`Channel group ${g} neighbors`,'','Partner\'s information:','','                  LACP port                        Admin  Oper   Port    Port','Port      Flags   Priority  Dev ID          Age    key    Key    Number  State');
+  for(const k of UP.filter(k=>IF(id,k).grp===g)){const y=IF(o,k);if(!linkUp(k)||proto(y.mode)!=='LACP'||!compat(o,k)||F[id][k]==='s')continue;
+   ctx.out(`${sh(k).padEnd(10)}${(y.mode==='active'?'SA':'SP').padEnd(8)}${'32768'.padEnd(10)}${MAC[o].padEnd(16)}${'14s'.padEnd(7)}${'0x0'.padEnd(7)}${('0x'+y.grp).padEnd(7)}${('0x'+(pnum(k)+1).toString(16).toUpperCase()).padEnd(8)}${F[id][k]==='P'?'0x3D':'0x5'}`)}
+  ctx.out('')}
+ const any=UP.some(k=>proto(IF(id,k).mode)==='LACP'&&linkUp(k)&&proto(IF(o,k).mode)==='LACP');
+ last(`${id} show lacp neighbor`,any,any?`${id} 有收到 ${o}（${MAC[o]}）的 LACPDU。Flags 的 A = 對方是 active、P = 對方是 passive。`:`${id} 沒有收到任何 LACP 鄰居的回應：${o} 那端還沒設 LACP，或協定不同。`)});
+add('user,priv','show spanning-tree',(a,ctx)=>{showStp(ctx.id,ctx.out,VLANS);S.done.sh[ctx.id]=1;last(`${ctx.id} show spanning-tree`,!!units().find(u=>u.kind==='po'),stpDiag(ctx.id))});
+add('user,priv','show spanning-tree vlan <1-4094>',(a,ctx)=>{const v=+a[0];if(!VLANS.includes(v)){o2(ctx,`Spanning tree instance(s) for vlan ${v} does not exist.`,'');return}showStp(ctx.id,ctx.out,[v]);S.done.sh[ctx.id]=1;last(`${ctx.id} show spanning-tree`,!!units().find(u=>u.kind==='po'),stpDiag(ctx.id))});
+const stOf=(id,k)=>{const F=EC();if(S.err[id+':'+k])return 'err-disabled';if(IF(id,k).shut)return 'disabled';if(UP.includes(k)){if(F[id][k]==='s')return 'suspended';return linkUp(k)?'connected':'notconnect'}return hostAt(id,k)&&ifUp(id,k)?'connected':'notconnect'};
+add('user,priv','show interfaces status',(a,ctx)=>{const id=ctx.id,F=EC();ctx.out('Port      Name               Status       Vlan       Duplex  Speed Type');
+ for(const k of ALLIF){const s=stOf(id,k),c=s==='connected',x=IF(id,k);ctx.out(sh(k).padEnd(29)+s.padEnd(13)+(x.trunk?'trunk':String(x.vlan)).padEnd(11)+(c?'a-full':'  auto').padStart(6)+(c?' a-1000':'   auto').padStart(7)+' 10/100/1000BaseTX')}
+ for(const g of Object.keys(CF(id).po)){const st=poState(id,+g,F);ctx.out(('Po'+g).padEnd(29)+(st==='SU'?'connected':'notconnect').padEnd(13)+(PO(id,g).trunk?'trunk':String(PO(id,g).vlan)).padEnd(11)+(st==='SU'?'a-full':'  auto').padStart(6)+(st==='SU'?' a-1000':'   auto').padStart(7))}
+ ctx.out('')});
+add('user,priv','show interfaces trunk',(a,ctx)=>{const id=ctx.id,F=EC(),U=units(),T={};VLANS.forEach(v=>T[v]=stp(v,U));
+ const rows=[];for(const g of Object.keys(CF(id).po))if(poState(id,+g,F)==='SU'&&PO(id,g).trunk)rows.push('po'+g);
+ for(const k of UP){const x=IF(id,k);if(x.trunk&&linkUp(k)&&F[id][k]!=='P'&&F[id][k]!=='s')rows.push(k)}
+ rows.sort((a,b)=>pnum(a)-pnum(b));
+ if(!rows.length){ctx.out('');return}
+ ctx.out('');ctx.out('Port        Mode             Encapsulation  Status        Native vlan');
+ for(const k of rows)ctx.out(`${sh(k).padEnd(12)}${'on'.padEnd(17)}${'802.1q'.padEnd(15)}${'trunking'.padEnd(14)}${X(id,k).native}`);
+ ctx.out('');ctx.out('Port        Vlans allowed on trunk');for(const k of rows)ctx.out(`${sh(k).padEnd(12)}${vlTxt(X(id,k).allowed)}`);
+ ctx.out('');ctx.out('Port        Vlans allowed and active in management domain');for(const k of rows){const v=VLANS.filter(v=>has(X(id,k).allowed,v));ctx.out(`${sh(k).padEnd(12)}${v.join(',')||'none'}`)}
+ ctx.out('');ctx.out('Port        Vlans in spanning tree forwarding state and not pruned');for(const k of rows){const v=VLANS.filter(v=>T[v].R[id][k]&&T[v].R[id][k]!=='Altn');ctx.out(`${sh(k).padEnd(12)}${v.join(',')||'none'}`)}
+ ctx.out('');
+ const s=UP.filter(k=>F[id][k]==='s');
+ const al=UP.map(k=>`${sh(k)}：${vlTxt(IF(id,k).allowed)}`).join('、');
+ last(`${id} show interfaces trunk`,!s.length,s.length?`${s.map(sh).join('、')} 被暫停，所以不在 trunk 清單裡。兩個成員的 allowed VLAN（${al}）${sameAl(IF(id,'gi0/23').allowed,IF(id,'gi0/24').allowed)?'一樣。':'不一樣！'}用 show running-config interface 看看是哪一行造成的。`:`${id} 各 trunk 的 allowed VLAN：${rows.map(k=>sh(k)+' '+vlTxt(X(id,k).allowed)).join('、')}。`)});
+add('user,priv','show interfaces port-channel <1-6>',(a,ctx)=>{const id=ctx.id,g=+a[0];if(!PO(id,g)){o2(ctx,'                                    ^',"% Invalid input detected at '^' marker.",'');return}
+ const F=EC(),st=poState(id,g,F),mem=UP.filter(k=>IF(id,k).grp===g&&F[id][k]==='P'),n=mem.length,tr=traffic(),load=Math.round(tr.unit&&tr.unit.kind==='po'?tr.tot/(n*1000)*255:1);
+ o2(ctx,`Port-channel${g} is ${st==='SU'?'up':PO(id,g).shut?'administratively down':'down'}, line protocol is ${st==='SU'?'up (connected)':'down (notconnect)'}`,`  Hardware is EtherChannel, address is ${MAC[id].slice(0,-2)}17 (bia ${MAC[id].slice(0,-2)}17)`,`  MTU 1500 bytes, BW ${n?n*1000000:100000} Kbit/sec, DLY ${n?10:100} usec,`,
+  `     reliability 255/255, txload ${id==='SW2'&&n?Math.max(1,load):1}/255, rxload ${id==='SW1'&&n?Math.max(1,load):1}/255`,'  Encapsulation ARPA, loopback not set','  Keepalive set (10 sec)',`  ${n?'Full-duplex, 1000Mb/s':'Auto-duplex, Auto-speed'}, link type is auto, media type is unknown`,'  input flow-control is off, output flow-control is unsupported',
+  `  Members in this channel: ${mem.map(sh).join(' ')}`,'  ARP type: ARPA, ARP Timeout 04:00:00','');
+ last(`${id} Port-channel${g}`,n===2,n?`BW ${n*1000000} Kbit/sec = ${n} Gbps：${n} 條成員線的總和。${n<2?'只有一條成員在 Po 裡，頻寬只剩一半。':''}`:'Po 沒有任何成員是 (P)，所以是 down。')});
+add('priv','show running-config',(a,ctx)=>{const t=runText(ctx.id,CF(ctx.id));o2(ctx,'Building configuration...','',`Current configuration : ${t.length} bytes`,t,'')});
+add('priv','show running-config interface INTF',(a,ctx)=>{const k=ifKey(a[0]);if(!X(ctx.id,k)){o2(ctx,'                                    ^',"% Invalid input detected at '^' marker.",'');return}const t=['!',...ifText(ctx.id,k),'end'].join('\n');o2(ctx,'Building configuration...','',`Current configuration : ${t.length} bytes`,t,'');
+ if(UP.includes(k)){const d=IF(ctx.id,k).grp&&diffWhy(ctx.id,k);if(d)last(`${ctx.id} ${sh(k)} 的設定`,false,`找到了：${d.t}。可以改在 interface port-channel ${IF(ctx.id,k).grp}（會套到所有成員），或直接改 ${sh(k)} 讓它跟 Po 一樣。`)}});
+add('priv','show startup-config',(a,ctx)=>{const s=S.start[ctx.id];if(s){const t=runText(ctx.id,s);o2(ctx,`Using ${t.length} out of 65536 bytes`,t,'')}else o2(ctx,'startup-config is not present','')});
+const doSave=ctx=>{o2(ctx,'Building configuration...','[OK]','');S.start[ctx.id]=clone(CF(ctx.id))};
+add('priv','copy running-config startup-config',(a,ctx)=>{ctx.ask={prompt:'Destination filename [startup-config]? ',cb:()=>doSave(ctx)}});
+add('priv','write',(a,ctx)=>doSave(ctx));add('priv','write memory',(a,ctx)=>doSave(ctx));
+
+/* 全域 */
+for(const lb of Object.keys(lbName))add('config','port-channel load-balance '+lb,(a,ctx)=>{CF(ctx.id).lb=lb;const t=traffic();
+ last(`${ctx.id} load-balance ${lb}`,true,`${ctx.id} 改用「${lbName[lb]}」分配流量。${ctx.id==='SW1'?'備份是 SW2 → SW1，這個方向由 SW2 決定，所以流量面板不會變；SW1 的設定影響的是伺服器 → 電腦的方向。':t.unit&&t.unit.kind==='po'&&t.unit.mem.length===2?`看流量面板：Gi0/23 ${t.fl.filter(x=>x.link==='gi0/23').map(x=>x.s).join('、')||'沒有'}，Gi0/24 ${t.fl.filter(x=>x.link==='gi0/24').map(x=>x.s).join('、')||'沒有'}。`:'等 EtherChannel 綁好之後才看得出差別。'}`)});
+add('config','no port-channel load-balance',(a,ctx)=>{CF(ctx.id).lb='src-mac'});
+
+/* 介面 */
+const each=(ctx,f)=>{for(const k of ctx.cur)f(k,X(ctx.id,k))};
+function chGroup(ctx,g,mode){
+ const id=ctx.id;
+ for(const k of ctx.cur){
+  if(isPo(k)){o2(ctx,'% Invalid input: channel-group is configured on member interfaces, not on Port-channel','');return}
+  const x=IF(id,k);
+  const peers=UP.filter(j=>j!==k&&IF(id,j).grp===g);
+  if(peers.length&&proto(IF(id,peers[0]).mode)!==proto(mode)){o2(ctx,`Command rejected (Channel protocol mismatch for interface ${sh(k)} in group ${g}): the interface can not be added to the channel group`,'');
+   last('channel-group',false,`同一組的成員必須用同一種方式：${sh(peers[0])} 已經是 ${IF(id,peers[0]).mode}（${proto(IF(id,peers[0]).mode)}），${sh(k)} 不能用 ${mode}。要換方式，先 no channel-group 把整組拿掉。`);return}
+  if(!UP.includes(k)){x.grp=g;x.mode=mode;if(!PO(id,g)){newPo(id,g,x);o2(ctx,`Creating a port-channel interface Port-channel ${g}`,'')}continue}
+  if(!PO(id,g)){newPo(id,g,x);o2(ctx,`Creating a port-channel interface Port-channel ${g}`,'')}
+  x.grp=g;x.mode=mode;
+ }
+ settle();
+ const o=other(id),F=EC();
+ let extra='';
+ if(mode==='on')extra='注意：on 不做任何協商，另一端也必須是 on，否則可能形成迴圈。實務上建議用 LACP active。';
+ else if(proto(mode)==='PAgP')extra='PAgP 是 Cisco 專有，只能跟 Cisco 設備用；一般建議用標準的 LACP。';
+ const peerSet=UP.some(k=>IF(o,k).grp);
+ if(!peerSet&&ctx.cur.some(k=>UP.includes(k)))extra+=` ${o} 還沒設定，所以現在兩個埠是 (I) 個別埠，照常跑 STP。接著到 ${o} 設定。`;
+ const ok=ctx.cur.every(k=>!UP.includes(k)||F[id][k]==='P');
+ if(!S.err[id+':'+ctx.cur[0]])last(`${id} channel-group ${g} mode ${mode}`,ok,(extra?extra+' ':'')+ecDiag(id));
+}
+for(const m of ['active','passive','desirable','auto','on'])add('if','channel-group <1-6> mode '+m,(a,ctx)=>chGroup(ctx,+a[0],m));
+add('if','no channel-group',(a,ctx)=>{each(ctx,(k,x)=>{if(isPo(k))return;x.grp=null;x.mode=null;delete S.err[ctx.id+':'+k]});settle();last(`${ctx.id} no channel-group`,true,'成員拿掉了，變回一般的埠。Port-channel 介面本身還在（可以用 no interface port-channel 刪掉）。')});
+add('config','no interface port-channel <1-6>',(a,ctx)=>{const id=ctx.id,g=+a[0];for(const k of UP)if(IF(id,k).grp===g){IF(id,k).grp=null;IF(id,k).mode=null;delete S.err[id+':'+k]}delete CF(id).po[g];settle()});
+function afterVl(ctx){settle();const id=ctx.id;
+ const po=ctx.cur.find(isPo);
+ if(po){const g=+po.slice(2);for(const k of UP)if(IF(id,k).grp===g){const x=IF(id,k),p=PO(id,g);x.trunk=p.trunk;x.allowed=clone(p.allowed);x.native=p.native;x.vlan=p.vlan}settle()}
+ const F=EC(),s=UP.filter(k=>F[id][k]==='s');
+ last(`${id} ${ctx.cur.map(sh).join('、')} 設定變更`,!s.length,(po?`改在 ${sh(po)} 上的設定會自動套用到所有成員。`:'')+ecDiag(id))}
+add('if','switchport mode trunk',(a,ctx)=>{each(ctx,(k,x)=>{x.trunk=true});afterVl(ctx)});
+add('if','switchport mode access',(a,ctx)=>{each(ctx,(k,x)=>{x.trunk=false});afterVl(ctx)});
+add('if','switchport access vlan <1-4094>',(a,ctx)=>{each(ctx,(k,x)=>{x.vlan=+a[0]});afterVl(ctx)});
+add('if','switchport trunk native vlan <1-4094>',(a,ctx)=>{each(ctx,(k,x)=>{x.native=+a[0]});afterVl(ctx)});
+add('if','no switchport trunk native vlan',(a,ctx)=>{each(ctx,(k,x)=>{x.native=1});afterVl(ctx)});
+const badVl=ctx=>o2(ctx,'% Invalid VLAN list','');
+add('if','switchport trunk allowed vlan WORD',(a,ctx)=>{const v=parseVl(a[0]);if(!v)return badVl(ctx);each(ctx,(k,x)=>{x.allowed=v});afterVl(ctx)});
+add('if','switchport trunk allowed vlan add WORD',(a,ctx)=>{const v=parseVl(a[0]);if(!v||v==='all')return badVl(ctx);each(ctx,(k,x)=>{if(x.allowed!=='all')x.allowed=[...new Set([...x.allowed,...v])].sort((p,q)=>p-q)});afterVl(ctx)});
+add('if','switchport trunk allowed vlan remove WORD',(a,ctx)=>{const v=parseVl(a[0]);if(!v||v==='all')return badVl(ctx);each(ctx,(k,x)=>{let al=x.allowed==='all'?Array.from({length:4094},(_,i)=>i+1):x.allowed;x.allowed=al.filter(n=>!v.includes(n))});afterVl(ctx)});
+add('if','no switchport trunk allowed vlan',(a,ctx)=>{each(ctx,(k,x)=>{x.allowed='all'});afterVl(ctx)});
+add('if','description LINE',(a,ctx)=>each(ctx,(k,x)=>{x.desc=a[0]}));
+add('if','no description',(a,ctx)=>each(ctx,(k,x)=>{x.desc=''}));
+add('if','shutdown',(a,ctx)=>{const id=ctx.id;each(ctx,(k,x)=>{if(x.shut)return;x.shut=true;
+  const mem=isPo(k)?UP.filter(j=>IF(id,j).grp===+k.slice(2)):[k];for(const j of mem)delete S.err[id+':'+j];
+  o2(ctx,`%LINK-5-CHANGED: Interface ${pName(k)}, changed state to administratively down`,`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(k)}, changed state to down`)});settle()});
+add('if','no shutdown',(a,ctx)=>{const id=ctx.id;each(ctx,(k,x)=>{const mem=isPo(k)?UP.filter(j=>IF(id,j).grp===+k.slice(2)):[k];
+  if(!x.shut){if(mem.some(j=>S.err[id+':'+j]))last('no shutdown',false,`${mem.filter(j=>S.err[id+':'+j]).map(sh).join('、')} 是 err-disabled，要先 shutdown 再 no shutdown。`);return}
+  x.shut=false;if(!isPo(k)&&linkUp(k))o2(ctx,`%LINK-3-UPDOWN: Interface ${pName(k)}, changed state to up`,`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(k)}, changed state to up`)});
+ settle();if(S.last&&S.last.title==='no shutdown')return;last(`${id} no shutdown`,true,ecDiag(id))});
+
+/* ---------- 終端機 ---------- */
+const BUF={},HIST={},CT={};let dev='SW1',hi=-1;
+function initTerms(){for(const id of SWS){BUF[id]=[];HIST[id]=[];CT[id]={id,mode:'user',cur:null,ask:null,out:t=>{for(const l of String(t).split('\n'))BUF[id].push(l)}};LOG[id]=CT[id].out;o2(CT[id],'',`${id} con0 is now available`,'','Press RETURN to get started.','')}}
+initTerms();
+function execCtx(ctx,line){
+ if(ctx.ask){const a=ctx.ask;ctx.ask=null;ctx.out(a.prompt+line);a.cb(line);return}
+ const p0=rp(ctx);ctx.out(p0+line);
+ if(!line.trim())return;
+ if(/\?\s*$/.test(line)){$('#cmd').value=P.help(ctx.mode,line,ctx.out);return}
+ const r=P.exec(ctx.mode,line,p0.length,ctx.out,ctx);
+ if(r.bad!==undefined)r.caret();
+ settle();
+}
+
+/* ---------- 實體操作 ---------- */
+function cutLink(k){
+ const before=traffic().unit,was=!!S.cut[k];S.cut[k]=!was;
+ for(const id of SWS){if(!ifUp(id,k))continue;const s=was?'up':'down';LOG[id](`%LINK-3-UPDOWN: Interface ${pName(k)}, changed state to ${s}`);LOG[id](`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(k)}, changed state to ${s}`)}
+ settle();
+ const after=traffic().unit;
+ if(was)last(`接回 ${sh(k)}`,true,before&&before.kind==='po'?`${sh(k)} 回到 Po 裡，流量重新分配到兩條線上，頻寬回到 2 Gbps。`:'線接回來了。');
+ else if(before&&before.kind==='po'&&before.mem.includes(k)){
+  if(after&&after.kind==='po'){if(before.mem.length===2)S.done.memcut=1;last(`拔掉 ${sh(k)}（Po 的成員）`,true,`Port-channel 還在（剩 ${after.mem.map(sh).join('、')}），原本走 ${sh(k)} 的流量立刻移到剩下的線上，備份沒有中斷。STP 完全沒有重算：對 STP 來說 Po 還是同一條連線，只是成本從 3 變 4。代價是頻寬只剩 1 Gbps，備份變慢。`)}
+  else last(`拔掉 ${sh(k)}`,false,'Po 的最後一條成員也斷了，SW1 和 SW2 之間沒有路。')}
+ else if(before&&before.mem.includes(k))last(`拔掉 ${sh(k)}`,true,`${sh(k)} 是現在轉送的那條。Rapid PVST+ 讓被擋的 ${after?sh(after.b):'線'} 直接接手（約 1 秒）。可是一次還是只有一條線能用。`);
+ else last(`拔掉 ${sh(k)}`,true,`${sh(k)} 本來就沒在轉送（被 STP 擋掉或被暫停），流量不受影響。`);
+ refresh();
+}
+function renderPhys(){
+ $('#phys').innerHTML='<b>實體操作</b>'+UP.map(k=>`<button data-l="${k}" aria-pressed="${!!S.cut[k]}">${S.cut[k]?'接回':'拔掉'} ${sh(k)} 的線</button>`).join('');
+ $$('#phys [data-l]').forEach(b=>b.onclick=()=>cutLink(b.dataset.l));
+}
+
+/* ---------- 畫圖 ---------- */
+const POS={FS1:[230,42],FS2:[550,42],SW1:[390,130],SW2:[390,330],PC1:[150,420],PC2:[310,420],PC3:[470,420],PC4:[630,420]};
+const LX={'gi0/23':360,'gi0/24':420};
+function draw(){
+ const svg=$('#net');svg.innerHTML='';
+ const F=EC(),U=units(F),T=stp(10,U),tr=traffic();
+ const po=U.find(u=>u.kind==='po');
+ for(const h of ['FS1','FS2'])svg.append(el('line',{x1:POS.SW1[0],y1:POS.SW1[1],x2:POS[h][0],y2:POS[h][1]}));
+ for(const h of ['PC1','PC2','PC3','PC4'])svg.append(el('line',{x1:POS.SW2[0],y1:POS.SW2[1],x2:POS[h][0],y2:POS[h][1]}));
+ for(const k of UP){const x=LX[k],cut=!!S.cut[k],y1=POS.SW1[1]+27,y2=POS.SW2[1]-27;
+  if(tr.L[k]>0)svg.append(el('line',{x1:x,y1,x2:x,y2,class:'path'}));
+  svg.append(el('line',{x1:x,y1,x2:x,y2,class:cut||!linkUp(k)?'off':''}));
+  const h=el('line',{x1:x,y1,x2:x,y2,class:'hit','data-l':k});h.append(el('title',{},(cut?'接回 ':'拔掉 ')+sh(k)));svg.append(h);
+  const right=k==='gi0/24',tx=right?x+12:x-12,an=right?'start':'end';
+  if(cut)svg.append(el('text',{x:tx,y:236,'text-anchor':an,class:'cut'},'✂ 已拔掉'));
+  else if(linkUp(k))svg.append(el('text',{x:right?x+42:x-42,y:236,'text-anchor':an,class:'bw'},`${Math.round(tr.L[k])} Mbps ↑`));
+  for(const id of SWS){const y=id==='SW1'?y1+22:y2-12;let t,c;const key=id+':'+k,f=F[id][k];
+   if(S.err[key]){t='err-disabled';c='bad'}else if(!linkUp(k))continue;
+   else if(f==='P'){t='(P)';c='ok'}else if(f==='s'){t='(s) 暫停';c='bad'}
+   else{const r=T.R[id][k];t=(f==='I'?'(I) ':'')+(r?(r==='Altn'?'Altn BLK':r+' FWD'):'');c=r==='Altn'?'bad':f==='I'?'mid':r?'ok':'mid';if(!t.trim())t='(I)'}
+   svg.append(el('text',{x:tx,y,'text-anchor':an,class:'ps '+c},`${sh(k)} ${t}`))}}
+ if(po){svg.append(el('ellipse',{cx:390,cy:230,rx:58,ry:40,class:'po'}));
+  svg.append(el('text',{x:390,y:226,'text-anchor':'middle',class:'po'},sh(po.b)));svg.append(el('text',{x:390,y:242,'text-anchor':'middle',class:'po'},po.cost===3?'2G':'1G'))}
+ const box=(id,label,sub,cls,w,h)=>{const [x,y]=POS[id],g=el('g',{class:'nd '+cls+(dev===id?' sel':''),'data-n':id});g.append(el('rect',{x:x-w/2,y:y-h/2,width:w,height:h,rx:10}),el('text',{x,y:y+(sub?-4:6),'text-anchor':'middle'},label));if(sub)g.append(el('text',{x,y:y+14,'text-anchor':'middle',class:'m'},sub));svg.append(g)};
+ box('SW1','SW1（核心）','STP 根橋','',170,54);
+ box('SW2','SW2（樓層）','','',170,54);
+ box('FS1','檔案伺服器 1','.201','srv np',150,44);box('FS2','檔案伺服器 2','.202','srv np',150,44);
+ for(const h of ['PC1','PC2','PC3','PC4']){const x=tr.fl.find(f=>f.s===h);box(h,h,x.rate?`↑${Math.round(x.rate)}M ${sh(x.link)}`:'↑ 0','pc np',140,46)}
+ $$('#net .nd:not(.np)').forEach(g=>g.onclick=()=>selectDev(g.dataset.n));
+ $$('#net line.hit').forEach(l=>l.onclick=()=>cutLink(l.dataset.l));
+}
+function drawMon(){
+ const tr=traffic(),min=tr.tot?160*8*1000/tr.tot/60:Infinity;
+ $('#eta').innerHTML=`總共 <b>${Math.round(tr.tot)} Mbps</b> · 預估 <b>${isFinite(min)?Math.round(min)+' 分鐘':'傳不出去'}</b>`;
+ $('#lkb').innerHTML=UP.map(k=>{const v=tr.L[k],st=S.cut[k]?'已拔掉':!linkUp(k)?'down':`${Math.round(v)} / 1000 Mbps`;return `<div class="lk"><span>SW2 ${sh(k)} → SW1</span><span class="u"><i class="${v>=999?'full':''}" style="width:${v/10}%"></i></span><span>${st}</span></div>`}).join('');
+ const by=k=>tr.fl.filter(x=>x.link===k).map(x=>x.s).join('、');
+ $('#flw').textContent=tr.unit?(tr.unit.kind==='po'?`${sh(tr.unit.b)}（${CF('SW2').lb} hash）：`:`STP 只讓 ${sh(tr.unit.b)} 轉送：`)+UP.filter(k=>by(k)).map(k=>`${sh(k)} ← ${by(k)}`).join(' · ')+'。每台電腦最多 500 Mbps，一條線最多 1000 Mbps。':'SW2 到 SW1 沒有可以轉送的路。';
+}
+
+/* ---------- 任務 ---------- */
+const saved=()=>SWS.every(id=>S.start[id]&&runText(id,S.start[id])===runText(id,CF(id)));
+const lacpSW1=()=>{const g=IF('SW1','gi0/23').grp;return !!g&&IF('SW1','gi0/24').grp===g&&UP.every(k=>proto(IF('SW1',k).mode)==='LACP')};
+const TASKS=[
+ ['① 找出問題'],
+ ['在 SW2 看 STP：兩條線是不是都在轉送？','SW2：\nenable\nshow spanning-tree\n看 Gi0/23、Gi0/24 的 Role 和 Sts\n也看看流量面板',()=>!!S.done.sh.SW2],
+ ['② 設定 LACP EtherChannel'],
+ ['SW1：把 Gi0/23、Gi0/24 綁成 Port-channel 1（LACP）','SW1：\nconfigure terminal\ninterface range g0/23 - 24\nchannel-group 1 mode active',lacpSW1],
+ ['SW2 也設定 LACP，讓 Po1 起來（SU）','SW2：\nconfigure terminal\ninterface range g0/23 - 24\nchannel-group 1 mode active\n（passive 也可以，只要有一邊是 active）\nend\nshow etherchannel summary',()=>Object.keys(CF('SW2').po).some(g=>poState('SW2',+g,EC())==='SU')],
+ ['Gi0/24 被暫停 (s)：找出原因並修好','show etherchannel summary 看旗標\nshow interfaces trunk\nshow running-config interface g0/24\n比較兩個成員哪裡不一樣\n修法之一：\ninterface port-channel 1\nswitchport trunk allowed vlan all',fullBundle],
+ ['確認：show etherchannel summary 全部 (P)，STP 只看到 Po1','show etherchannel summary\nshow spanning-tree\n（看流量面板：兩條線都有流量）',()=>!!S.done.sumFull&&!!S.done.stpPo],
+ ['③ 驗證備援'],
+ ['拔掉一條成員線：備份不中斷，只是變慢','點拓樸圖上 Gi0/23 或 Gi0/24 的線\n看流量面板和 show etherchannel summary 的 (D)',()=>!!S.done.memcut],
+ ['線接回去，兩台都存檔','按「接回」\n兩台都：\nend\ncopy running-config startup-config',()=>!S.cut['gi0/23']&&!S.cut['gi0/24']&&fullBundle()&&saved()]
+];
+$('#tasks').innerHTML=TASKS.map(t=>t.length===1?`<li class="grp">${t[0]}</li>`:`<li class="t"><span class="chk"></span><div><div class="tt">${t[0]}</div><details><summary>提示</summary><pre>${esc(t[1])}</pre></details></div></li>`).join('');
+function renderTasks(){
+ S.done.t=S.done.t||{};
+ const real=TASKS.filter(t=>t.length>1),ok=real.map((t,i)=>{if(t[2]())S.done.t[i]=1;return !!S.done.t[i]}),n=ok.filter(Boolean).length;
+ $$('#tasks li.t').forEach((li,i)=>li.classList.toggle('ok',ok[i]));
+ $('#cnt').textContent=`${n} / ${real.length} 完成`;$('#barI').style.width=n/real.length*100+'%';
+ $('#win').hidden=n<real.length;
+ const L=S.last,h=L?`<p><span class="chip ${L.ok?'y':'n'}">${L.ok?'結果':'注意'}</span><b>${esc(L.title)}</b></p><p>${esc(L.why)}</p>`:'<p style="color:var(--mute)">結果和原因會顯示在這裡。</p>';
+ if($('#diagB').innerHTML!==h)$('#diagB').innerHTML=h;
+}
+
+/* ---------- 介面 ---------- */
+$('#devs').innerHTML=SWS.map(id=>`<button role="tab" data-d="${id}">${id} 主控台</button>`).join('');
+function curPrompt(){const c=CT[dev];return c.ask?c.ask.prompt:rp(c)}
+function sync(){$('#out').textContent=BUF[dev].slice(-700).join('\n');$('#pr').textContent=curPrompt();const t=$('#term');t.scrollTop=t.scrollHeight}
+function refresh(){save();draw();drawMon();renderPhys();renderTasks();sync()}
+function selectDev(d){
+ if(!SWS.includes(d))return;dev=d;hi=-1;
+ $$('#devs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.d===d));
+ $('#keys').textContent='Tab 補完 · ↑↓ 歷史指令 · 輸入 ? 看可用指令 · 可以縮寫，例如 conf t、int range g0/23 - 24、sh eth sum、sh run int g0/24';
+ draw();sync();$('#cmd').focus({preventScroll:true});
+}
+$$('#devs button').forEach(b=>b.onclick=()=>selectDev(b.dataset.d));
+$('#term').addEventListener('click',()=>{if(!getSelection().toString())$('#cmd').focus()});
+$('#cli').addEventListener('submit',e=>{
+ e.preventDefault();
+ const inp=$('#cmd'),v=inp.value;inp.value='';hi=-1;
+ if(v.trim())HIST[dev].push(v);
+ execCtx(CT[dev],v);refresh();
+});
+$('#cmd').addEventListener('keydown',e=>{
+ const inp=e.target,H=HIST[dev],ctx=CT[dev];
+ if(e.key==='Tab'){e.preventDefault();if(!ctx.ask){const v=P.tab(ctx.mode,inp.value);if(v)inp.value=v}}
+ else if(e.key==='ArrowUp'){if(!H.length)return;e.preventDefault();hi=hi<0?H.length-1:Math.max(0,hi-1);inp.value=H[hi]}
+ else if(e.key==='ArrowDown'){if(hi<0)return;e.preventDefault();hi++;if(hi>=H.length){hi=-1;inp.value=''}else inp.value=H[hi]}
+ else if(e.ctrlKey&&(e.key==='z'||e.key==='Z')&&['config','if'].includes(ctx.mode)){e.preventDefault();ctx.out(rp(ctx)+'^Z');ctx.mode='priv';ctx.out('%SYS-5-CONFIG_I: Configured from console by console');ctx.out('');refresh()}
+});
+let armed=0;
+$('#reset').onclick=()=>{
+ const b=$('#reset');
+ if(!armed){armed=1;b.textContent='再按一次確認重設';setTimeout(()=>{armed=0;b.textContent='重設實驗'},3000);return}
+ armed=0;b.textContent='重設實驗';S=fresh();PREV=null;initTerms();settle(true);selectDev('SW1');refresh();
+};
+settle(true);
+window.__lab={exec:(d,l)=>{selectDev(d);execCtx(CT[d],l);refresh()},cut:cutLink,S:()=>S,EC,units,traffic,buf:d=>BUF[d]};
+selectDev('SW1');refresh();
+})();
+</script>
+<script src="../assets/nav.js"></script>
+</body>
+</html>
