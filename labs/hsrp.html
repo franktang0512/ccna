@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>實作 13：HSRP 閘道備援</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+.doc{max-width:1180px}
+.fig{overflow-x:auto;margin:6px 0 4px}
+.fig svg{display:block;width:100%;min-width:620px;max-width:860px;height:auto;margin:0 auto}
+.fig text{font:600 15px Figtree,"Noto Sans TC",sans-serif;fill:var(--ink)}
+.fig text.m{font:12.5px "JetBrains Mono",monospace;fill:var(--mute)}
+.fig text.cut{font:700 13px Figtree,"Noto Sans TC",sans-serif;fill:var(--red)}
+.fig .nd rect{fill:var(--bg);stroke:var(--ink);stroke-width:2}
+.fig .nd{cursor:pointer}
+.fig .nd.sel rect{stroke:var(--red);stroke-width:4}
+.fig .nd.pc rect{fill:var(--zA);stroke:var(--blue)}
+.fig .nd.isp rect{fill:var(--panel);stroke:var(--mute);stroke-dasharray:5 4}
+.fig .nd.off rect{fill:var(--panel);stroke:var(--mute);stroke-dasharray:4 4}
+.fig .nd.off text{fill:var(--mute)}
+.fig .nd.act rect{stroke:var(--ok);stroke-width:4}
+.fig .nd.np{cursor:default}
+.fig .vip rect{fill:none;stroke:var(--amber);stroke-width:3;stroke-dasharray:7 5}
+.fig .vip text{fill:var(--amberInk)}
+.fig line{stroke:var(--ink);stroke-width:3}
+.fig line.off{stroke:var(--red);stroke-dasharray:8 7}
+.fig line.dim{stroke:var(--rule)}
+.fig line.path{stroke:var(--ok);stroke-width:9;opacity:.5}
+.fig line.hit{stroke:transparent;stroke-width:24;cursor:pointer}
+.fig text.st{font:700 12.5px "JetBrains Mono",monospace;paint-order:stroke;stroke:var(--bg);stroke-width:5px}
+.fig text.st.Active{fill:var(--ok)}
+.fig text.st.Standby{fill:var(--blue)}
+.fig text.st.other{fill:var(--amberInk)}
+.labgrid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:900px){.labgrid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border-radius:14px;padding:16px}
+.dev{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.dev button{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600}
+.dev button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.term{background:#0b0e13;color:#d6dde7;border-radius:12px;padding:12px 14px;font:14px/1.5 "JetBrains Mono",monospace;height:440px;overflow:auto;cursor:text}
+.term:focus-within{outline:2px solid var(--blue)}
+.term pre{margin:0;white-space:pre-wrap;word-break:break-all;font:inherit;background:none;padding:0;color:inherit}
+.inl{display:flex;align-items:baseline}
+.inl span{white-space:pre;color:#fff}
+.inl input{flex:1;min-width:0;background:none;border:0;color:#fff;font:16px "JetBrains Mono",monospace;padding:0;outline:none;caret-color:#ffb400}
+.keys{font-size:13px;color:var(--mute);margin:8px 0 0}
+.prog{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.prog h3{margin:0}
+.prog span{color:var(--mute);font-size:14px;white-space:nowrap}
+.bar{height:8px;background:var(--rule);border-radius:4px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .4s}
+.tasks{list-style:none;margin:6px 0 0;padding:0}
+.tasks .grp{font-size:13px;font-weight:800;color:var(--mute);padding:12px 0 2px;display:block}
+.tasks li.t{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--rule)}
+.chk{width:24px;height:24px;border-radius:50%;border:2px solid var(--mute);display:grid;place-items:center;margin-top:2px}
+.tasks li.ok .chk{background:var(--ok);border-color:var(--ok)}
+.tasks li.ok .chk::after{content:"";width:10px;height:6px;border:solid #fff;border-width:0 0 2.5px 2.5px;transform:translateY(-1px) rotate(-45deg)}
+.tasks li.ok .tt{color:var(--mute)}
+.tasks details summary{cursor:pointer;color:var(--blue);font-size:14px}
+.tasks details pre{background:var(--bg);border-radius:8px;padding:8px 10px;margin:6px 0 0;font:13px/1.5 "JetBrains Mono",monospace;overflow-x:auto}
+.diag{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--bg)}
+.diag h4{margin:0 0 4px;font-size:15px}
+.diag p{margin:6px 0 0;font-size:15px}
+.chip{display:inline-block;padding:1px 10px;border-radius:999px;font-size:13px;font-weight:700;color:#fff;margin-right:6px}
+.chip.y{background:var(--ok)}
+.chip.n{background:var(--red)}
+.win{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--ok);color:#fff;font-weight:600}
+.pbtn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600;margin-top:14px}
+.mon{margin:8px 0 14px;padding:12px 14px;border-radius:12px;background:var(--panel)}
+.mon .hd{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;font-size:14px}
+.mon .hd b{font-size:15px}
+.strip{display:flex;gap:2px;margin:8px 0 4px;height:22px}
+.strip i{flex:1;border-radius:2px;background:var(--rule)}
+.strip i.y{background:var(--ok)}
+.strip i.n{background:var(--red)}
+.mon .hist{font-size:13px;color:var(--mute)}
+.phys{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 0 14px}
+.phys b{font-size:14px}
+.phys button{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);font:inherit;font-weight:600}
+.phys button[aria-pressed=true]{background:var(--red);color:#fff;border-color:var(--red)}
+</style>
+</head>
+<body data-root="../" data-page="labs/hsrp.html">
+<main class="doc">
+  <p class="crumb">CCNA 情境實作 · 實作 13</p>
+  <h1>HSRP：閘道掛了，全公司就上不了網？</h1>
+  <p class="lead">每台電腦只能設<b>一個</b>預設閘道。就算機房裡放了兩台路由器，閘道那台一壞，電腦還是會一直把封包送給它，旁邊那台好好的路由器根本用不上。HSRP 讓兩台路由器共用一個<b>虛擬的閘道 IP 和 MAC</b>，平常由一台負責（Active），壞掉時另一台（Standby）自動接手，電腦完全不用改設定。</p>
+
+  <div class="goal"><b>這個實作會練到</b>
+    <ul>
+      <li>為什麼需要 FHRP（第一跳備援協定）：HSRP、VRRP、GLBP 的差別</li>
+      <li>虛擬 IP、虛擬 MAC（0000.0c07.acXX）、Active / Standby、priority</li>
+      <li>hello 3 秒、hold 10 秒：路由器突然斷電，要多久才會換手</li>
+      <li>preempt：優先權比較高的路由器回來後，要不要搶回 Active</li>
+      <li>track：上網線斷了，自動把優先權降下來讓位</li>
+    </ul>
+  </div>
+
+  <h2>問題：電腦只認得一個閘道</h2>
+  <p>電腦要上網時，先用 ARP 問「10.1.10.1 的 MAC 是多少」，之後所有往外的封包都送到那個 MAC。如果 10.1.10.1 是 R1 的實體 IP，R1 一關機就沒有人回答，<b>R2 就算開著也不會幫忙</b>，因為電腦根本不知道它存在。</p>
+  <p>FHRP 的做法是：讓 R1、R2 一起「扮演」一台不存在的虛擬路由器。電腦的閘道設成虛擬 IP，ARP 拿到的是虛擬 MAC。哪一台當 Active，哪一台就負責回應這個 IP 和 MAC、轉送封包。</p>
+
+  <h2>HSRP 怎麼換手</h2>
+  <div class="stepper reveal">
+    <div class="seq">
+      <div class="who a">R1<br><small>priority 110 · Active</small></div><div></div><div class="who b">R2<br><small>priority 100 · Standby</small></div>
+      <div class="step" data-say="<b>① 平常</b>：兩台每 <b>3 秒</b>互送一次 Hello（送到 224.0.0.2，UDP 1985）。優先權高的當 <b>Active</b>（一樣高就比 IP 大的），另一台是 <b>Standby</b>。只有 Active 回應 10.1.10.1 的 ARP、轉送封包。"><div></div><div class="ar r">Hello：我是 Active，priority 110</div><div class="side-note">每 3 秒</div></div>
+      <div class="step" data-say="<b>② R1 突然斷電</b>：沒有任何通知，R2 只是突然收不到 Hello。它要等到 <b>hold time 10 秒</b>過了，才確定 R1 真的不在。這 10 秒內，電腦的封包還是送到虛擬 MAC，但沒人處理。"><div></div><div class="ar l">（10 秒沒收到 Hello…）</div><div class="side-note">hold time 10 秒</div></div>
+      <div class="step" data-say="<b>③ R2 變成 Active</b>：R2 開始用虛擬 MAC 0000.0c07.ac01 回應，並送出一個<b>免費 ARP（Gratuitous ARP）</b>，讓交換器知道這個 MAC 現在在 R2 這個埠。電腦的閘道 IP 和 ARP 表都<b>不用改</b>，只覺得斷了一下。"><div></div><div class="ar l">Gratuitous ARP：10.1.10.1 = 0000.0c07.ac01</div><div class="side-note">R2：Standby → Active</div></div>
+      <div class="step" data-say="<b>④ R1 修好開機</b>：R1 的優先權 110 比較高，但 HSRP <b>預設不會搶</b>。要在 R1 設 <b>standby 1 preempt</b>，它才會發 Coup 訊息把 Active 搶回來；否則它只會乖乖當 Standby。"><div></div><div class="ar r">Coup：我優先權比較高，我要當 Active</div><div class="side-note">需要 preempt</div></div>
+    </div>
+  </div>
+
+  <h3>重要數字</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>項目</th><th>HSRP 預設值</th></tr></thead>
+    <tbody>
+      <tr><td>優先權</td><td>100（0～255，越大越優先；一樣就比介面 IP）</td></tr>
+      <tr><td>Hello / Hold</td><td>3 秒 / 10 秒</td></tr>
+      <tr><td>Preempt</td><td>關閉</td></tr>
+      <tr><td>虛擬 MAC</td><td>版本 1：<code>0000.0c07.acXX</code>（XX = 群組號碼，十六進位）；版本 2：<code>0000.0c9f.fXXX</code></td></tr>
+      <tr><td>群組號碼</td><td>版本 1：0～255；版本 2：0～4095。兩台要設一樣的號碼才是同一組</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>HSRP、VRRP、GLBP</h3>
+  <div class="scroll"><table>
+    <thead><tr><th></th><th>HSRP</th><th>VRRP</th><th>GLBP</th></tr></thead>
+    <tbody>
+      <tr><td>標準</td><td>Cisco 專有</td><td>IETF 標準（RFC 5798），跨廠牌</td><td>Cisco 專有</td></tr>
+      <tr><td>角色</td><td>Active / Standby</td><td>Master / Backup</td><td>AVG / AVF</td></tr>
+      <tr><td>負載分擔</td><td>一次只有 Active 轉送（可以用多個群組分攤）</td><td>一次只有 Master 轉送</td><td><b>多台同時轉送</b>：AVG 回 ARP 時輪流給不同的虛擬 MAC</td></tr>
+      <tr><td>Preempt 預設</td><td>關閉</td><td>開啟</td><td>關閉</td></tr>
+      <tr><td>虛擬 IP</td><td>不能跟介面 IP 一樣</td><td>可以直接用某台的實體 IP</td><td>不能跟介面 IP 一樣</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>動手實作</h2>
+  <p>PC1 在 10.1.10.0/24，閘道是 <b>10.1.10.1</b>，目前就是 R1 的實體 IP。之前的管理員多放了一台 R2（10.1.10.3），各自有一條線接 ISP，但還沒設定任何備援。上方的「持續 ping」會一直從 PC1 ping 8.8.8.8，每格 1 秒，<b>時間加速 5 倍</b>。</p>
+
+  <div class="tool">
+    <div class="fig"><svg id="net" viewBox="0 0 780 440" role="img" aria-label="拓樸：上方 ISP，R1 在左、R2 在右，兩台都接 ISP 和下方的交換器 SW1，PC1 接 SW1"></svg></div>
+    <div class="mon">
+      <div class="hd"><b>PC1 → 8.8.8.8 持續 ping</b><span id="monNow"></span><span class="hist">時鐘 ×5 · 每格 1 秒，最近 60 秒</span></div>
+      <div class="strip" id="strip" aria-hidden="true"></div>
+      <div class="hist" id="monHist" aria-live="polite"></div>
+    </div>
+    <div class="phys" id="phys"></div>
+    <div class="labgrid">
+      <div>
+        <div class="dev" role="tablist" aria-label="選擇裝置" id="devs"></div>
+        <div class="term" id="term">
+          <pre id="out"></pre>
+          <form class="inl" id="cli"><span id="pr"></span><input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="輸入指令"></form>
+        </div>
+        <p class="keys" id="keys"></p>
+      </div>
+      <div class="card">
+        <div class="prog"><h3>任務</h3><span id="cnt"></span></div>
+        <div class="bar"><i id="barI"></i></div>
+        <div class="win" id="win" hidden>全部完成！不管 R1 斷電還是上網線斷掉，R2 都會自動接手；R1 修好後也會搶回 Active。電腦完全不用改設定。</div>
+        <ul class="tasks" id="tasks"></ul>
+        <div class="diag"><h4>說明</h4><div id="diagB"></div></div>
+        <button class="pbtn" id="reset">重設實驗</button>
+      </div>
+    </div>
+  </div>
+
+  <h2>常用指令整理</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>目的</th><th>指令（介面設定模式）</th></tr></thead>
+    <tbody>
+      <tr><td>加入 HSRP 群組、設定虛擬 IP</td><td><code>standby 1 ip 10.1.10.1</code></td></tr>
+      <tr><td>優先權（預設 100）</td><td><code>standby 1 priority 110</code></td></tr>
+      <tr><td>恢復後搶回 Active</td><td><code>standby 1 preempt</code></td></tr>
+      <tr><td>上行線斷了就降優先權</td><td><code>standby 1 track GigabitEthernet0/1 20</code></td></tr>
+      <tr><td>版本 2（群組號碼可到 4095、支援 IPv6）</td><td><code>standby version 2</code>（兩台要一樣）</td></tr>
+      <tr><td>檢查</td><td><code>show standby brief</code>、<code>show standby</code>；電腦端 <code>arp -a</code>、<code>tracert</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>電腦的閘道設成<b>虛擬 IP</b>；Active 用<b>虛擬 MAC</b> 回應，換手時電腦不用重新設定。</li>
+      <li>優先權高的當 Active（預設 100），一樣就比 IP。兩台的群組號碼和版本要一樣。</li>
+      <li>斷電要等 hold time（10 秒）才換手；介面 shutdown 會主動通知（Resign），幾乎馬上換。</li>
+      <li>HSRP 預設<b>不搶</b>：要 preempt，優先權高的那台回來才會拿回 Active。</li>
+      <li>track 讓上網線斷掉的那台自動降優先權；另一台要有 preempt 才會接手。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="1" data-e="HSRP 版本 1 的虛擬 MAC 是 0000.0c07.acXX，XX 是群組號碼的十六進位。群組 10 = 0x0a。"><p>1. HSRP 版本 1、群組 10 的虛擬 MAC 是？</p><button>0000.0c07.ac10</button><button>0000.0c07.ac0a</button><button>0000.5e00.010a</button></div>
+    <div class="q" data-a="2" data-e="HSRP 預設不 preempt。R1 回來後雖然優先權比較高，也只會當 Standby。"><p>2. R1（priority 110）斷電，R2（100）接手。R1 開機回來，沒有設 preempt，結果是？</p><button>R1 馬上變回 Active</button><button>兩台都是 Active</button><button>R2 繼續當 Active，R1 當 Standby</button></div>
+    <div class="q" data-a="0" data-e="hold time 預設 10 秒：Standby 要 10 秒收不到 Hello 才會接手。"><p>3. Active 路由器突然斷電，大約多久後 Standby 會接手？</p><button>10 秒</button><button>1 秒</button><button>50 秒</button></div>
+    <div class="q" data-a="1" data-e="VRRP 是 IETF 標準；HSRP 和 GLBP 都是 Cisco 專有。"><p>4. 要跟其他廠牌的路由器做閘道備援，應該用？</p><button>HSRP</button><button>VRRP</button><button>GLBP</button></div>
+    <div class="q" data-a="2" data-e="GLBP 的 AVG 回 ARP 時輪流給不同的虛擬 MAC，讓多台路由器同時轉送。"><p>5. 哪一種 FHRP 能讓多台路由器<b>同時</b>轉送同一個群組的流量？</p><button>HSRP</button><button>VRRP</button><button>GLBP</button></div>
+  </div>
+</main>
+<script src="../assets/ios.js"></script>
+<script>
+(()=>{
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clone=o=>JSON.parse(JSON.stringify(o));
+const NS='http://www.w3.org/2000/svg';
+function el(t,a,txt){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e}
+const ip2n=s=>{const p=String(s).split('.');if(p.length!==4)return null;let n=0;for(const x of p){if(!/^\d{1,3}$/.test(x)||+x>255)return null;n=n*256+(+x)}return n>>>0};
+const mask2len=m=>{const n=ip2n(m);if(n===null)return -1;let c=0,seen0=false;for(let i=31;i>=0;i--){if(n&(1<<i)){if(seen0)return -1;c++}else seen0=true}return c};
+const sameNet=(a,b,m)=>{const x=ip2n(a),y=ip2n(b),z=ip2n(m);return x!==null&&y!==null&&z!==null&&((x&z)>>>0)===((y&z)>>>0)};
+
+/* ---------- 拓樸 ---------- */
+const RT=['R1','R2'];
+const GW='10.1.10.1',PCIP='10.1.10.11',PCMAC='0050.7966.6811';
+const RMAC={R1:'a0b1.c2d3.0100',R2:'a0b1.c2d3.0200'};
+const ISP={R1:'203.0.113.1',R2:'198.51.100.1'};
+const IFS=['g0/0','g0/1'];
+const pName=k=>'GigabitEthernet'+k.slice(1);
+const sh=k=>'Gi'+k.slice(1);
+const KEY='ccna-l13-hsrp-v1';
+const freshR=id=>({hn:id,sbv:1,ifs:{'g0/0':{ip:id==='R1'?'10.1.10.1':'10.1.10.3',mask:'255.255.255.0',shut:false,desc:'LAN',sb:{}},'g0/1':{ip:id==='R1'?'203.0.113.2':'198.51.100.2',mask:'255.255.255.252',shut:false,desc:'ISP',sb:{}}},dr:ISP[id]});
+const fresh=()=>{const c={R1:freshR('R1'),R2:freshR('R2')};return{cfg:c,start:clone(c),pwr:{R1:true,R2:true},cut:{},done:{},outs:[],last:null}};
+const load=()=>{try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.cfg&&j.cfg.R2)return j}catch(e){}return null};
+let S=load()||fresh();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const CF=id=>S.cfg[id],IF=(id,k)=>S.cfg[id].ifs[k];
+const last=(title,ok,why)=>{S.last={title,ok,why}};
+const LOG={};const logTo=(id,t)=>LOG[id]&&LOG[id](t);
+
+/* ---------- 狀態 ---------- */
+let LOSTAT=-99,T=0,BOOT={R1:-1,R2:-1},HS={},GG={},MON=[],OUT=null,LASTEV=null,DUP={},PRE={};
+const alive=r=>S.pwr[r]&&T>=BOOT[r];
+const lanUp=r=>alive(r)&&!IF(r,'g0/0').shut&&!!IF(r,'g0/0').ip;
+const wanUp=r=>alive(r)&&!IF(r,'g0/1').shut&&!S.cut[r];
+const ifLine=(r,k)=>k==='g0/0'?lanUp(r):wanUp(r);
+const vmac=(v,g)=>v==2?'0000.0c9f.f'+g.toString(16).padStart(3,'0'):'0000.0c07.ac'+g.toString(16).padStart(2,'0');
+const sbOf=r=>IF(r,'g0/0').sb;
+const effPrio=(r,g)=>{const s=sbOf(r)[g];let p=s.prio;for(const [k,d] of Object.entries(s.track||{}))if(!ifLine(r,k))p-=d;return Math.max(0,p)};
+const hsrpAny=()=>RT.some(r=>Object.keys(sbOf(r)).length);
+const ev=c=>{LASTEV={cause:c,at:T}};
+const HLOG=(r,g,a,b)=>logTo(r,`%HSRP-5-STATECHANGE: GigabitEthernet0/0 Grp ${g} state ${a} -> ${b}`);
+function better(a,b,g){const pa=effPrio(a,g),pb=effPrio(b,g);if(pa!==pb)return pa>pb;return ip2n(IF(a,'g0/0').ip)>ip2n(IF(b,'g0/0').ip)}
+function hsrpTick(init){
+ const keys=new Set(Object.keys(GG));
+ for(const r of RT)if(lanUp(r))for(const g in sbOf(r))if(sbOf(r)[g].ip)keys.add(CF(r).sbv+'|'+g);
+ for(const key of keys){
+  const [v,gs]=key.split('|'),g=+gs,G=GG[key]||(GG[key]={gone:0});
+  const parts=RT.filter(r=>lanUp(r)&&String(CF(r).sbv)===v&&sbOf(r)[g]&&sbOf(r)[g].ip);
+  for(const r of RT){const h=HS[r+'|'+key];if(!h||parts.includes(r))continue;
+   if(h.st==='Active')G.gone=T+(alive(r)?0:10);
+   if(alive(r)&&!init)HLOG(r,g,h.st,'Init');
+   delete HS[r+'|'+key]}
+  let act=parts.find(r=>HS[r+'|'+key]&&HS[r+'|'+key].st==='Active');
+  for(const r of parts)if(!HS[r+'|'+key]){HS[r+'|'+key]={st:'Listen',until:T+(init?0:act?3:10)};if(!init)HLOG(r,g,'Init','Listen')}
+  const H=r=>HS[r+'|'+key],set=(r,st,until)=>{const h=H(r);if(h.st!==st&&!init)HLOG(r,g,h.st,st);h.st=st;h.until=until||0};
+  if(!act){
+   const el=parts.filter(r=>init||(H(r).st==='Standby'?T>=G.gone:T>=H(r).until));
+   if(el.length){const best=el.reduce((a,b)=>better(b,a,g)?b:a);set(best,'Active');act=best;
+    for(const r of el)if(r!==best)set(r,'Standby');
+    if(!init)onActive(best,g)}
+  }else{
+   if(T%3===0||init)for(const r of parts){if(r===act)continue;const h=H(r);
+    if(h.st!=='Active'&&sbOf(r)[g].pre&&effPrio(r,g)>effPrio(act,g)){set(r,'Active');set(act,'Speak',T+3);if(!init)onCoup(r,act,g);act=r;break}}
+   for(const r of parts){if(r===act)continue;const h=H(r);
+    if(h.st==='Listen'&&T>=h.until)set(r,'Speak',T+3);
+    else if(h.st==='Speak'&&T>=h.until)set(r,'Standby')}
+  }
+  if(!parts.length&&!RT.some(r=>HS[r+'|'+key]))delete GG[key];
+ }
+}
+const actOf=(r,g)=>{const h=HS[r+'|'+CF(r).sbv+'|'+g];return h?h.st:'Init'};
+function actives(){const L=[];for(const [k,h] of Object.entries(HS))if(h.st==='Active'){const [r,v,g]=k.split('|');const s=sbOf(r)[+g];if(s)L.push({r,v:+v,g:+g,ip:s.ip,mac:vmac(+v,+g)})}return L}
+function onActive(r,g){
+ if(r==='R2'&&LASTEV&&LASTEV.cause==='R1-off')last('R2 接手',true,`R2 等了 hold time（10 秒）都沒收到 R1 的 Hello，確定 R1 不在了，從 Standby 變成 Active，開始用虛擬 MAC ${vmac(CF(r).sbv,g)} 回應 ${sbOf(r)[g].ip}。PC1 完全沒改設定，看上方持續 ping 斷了幾秒。`);
+}
+function onCoup(r,old,g){
+ if(r==='R1'&&S.done.failover){S.done.preempt=1;if(T-LOSTAT>20)last('R1 搶回 Active',true,`R1 開機後加入群組，它的優先權 ${effPrio('R1',g)} 比 R2 的 ${effPrio('R2',g)} 高，又設了 preempt，所以送出 Coup 把 Active 搶回來。R2 退回 Standby。`)}
+ else if(r==='R2'&&!ifLine('R1','g0/1'))last('track 生效：R2 接手',true,`R1 的 Gi0/1 斷了，track 把 R1 的優先權降到 ${effPrio('R1',g)}，比 R2 的 ${effPrio('R2',g)} 低；R2 有 preempt，就把 Active 搶過來。封包改走 R2 出去。`);
+}
+/* 誰回應閘道 IP 的 ARP */
+function owners(ip){const o=[];for(const r of RT)if(lanUp(r)&&IF(r,'g0/0').ip===ip)o.push({r,mac:RMAC[r],real:true});for(const a of actives())if(a.ip===ip&&lanUp(a.r))o.push({r:a.r,mac:a.mac,g:a.g});return o}
+function dupCheck(){
+ const ips=new Set([GW,...RT.map(r=>IF(r,'g0/0').ip),...actives().map(a=>a.ip)]);
+ const now={};
+ for(const ip of ips){const o=owners(ip);if(o.length<2)continue;const k=ip+'|'+o.map(x=>x.mac).sort().join(',');now[k]=1;
+  if(!DUP[k])for(const x of o){const y=o.find(z=>z.mac!==x.mac);logTo(x.r,`%IP-4-DUPADDR: Duplicate address ${ip} on GigabitEthernet0/0, sourced by ${y.mac}`)}}
+ DUP=now}
+function pcPath(){const o=owners(GW);if(!o.length)return{ok:false,why:'noarp'};const w=o.length>1?o[T%o.length]:o[0];return{ok:wanUp(w.r),via:w,conflict:o.length>1,why:wanUp(w.r)?'':'nowan'}}
+
+/* ---------- 時鐘 ---------- */
+function tick(){
+ T++;
+ for(const r of RT)if(S.pwr[r]&&BOOT[r]===T){logTo(r,'');logTo(r,'Press RETURN to get started!');logTo(r,'');for(const k of IFS)if(!IF(r,k).shut&&(k==='g0/0'||!S.cut[r])){logTo(r,`%LINK-3-UPDOWN: Interface ${pName(k)}, changed state to up`);logTo(r,`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(k)}, changed state to up`)}afterBoot(r)}
+ hsrpTick();dupCheck();
+ const p=pcPath();MON.push(p.ok);if(MON.length>60)MON.shift();
+ if(!p.ok){if(!OUT)OUT={start:T,cause:LASTEV&&T-LASTEV.at<=3?LASTEV.cause:'other'};
+  if(!hsrpAny()&&!S.pwr.R1&&S.pwr.R2&&T-OUT.start>=2&&!S.done.fail1){S.done.fail1=1;last('PC1 上不了網',false,'R1 關機了，PC1 的閘道 10.1.10.1 沒有人回應。R2 明明開著、也有自己的上網線，可是 PC1 只認得 10.1.10.1，根本不會把封包交給 R2（10.1.10.3）。這就是需要 FHRP 的原因。把 R1 開回來，準備設定 HSRP。')}}
+ else if(OUT){const sec=T-OUT.start;S.outs.push({cause:OUT.cause,sec,via:p.via.r,hsrp:hsrpAny()});
+  if(OUT.cause==='R1-off'&&p.via.r==='R2'&&hsrpAny()&&!p.via.real){S.done.failover=1}
+  OUT=null}
+ if(p.ok&&S.cut.R1&&alive('R1')&&p.via.r==='R2'&&!p.via.real&&Object.values(sbOf('R1')).some(s=>s.track&&s.track['g0/1']))S.done.track=1;
+ draw();drawMon();renderTasks();if(T%5===0)save();
+}
+function afterBoot(r){
+ const lostCfg=PRE[r]&&JSON.stringify(PRE[r])!==JSON.stringify(CF(r));
+if(r==='R1'&&lostCfg)LOSTAT=T;
+ if(r==='R1'&&lostCfg)last('R1 開機了，但設定不見了！',false,`R1 重開機時載入的是 startup-config，關機前沒有存檔（copy running-config startup-config），剛剛的設定全部不見了${IF('R1','g0/0').ip===GW&&actives().some(a=>a.ip===GW)?`。更糟的是 Gi0/0 回到 10.1.10.1，跟 R2 正在用的虛擬 IP 衝突（看 R1、R2 的 %IP-4-DUPADDR log），PC1 的 ARP 會忽左忽右`:''}。重新設定 R1，這次記得存檔。`);
+ else if(r==='R1'&&hsrpAny()&&Object.keys(sbOf('R1')).length){const g=+Object.keys(sbOf('R1'))[0];if(!sbOf('R1')[g].pre)last('R1 開機回來了',false,`R1 回到群組，但 HSRP 預設不搶：沒有設 standby ${g} preempt，所以 R1 就算優先權比較高，也只會當 Standby。這樣不一定是壞事（少一次切換），但這個實驗要讓 R1 回到 Active：在 R1 加上 standby ${g} preempt。`);else last('R1 開機回來了',true,'R1 正在加入 HSRP 群組（Listen → Speak），等一下看它會不會搶回 Active。')}
+ PRE[r]=null;
+}
+
+/* ---------- 實體操作 ---------- */
+function power(r){
+ if(S.pwr[r]){S.pwr[r]=false;PRE[r]=clone(CF(r));ev(r+'-off');
+  for(const o of RT)if(o!==r&&alive(o)){/* 交換器那端 */}
+  BUF[r].push('');CT[r].mode='user';CT[r].cur=null;CT[r].ask=null;
+  const hs=hsrpAny();
+  if(r==='R1')last('R1 關機',true,hs?(actOf('R1',+Object.keys(sbOf('R1'))[0]||0)==='Active'?'R1 突然斷電，沒有機會通知 R2。R2 要等 hold time 10 秒收不到 Hello，才會接手。看上方持續 ping 斷多久。（如果剛剛沒存檔，R1 開機後設定會不見！）':'R1 關機了。'):'R1 關機了。看上方的持續 ping，再看 R2 有沒有幫忙。');
+  else last('R2 關機',true,'R2 關機了。');
+ }else{S.pwr[r]=true;BOOT[r]=T+8;S.cfg[r]=clone(S.start[r]);BUF[r]=[];
+  ['System Bootstrap, Version 15.4(3r)M1, RELEASE SOFTWARE (fc1)','Copyright (c) 2014 by cisco Systems, Inc.','','Initializing memory for ECC','c2900 platform with 524288 Kbytes of main memory','','Readonly ROMMON initialized','program load complete, entry point: 0x80803000, size: 0x1b340','','Self decompressing the image : ################################ [OK]','','Loading startup-config ...'].forEach(l=>BUF[r].push(l));
+  ev(r+'-on');last(`${r} 開機中`,true,`${r} 開機需要一點時間（約 8 秒）。開機後會載入 startup-config。`)}
+ refresh();
+}
+function cutWan(r){
+ const was=!!S.cut[r];S.cut[r]=!was;ev(was?r+'-wanup':r+'-wandown');
+ if(alive(r)&&!IF(r,'g0/1').shut){const s=was?'up':'down';logTo(r,`%LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to ${s}`);logTo(r,`%LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to ${s}`)}
+ hsrpTick();
+ if(!was&&r==='R1'){const g=Object.keys(sbOf('R1'))[0];const isAct=g!==undefined&&actOf('R1',+g)==='Active';
+  if(g===undefined)last('拔掉 R1 的上網線',false,'R1 是 PC1 唯一的閘道，它出不去，PC1 也就上不了網。');
+  else{const tr=sbOf('R1')[g].track&&sbOf('R1')[g].track['g0/1'];
+   if(!isAct)last('拔掉 R1 的上網線',true,'R1 現在不是 Active，流量本來就走 R2，沒有影響。');
+   else if(!tr)last('拔掉 R1 的上網線',false,`R1 的 Gi0/0 還好好的，Hello 照常送，所以 R1 還是 Active，R2 不會接手。可是 R1 已經出不去了：PC1 的封包送到 R1 就被丟掉（ping 會看到 Reply from 10.1.10.2: Destination host unreachable）。HSRP 只看 LAN 這一邊！解法：在 R1 設 standby ${g} track GigabitEthernet0/1 20，讓上網線斷掉時優先權自動降 20，並且 R2 也要有 standby ${g} preempt 才會接手。`);
+   else if(!sbOf('R2')[g]||!sbOf('R2')[g].pre)last('拔掉 R1 的上網線',false,`track 生效了：R1 的優先權降到 ${effPrio('R1',+g)}，比 R2 的 ${sbOf('R2')[g]?effPrio('R2',+g):'—'} 低。可是 R2 沒有設 preempt，不會主動搶 Active，所以 R1 還是 Active，封包還是被丟掉。在 R2 加上 standby ${g} preempt。`);
+   else last('拔掉 R1 的上網線',true,'track 會把 R1 的優先權降下來，R2 有 preempt，幾秒內就會搶過 Active。看持續 ping。')}}
+ else if(was)last(`接回 ${r} 的上網線`,true,`${r} 的 Gi0/1 恢復了。${r==='R1'&&Object.keys(sbOf('R1')).length?'R1 的優先權回到原本的值，如果有 preempt，它會搶回 Active。':''}`);
+ else last(`拔掉 ${r} 的上網線`,true,`${r} 出不去了。`);
+ refresh();
+}
+function renderPhys(){
+ $('#phys').innerHTML='<b>實體操作</b>'+RT.map(r=>`<button data-p="${r}" aria-pressed="${!S.pwr[r]}">${S.pwr[r]?'關掉':'打開'} ${r} 電源</button>`).join('')+RT.map(r=>`<button data-w="${r}" aria-pressed="${!!S.cut[r]}">${S.cut[r]?'接回':'拔掉'} ${r} 上網線</button>`).join('');
+ $$('#phys [data-p]').forEach(b=>b.onclick=()=>power(b.dataset.p));$$('#phys [data-w]').forEach(b=>b.onclick=()=>cutWan(b.dataset.w));
+}
+
+/* ---------- show 輸出 ---------- */
+function showBrief(r,o){
+ o('                     P indicates configured to preempt.');o('                     |');
+ o('Interface   Grp  Pri P State   Active          Standby         Virtual IP');
+ for(const g of Object.keys(sbOf(r)).map(Number).sort((a,b)=>a-b)){const s=sbOf(r)[g],st=lanUp(r)?actOf(r,g):'Init';
+  const key=CF(r).sbv+'|'+g,oth=RT.find(x=>x!==r&&HS[x+'|'+key]);const os=oth&&HS[oth+'|'+key].st;
+  const act=st==='Active'?'local':os==='Active'?IF(oth,'g0/0').ip:'unknown',stb=st==='Standby'?'local':os==='Standby'?IF(oth,'g0/0').ip:'unknown';
+  o(`${'Gi0/0'.padEnd(12)}${String(g).padEnd(5)}${String(effPrio(r,g)).padEnd(4)}${s.pre?'P':' '} ${st.padEnd(8)}${act.padEnd(16)}${stb.padEnd(16)}${s.ip||'unknown'}`)}
+ o('')}
+function showStandby(r,o){
+ for(const g of Object.keys(sbOf(r)).map(Number).sort((a,b)=>a-b)){const s=sbOf(r)[g],st=lanUp(r)?actOf(r,g):'Init',v=CF(r).sbv,key=v+'|'+g;
+  const oth=RT.find(x=>x!==r&&HS[x+'|'+key]),os=oth&&HS[oth+'|'+key].st;
+  o(`GigabitEthernet0/0 - Group ${g}${v==2?' (version 2)':''}`);o(`  State is ${st}`);o(`  Virtual IP address is ${s.ip||'unknown'}`);
+  const am=st==='Active'||os==='Active'?vmac(v,g):'unknown';
+  o(`  Active virtual MAC address is ${am}${st==='Active'?' (MAC In Use)':''}`);o(`    Local virtual MAC address is ${vmac(v,g)} (v${v} default)`);
+  o('  Hello time 3 sec, hold time 10 sec');o('    Next hello sent in 1.872 secs');
+  o(`  Preemption ${s.pre?'enabled':'disabled'}`);
+  o(`  Active router is ${st==='Active'?'local':os==='Active'?`${IF(oth,'g0/0').ip}, priority ${effPrio(oth,g)} (expires in 8.416 sec)`:'unknown'}`);
+  o(`  Standby router is ${st==='Standby'?'local':os==='Standby'?`${IF(oth,'g0/0').ip}, priority ${effPrio(oth,g)} (expires in 9.120 sec)`:'unknown'}`);
+  o(`  Priority ${effPrio(r,g)} (configured ${s.prio})`);
+  for(const [k,d] of Object.entries(s.track||{}))o(`    Track interface ${pName(k)} state ${ifLine(r,k)?'Up':'Down'} decrement ${d}`);
+  o(`  Group name is "hsrp-Gi0/0-${g}" (default)`);o('')}
+}
+function briefDiag(r){
+ const gs=Object.keys(sbOf(r)).map(Number);if(!gs.length)return `${r} 還沒有設定任何 HSRP 群組。`;
+ const g=gs[0],me=actOf(r,g),o=r==='R1'?'R2':'R1',og=Object.keys(sbOf(o)).map(Number);
+ if(og.length&&og[0]!==g)return `${r} 是群組 ${g}，${o} 卻是群組 ${og[0]}：號碼不一樣就是兩個不同的群組，彼此看不到，兩台都會變成 Active，搶同一個虛擬 IP（看 %IP-4-DUPADDR）。兩台的群組號碼要一樣。`;
+ if(og.length&&CF(r).sbv!==CF(o).sbv)return `${r} 是 HSRP 版本 ${CF(r).sbv}，${o} 是版本 ${CF(o).sbv}：版本不同，Hello 格式不一樣，彼此看不到，兩台都會變成 Active。`;
+ const oth=actOf(o,g);
+ if(me==='Active'&&oth==='Standby'){if(r==='R1'||actOf('R1',g)==='Active')S.done.brief=1;return `${r} 是 Active（負責轉送），${o} 是 Standby（隨時準備接手）。State 欄位前面的 P 代表有設 preempt。${r==='R2'&&S.pwr.R1?'不過這次是 R2 當 Active：可能是 R2 先設好，或 R1 沒有 preempt。':''}`}
+ if(me==='Standby'&&oth==='Active'){if(o==='R1')S.done.brief=1;return `${r} 是 Standby，${o} 是 Active。Active 欄位顯示的是對方的實體 IP。`}
+ if(me==='Listen'||me==='Speak')return `${r} 正在加入群組（${me}）：剛設定或剛開機，要等幾秒聽 Hello、選出 Active / Standby。`;
+ if(me==='Active'&&(oth==='Init'||!og.length))return `${r} 是 Active，但沒有 Standby：${o} ${S.pwr[o]?'還沒設定 HSRP':'關機了'}。現在只有一台，還沒有備援。`;
+ return `${r} 的狀態是 ${me}。`;
+}
+function runText(r,c){
+ const L=['!','version 15.4','service timestamps log datetime msec','!',`hostname ${c.hn}`,'!'];
+ for(const k of IFS){const x=c.ifs[k];L.push(`interface ${pName(k)}`);if(x.desc)L.push(` description ${x.desc}`);L.push(x.ip?` ip address ${x.ip} ${x.mask}`:' no ip address');
+  if(k==='g0/0'&&c.sbv==2&&Object.keys(x.sb).length)L.push(' standby version 2');
+  for(const g of Object.keys(x.sb).map(Number).sort((a,b)=>a-b)){const s=x.sb[g];if(s.ip)L.push(` standby ${g} ip ${s.ip}`);if(s.prio!==100)L.push(` standby ${g} priority ${s.prio}`);if(s.pre)L.push(` standby ${g} preempt`);for(const [t,d] of Object.entries(s.track||{}))L.push(` standby ${g} track ${pName(t)} ${d}`)}
+  if(x.shut)L.push(' shutdown');L.push(' duplex auto',' speed auto','!')}
+ L.push('ip forward-protocol nd','!',`ip route 0.0.0.0 0.0.0.0 ${c.dr}`,'!','line con 0','line vty 0 4',' login','!','end');
+ return L.join('\n')}
+
+/* ---------- 路由器指令 ---------- */
+const C=[];const add=(m,p,f)=>C.push({m:m.split(','),p,f});
+const DESC={'enable':'進入特權模式','disable':'回到使用者模式','exit':'離開 / 回到上一層','end':'回到特權模式','configure':'進入設定模式','configure terminal':'從終端機設定','ping':'測試連線',
+ 'show':'顯示資訊','show running-config':'目前執行中的設定','show startup-config':'NVRAM 裡的開機設定','show standby':'HSRP 詳細狀態','show standby brief':'HSRP 一行摘要','show ip':'IP 資訊','show ip interface':'介面 IP','show ip interface brief':'介面 IP 與狀態摘要','show ip route':'路由表',
+ 'copy':'複製檔案','copy running-config':'目前的設定','startup-config':'開機設定（NVRAM）','write':'寫入 NVRAM','write memory':'寫入 NVRAM',
+ 'standby':'HSRP 設定','ip':'IP 設定','priority':'優先權（預設 100）','preempt':'優先權高時搶回 Active','track':'追蹤介面，down 時降低優先權','version':'HSRP 版本','standby version':'HSRP 版本（兩台要一樣）',
+ 'ip address':'設定介面 IP','interface':'選擇介面','shutdown':'關閉介面','hostname':'設定主機名稱','description':'介面描述','no':'取消某項設定','do':'在設定模式執行特權指令'};
+const ARGD={'standby <0-255>':'群組號碼（兩台要一樣）','standby <0-255> ip A.B.C.D':'虛擬 IP（電腦的閘道）','standby <0-255> priority <0-255>':'越大越優先，預設 100','standby <0-255> track INTF':'要追蹤的介面，例如 g0/1','standby <0-255> track INTF <1-255>':'介面 down 時減掉的優先權','ip address A.B.C.D':'IP 位址','ip address A.B.C.D A.B.C.D':'子網路遮罩','ping A.B.C.D':'目的 IP'};
+function ifKey(w){const m=String(w).toLowerCase().match(/^([a-z]+)(\d+)\/(\d+)$/);if(!m||m[2]!=='0'||!'gigabitethernet'.startsWith(m[1])||+m[3]>1)return null;return 'g0/'+m[3]}
+const P=IOSParser({C,DESC,ARGD,ARG:{INTF:{ok:w=>!!ifKey(w),d:'介面，例如 g0/0'}},doModes:['config','if'],ifTypes:['gigabitethernet']});
+const rp=ctx=>CF(ctx.id).hn+({user:'>',priv:'#',config:'(config)#',if:'(config-if)#'}[ctx.mode]);
+const o2=(ctx,...l)=>l.forEach(x=>ctx.out(x));
+
+add('user','enable',(a,ctx)=>{ctx.mode='priv'});
+add('priv','enable',()=>{});
+add('priv','disable',(a,ctx)=>{ctx.mode='user'});
+add('user,priv','exit',(a,ctx)=>{o2(ctx,'',`${CF(ctx.id).hn} con0 is now available`,'','Press RETURN to get started.','');ctx.mode='user'});
+add('priv','configure terminal',(a,ctx)=>{ctx.out('Enter configuration commands, one per line.  End with CNTL/Z.');ctx.mode='config'});
+add('config,if','end',(a,ctx)=>{ctx.mode='priv';o2(ctx,'',`%SYS-5-CONFIG_I: Configured from console by console`,'')});
+add('config','exit',(a,ctx)=>{ctx.mode='priv'});
+add('if','exit',(a,ctx)=>{ctx.mode='config'});
+add('config','hostname WORD',(a,ctx)=>{CF(ctx.id).hn=a[0]});
+add('config,if','interface INTF',(a,ctx)=>{ctx.cur=ifKey(a[0]);ctx.mode='if'});
+
+add('user,priv','show standby',(a,ctx)=>{showStandby(ctx.id,ctx.out);last(`${ctx.id} show standby`,actOf(ctx.id,+Object.keys(sbOf(ctx.id))[0])!=='Init',briefDiag(ctx.id))});
+add('user,priv','show standby brief',(a,ctx)=>{showBrief(ctx.id,ctx.out);const d=briefDiag(ctx.id);last(`${ctx.id} show standby brief`,!!S.done.brief,d)});
+add('user,priv','show ip interface brief',(a,ctx)=>{const r=ctx.id;o2(ctx,'Interface                  IP-Address      OK? Method Status                Protocol');
+ for(const k of IFS){const x=IF(r,k),st=x.shut?'administratively down':ifLine(r,k)?'up':'down';ctx.out(`${pName(k).padEnd(27)}${(x.ip||'unassigned').padEnd(16)}YES ${'manual'.padEnd(7)}${st.padEnd(22)}${ifLine(r,k)?'up':'down'}`)}ctx.out('')});
+add('user,priv','show ip route',(a,ctx)=>{const r=ctx.id,c=CF(r);
+ o2(ctx,'Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP','       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area','       * - candidate default, U - per-user static route','');
+ const wu=wanUp(r)&&!!IF(r,'g0/1').ip;ctx.out(wu?`Gateway of last resort is ${c.dr} to network 0.0.0.0`:'Gateway of last resort is not set');ctx.out('');
+ if(wu)ctx.out(`S*    0.0.0.0/0 [1/0] via ${c.dr}`);
+ const net=(ip,m)=>{const n=(ip2n(ip)&ip2n(m))>>>0;return [n>>>24,(n>>16)&255,(n>>8)&255,n&255].join('.')};
+ for(const k of IFS){const x=IF(r,k);if(!x.ip||!ifLine(r,k))continue;const len=mask2len(x.mask);{const f=+x.ip.split('.')[0],q=x.ip.split('.');ctx.out(`      ${f<128?q[0]+'.0.0.0/8':f<192?q[0]+'.'+q[1]+'.0.0/16':q[0]+'.'+q[1]+'.'+q[2]+'.0/24'} is variably subnetted, 2 subnets, 2 masks`)}ctx.out(`C        ${net(x.ip,x.mask)}/${len} is directly connected, ${pName(k)}`);ctx.out(`L        ${x.ip}/32 is directly connected, ${pName(k)}`)}ctx.out('')});
+add('priv','show running-config',(a,ctx)=>{const t=runText(ctx.id,CF(ctx.id));o2(ctx,'Building configuration...','',`Current configuration : ${t.length} bytes`,t,'')});
+add('priv','show startup-config',(a,ctx)=>{const t=runText(ctx.id,S.start[ctx.id]);o2(ctx,`Using ${t.length} out of 262136 bytes`,t,'')});
+const doSave=ctx=>{o2(ctx,'Building configuration...','[OK]','');S.start[ctx.id]=clone(CF(ctx.id))};
+add('priv','copy running-config startup-config',(a,ctx)=>{ctx.ask={prompt:'Destination filename [startup-config]? ',cb:()=>doSave(ctx)}});
+add('priv','write',(a,ctx)=>doSave(ctx));add('priv','write memory',(a,ctx)=>doSave(ctx));
+add('user,priv','ping A.B.C.D',(a,ctx)=>{const r=ctx.id,d=a[0];let ok=false;
+ if(d==='8.8.8.8'||d===ISP[r])ok=wanUp(r);else if(d===PCIP)ok=lanUp(r);else if(sameNet(d,'10.1.10.0','255.255.255.0'))ok=lanUp(r)&&owners(d).length>0;
+ o2(ctx,'Type escape sequence to abort.',`Sending 5, 100-byte ICMP Echos to ${d}, timeout is 2 seconds:`,ok?'!!!!!':'.....',`Success rate is ${ok?100:0} percent (${ok?5:0}/5)${ok?', round-trip min/avg/max = 1/2/4 ms':''}`,'')});
+
+add('if','ip address A.B.C.D A.B.C.D',(a,ctx)=>{const r=ctx.id,k=ctx.cur;if(mask2len(a[1])<0){o2(ctx,'% Bad mask 0x'+(ip2n(a[1])>>>0).toString(16).toUpperCase()+' for address '+a[0]);return}
+ const old=IF(r,k).ip;IF(r,k).ip=a[0];IF(r,k).mask=a[1];ev(r+'-ip');
+ if(k==='g0/0'&&r==='R1'&&old===GW&&a[0]!==GW){const sb=Object.values(sbOf('R1')).find(s=>s.ip===GW);
+  last('R1 Gi0/0 改成 '+a[0],!!sb,sb?'實體 IP 改好了，10.1.10.1 現在是虛擬 IP。':`R1 的實體 IP 改成 ${a[0]}，10.1.10.1 空出來了，馬上用 standby 1 ip 10.1.10.1 把它變成虛擬 IP。在這之前 PC1 是斷線的（沒人回應 10.1.10.1），所以實務上這種調整要在維護時段做。`)}
+ else if(k==='g0/0'&&a[0]===GW&&actives().some(x=>x.ip===GW&&x.r!==r))last('IP 衝突',false,`10.1.10.1 正被 HSRP 當成虛擬 IP 使用，${r} 又把它設成實體 IP，會跟虛擬 IP 衝突（DUPADDR）。`)});
+add('if','no ip address',(a,ctx)=>{IF(ctx.id,ctx.cur).ip='';IF(ctx.id,ctx.cur).mask=''});
+add('if','description LINE',(a,ctx)=>{IF(ctx.id,ctx.cur).desc=a[0]});
+add('if','shutdown',(a,ctx)=>{const r=ctx.id,k=ctx.cur,x=IF(r,k);if(x.shut)return;
+ const wasAct=k==='g0/0'&&Object.keys(x.sb).some(g=>actOf(r,+g)==='Active');
+ x.shut=true;ev(r+(k==='g0/0'?'-lanshut':'-wandown'));hsrpTick();
+ o2(ctx,`%LINK-5-CHANGED: Interface ${pName(k)}, changed state to administratively down`,`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(k)}, changed state to down`);
+ if(wasAct)last(`${r} ${sh(k)} shutdown`,true,`${r} 關掉介面前會先送出 Resign 訊息（我不當 Active 了），所以 Standby 不用等 hold time，馬上接手。跟突然斷電比較看看：用「關掉 ${r} 電源」要等 10 秒。`)});
+add('if','no shutdown',(a,ctx)=>{const r=ctx.id,k=ctx.cur,x=IF(r,k);if(!x.shut)return;x.shut=false;ev(r+'-up');
+ if(ifLine(r,k))o2(ctx,`%LINK-3-UPDOWN: Interface ${pName(k)}, changed state to up`,`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(k)}, changed state to up`)});
+const needLan=(ctx)=>{if(ctx.cur!=='g0/0'){o2(ctx,'% 這個實驗的 HSRP 要設在接電腦那邊的 GigabitEthernet0/0');last('介面不對',false,'HSRP 要設在 LAN 那一側（Gi0/0），也就是電腦看得到的那個介面。Gi0/1 是接 ISP 的線。');return false}return true};
+const sbg=(r,g)=>sbOf(r)[g]||(sbOf(r)[g]={ip:'',prio:100,pre:false,track:{}});
+add('if','standby <0-255> ip A.B.C.D',(a,ctx)=>{const r=ctx.id,g=+a[0],v=a[1],x=IF(r,'g0/0');if(!needLan(ctx))return;
+ if(!x.ip){o2(ctx,'% Interface has no IP address configured','');return}
+ if(v===x.ip){o2(ctx,`% Address ${v} in group ${g} is the interface address`,'');last('虛擬 IP 不能跟介面 IP 一樣',false,`${r} 的 Gi0/0 現在就是 ${v}。HSRP 的虛擬 IP 必須是一個「沒有人用」的位址。為了讓電腦不用改閘道，先把 ${r} 的實體 IP 改成別的（例如 ip address 10.1.10.2 255.255.255.0），再把 ${v} 設成虛擬 IP。`);return}
+ if(!sameNet(v,x.ip,x.mask)){o2(ctx,`% Address ${v} in group ${g} is not in the interface subnet`,'');return}
+ if(CF(r).sbv===1&&g>255)return;
+ const s=sbg(r,g);s.ip=v;ev(r+'-hsrp');
+ const o=r==='R1'?'R2':'R1',og=Object.keys(sbOf(o)).map(Number);
+ let why=`${r} 加入 HSRP 群組 ${g}，虛擬 IP ${v}、虛擬 MAC ${vmac(CF(r).sbv,g)}。它會先 Listen，聽聽看有沒有其他成員，再決定誰當 Active。`;
+ if(og.length&&!og.includes(g))why+=` 注意：${o} 用的是群組 ${og[0]}，號碼不一樣就是兩個不同的群組！`;
+ if(v!==GW)why+=` 注意：PC1 的閘道是 ${GW}，虛擬 IP 要設成這個，電腦才不用改設定。`;
+ last(`${r} standby ${g} ip ${v}`,v===GW&&(!og.length||og.includes(g)),why)});
+add('if','standby <0-255> priority <0-255>',(a,ctx)=>{const r=ctx.id,g=+a[0];if(!needLan(ctx))return;sbg(r,g).prio=+a[1];
+ last(`${r} standby ${g} priority ${a[1]}`,true,`${r} 的 HSRP 優先權變成 ${a[1]}（預設 100）。優先權高的當 Active；但已經有 Active 時，要有 preempt 才會去搶。`)});
+add('if','no standby <0-255> priority',(a,ctx)=>{const s=sbOf(ctx.id)[+a[0]];if(s)s.prio=100});
+add('if','standby <0-255> preempt',(a,ctx)=>{const r=ctx.id,g=+a[0];if(!needLan(ctx))return;sbg(r,g).pre=true;
+ last(`${r} standby ${g} preempt`,true,`${r} 只要優先權比現在的 Active 高，就會送 Coup 把 Active 搶過來。${r==='R2'?'R2 也開 preempt，是為了讓 track 降低 R1 的優先權時，R2 會主動接手。':''}`)});
+add('if','no standby <0-255> preempt',(a,ctx)=>{const s=sbOf(ctx.id)[+a[0]];if(s)s.pre=false});
+add('if','standby <0-255> track INTF <1-255>',(a,ctx)=>{const r=ctx.id,g=+a[0],k=ifKey(a[1]);if(!needLan(ctx))return;
+ if(k==='g0/0'){last('track',false,'追蹤自己這個 LAN 介面沒有意義：它 down 的話 HSRP 本來就停了。要追蹤的是上網的 Gi0/1。');return}
+ const s=sbg(r,g);s.track[k]=+a[2];const o=r==='R1'?'R2':'R1',os=sbOf(o)[g];
+ last(`${r} standby ${g} track ${sh(k)} ${a[2]}`,!!(os&&os.pre),`${sh(k)} 斷掉時，${r} 的優先權會減 ${a[2]}（${s.prio} → ${s.prio-a[2]}）。${os?(s.prio-a[2]<os.prio?`會低於 ${o} 的 ${os.prio}。`:`還是不低於 ${o} 的 ${os.prio}，減得不夠多！`):''}${os&&!os.pre?` 別忘了：${o} 要有 standby ${g} preempt，才會在 ${r} 優先權變低時主動接手。`:''}`)});
+add('if','standby <0-255> track INTF',(a,ctx)=>{const r=ctx.id,g=+a[0],k=ifKey(a[1]);if(!needLan(ctx)||k==='g0/0')return;sbg(r,g).track[k]=10;last(`${r} standby ${g} track ${sh(k)}`,false,`沒有指定要減多少，預設是 10：${sbg(r,g).prio} → ${sbg(r,g).prio-10}。如果另一台是 100，降到 ${sbg(r,g).prio-10} 不一定比它低，建議明確寫 decrement，例如 standby ${g} track GigabitEthernet0/1 20。`)});
+add('if','no standby <0-255> track INTF',(a,ctx)=>{const s=sbOf(ctx.id)[+a[0]];if(s)delete s.track[ifKey(a[1])]});
+add('if','no standby <0-255>',(a,ctx)=>{delete sbOf(ctx.id)[+a[0]];ev(ctx.id+'-nohsrp')});
+add('if','no standby <0-255> ip',(a,ctx)=>{const s=sbOf(ctx.id)[+a[0]];if(s)s.ip=''});
+add('if','standby version <1-2>',(a,ctx)=>{if(!needLan(ctx))return;CF(ctx.id).sbv=+a[0];HS=Object.fromEntries(Object.entries(HS).filter(([k])=>!k.startsWith(ctx.id+'|')));
+ const o=ctx.id==='R1'?'R2':'R1';last(`${ctx.id} standby version ${a[0]}`,CF(o).sbv===+a[0],CF(o).sbv===+a[0]?'兩台版本一樣。':`${o} 還是版本 ${CF(o).sbv}，版本不同彼此看不到 Hello，兩台都會當 Active。兩台都要改。`)});
+
+/* ---------- PC1 ---------- */
+let PCARP=null;
+function pcExec(line){
+ const o=t=>CT.PC1.out(t),w=line.trim().split(/\s+/),c=(w[0]||'').toLowerCase();
+ if(!c)return;
+ if(c==='cls'){BUF.PC1.length=0;return}
+ if(c==='help'||c==='?'){['ipconfig            顯示 IP 設定（/all 看更多）','ping IP             測試連線','tracert IP          看封包經過哪些路由器','arp -a              看 ARP 表（閘道的 MAC）','arp -d              清除 ARP 表','cls                 清除畫面',''].forEach(o);return}
+ if(c==='ipconfig'){const all=(w[1]||'').toLowerCase()==='/all';o('');o('Windows IP Configuration');o('');o('Ethernet adapter 乙太網路:');o('');if(all)o(`   Physical Address. . . . . . . . . : ${PCMAC.replace(/\./g,'').match(/../g).join('-').toUpperCase()}`);o(`   IPv4 Address. . . . . . . . . . . : ${PCIP}`);o('   Subnet Mask . . . . . . . . . . . : 255.255.255.0');o(`   Default Gateway . . . . . . . . . : ${GW}`);o('');
+  last('PC1 ipconfig',true,'PC1 的預設閘道是 10.1.10.1。整個實驗中，電腦這邊都不用改任何設定。');return}
+ if(c==='arp'){const f=(w[1]||'').toLowerCase();if(f==='-d'){PCARP=null;o('');return}
+  if(f!=='-a'){o('用法：arp -a 或 arp -d');o('');return}
+  if(!PCARP){o('No ARP Entries Found.');o('');last('PC1 arp -a',false,'ARP 表是空的：先 ping 一下 8.8.8.8 或 10.1.10.1，電腦才會去問閘道的 MAC。');return}
+  {const ow=owners(GW);if(ow.length)PCARP={mac:ow[0].mac,r:ow[0].r}}
+  o('');o(`Interface: ${PCIP} --- 0xb`);o('  Internet Address      Physical Address      Type');o(`  ${GW.padEnd(22)}${PCARP.mac.replace(/\./g,'').match(/../g).join('-').padEnd(22)}dynamic`);o('');
+  const virt=PCARP.mac.startsWith('0000.0c');
+  last('PC1 arp -a',true,virt?`閘道 10.1.10.1 的 MAC 是 ${PCARP.mac}：這是 HSRP 的虛擬 MAC（0000.0c07.ac + 群組號碼），不是 R1 或 R2 的實體 MAC。不管哪一台當 Active，這個 MAC 都一樣，所以換手時電腦的 ARP 表根本不用更新。`:`閘道 10.1.10.1 的 MAC 是 ${PCARP.mac}，這是 ${PCARP.r} 介面的實體 MAC。R1 一壞，這個 MAC 就沒人用了。`);return}
+ if(c==='ping'||c==='tracert'){
+  const d=w.find((x,i)=>i>0&&ip2n(x)!==null);if(!d){o(`用法：${c} IP位址`);o('');return}
+  const p=pcPath(),own=owners(GW);if(own.length)PCARP={mac:p.via?p.via.mac:own[0].mac,r:own[0].r};
+  const local=sameNet(d,PCIP,'255.255.255.0');
+  let ok,unreach=null,hop1=p.via?IF(p.via.r,'g0/0').ip:null;
+  if(local){const ow=owners(d);ok=d===PCIP||ow.length>0}
+  else{ok=p.ok;if(!ok&&p.via)unreach=hop1}
+  if(c==='ping'){o('');o(`Pinging ${d} with 32 bytes of data:`);
+   for(let i=0;i<4;i++)o(ok?`Reply from ${d}: bytes=32 time=${local?1:12+i}ms TTL=${local?255:117}`:unreach?`Reply from ${unreach}: Destination host unreachable.`:'Request timed out.');
+   o('');o(`Ping statistics for ${d}:`);o(`    Packets: Sent = 4, Received = ${ok||unreach?4:0}, Lost = ${ok||unreach?0:4} (${ok||unreach?0:100}% loss),`);o('');
+   if(!local&&ok)S.done.ping1=1;
+   pingDiag(d,ok,p,local);
+  }else{o('');o(`Tracing route to ${d} over a maximum of 30 hops`);o('');
+   if(local){o(ok?`  1     1 ms     1 ms     1 ms  ${d}`:'  1     *        *        *     Request timed out.')}
+   else if(!p.via){for(let i=1;i<=3;i++)o(`  ${i}     *        *        *     Request timed out.`)}
+   else{o(`  1     1 ms     1 ms     1 ms  ${hop1}`);if(ok){o(`  2     8 ms     7 ms     8 ms  ${ISP[p.via.r]}`);o(`  3    12 ms    12 ms    11 ms  ${d}`)}else o(`  2  ${hop1}  reports: Destination host unreachable.`)}
+   o('');o('Trace complete.');o('');
+   if(!local&&p.via)last('PC1 tracert',ok,`第一跳是 ${hop1}：tracert 顯示的是實際處理封包那台路由器的<b>實體</b> IP，所以從這裡看得出現在是 ${p.via.r} 在轉送。${p.via.real?'':`雖然電腦的閘道是虛擬 IP ${GW}。`}`.replace(/<\/?b>/g,''));
+  }
+  return}
+ o(`'${w[0]}' 不是內部或外部命令、可執行的程式或批次檔。`);o('');
+}
+function pingDiag(d,ok,p,local){
+ if(local){last(`PC1 ping ${d}`,ok,ok?'同一個網段，直接通。':`${d} 沒有回應。`);return}
+ if(ok){last(`PC1 ping ${d}`,true,`封包送到閘道 ${GW}（MAC ${p.via.mac}），由 ${p.via.r} 轉送出去。${p.via.real?`現在 ${GW} 是 ${p.via.r} 的實體 IP：${p.via.r} 一壞，PC1 就斷了。`:`${GW} 是 HSRP 的虛擬 IP，現在由 Active 的 ${p.via.r} 負責。`}${p.conflict?' 不過有兩台都在回應 10.1.10.1（IP 衝突），封包會忽左忽右，很不穩定！':''}`);return}
+ if(!p.via){last(`PC1 ping ${d}`,false,hsrpAny()?'沒有任何一台回應閘道 10.1.10.1：可能 Active 剛斷電，Standby 還在等 hold time；或是 HSRP 群組還在選舉中；也可能是 R1 的實體 IP 改掉了、虛擬 IP 還沒設好。':S.pwr.R1?'沒有人回應閘道 10.1.10.1：R1 的 Gi0/0 不是 10.1.10.1 了嗎？':'R1 關機了，閘道 10.1.10.1 沒人回應。R2 雖然開著，但 PC1 根本不認識它。');return}
+ last(`PC1 ping ${d}`,false,`閘道是 ${p.via.r}，可是 ${p.via.r} 的上網線斷了，封包到了就被丟掉（Destination host unreachable 就是 ${p.via.r} 回的）。${hsrpAny()?'HSRP 只看 LAN 這一側的 Hello，不知道上網線斷了：要用 track。':''}`);
+}
+
+/* ---------- 終端機 ---------- */
+const DEVS=['R1','R2','PC1'];
+const BUF={},HIST={},CT={};let dev='R1',hi=-1;
+function initTerms(){for(const id of DEVS){BUF[id]=[];HIST[id]=[];CT[id]={id,mode:id==='PC1'?'pc':'user',cur:null,ask:null,out:t=>{for(const l of String(t).split('\n'))BUF[id].push(l)}};LOG[id]=CT[id].out}
+ for(const r of RT)o2(CT[r],'',`${r} con0 is now available`,'','Press RETURN to get started.','');
+ BUF.PC1.push('Microsoft Windows [版本 10.0.19045]','(c) Microsoft Corporation. 著作權所有，並保留一切權利。','')}
+initTerms();
+function execCtx(ctx,line){
+ if(ctx.id==='PC1'){ctx.out('C:\\>'+line);pcExec(line);return}
+ if(!S.pwr[ctx.id]){last(`${ctx.id} 沒有電`,false,`${ctx.id} 關機中，按「打開 ${ctx.id} 電源」開機。`);return}
+ if(!alive(ctx.id)){ctx.out(line);return}
+ if(ctx.ask){const a=ctx.ask;ctx.ask=null;ctx.out(a.prompt+line);a.cb(line);return}
+ const p0=rp(ctx);ctx.out(p0+line);
+ if(!line.trim())return;
+ if(/\?\s*$/.test(line)){$('#cmd').value=P.help(ctx.mode,line,ctx.out);return}
+ const r=P.exec(ctx.mode,line,p0.length,ctx.out,ctx);
+ if(r.bad!==undefined)r.caret();
+}
+
+/* ---------- 畫圖 ---------- */
+const POS={ISP:[390,45],R1:[200,165],R2:[580,165],V:[390,165],SW1:[390,285],PC1:[390,390]};
+function draw(){
+ const svg=$('#net');svg.innerHTML='';
+ const p=pcPath(),via=p.via&&p.via.r;
+ const ln=(a,b,cls)=>svg.append(el('line',{x1:POS[a][0],y1:POS[a][1],x2:POS[b][0],y2:POS[b][1],class:cls||''}));
+ if(p.ok){ln('PC1','SW1','path');ln('SW1',via,'path');ln(via,'ISP','path')}
+ ln('PC1','SW1');
+ for(const r of RT){ln(r,'SW1',S.pwr[r]?(IF(r,'g0/0').shut?'off':''):'dim');ln(r,'ISP',S.cut[r]||IF(r,'g0/1').shut?'off':S.pwr[r]?'':'dim');
+  const h=el('line',{x1:POS[r][0],y1:POS[r][1],x2:POS.ISP[0],y2:POS.ISP[1],class:'hit','data-w':r});h.append(el('title',{},(S.cut[r]?'接回 ':'拔掉 ')+r+' 上網線'));svg.append(h);
+  if(S.cut[r]){const m=[(POS[r][0]+POS.ISP[0])/2,(POS[r][1]+POS.ISP[1])/2];svg.append(el('text',{x:m[0],y:m[1]-8,'text-anchor':'middle',class:'cut'},'✂ 已拔掉'))}}
+ const box=(id,label,sub,cls,w,h)=>{const [x,y]=POS[id],g=el('g',{class:'nd '+cls+(dev===id?' sel':''),'data-n':id});g.append(el('rect',{x:x-w/2,y:y-h/2,width:w,height:h,rx:10}),el('text',{x,y:y+(sub?-4:6),'text-anchor':'middle'},label));if(sub)g.append(el('text',{x,y:y+15,'text-anchor':'middle',class:'m'},sub));svg.append(g)};
+ box('ISP','ISP / 網際網路','8.8.8.8','isp np',190,50);
+ const A=actives().filter(a=>a.ip===GW);
+ for(const r of RT){const on=S.pwr[r],ready=alive(r),gs=Object.keys(sbOf(r)).map(Number),st=gs.length&&lanUp(r)?actOf(r,gs[0]):null;
+  box(r,r+(on?ready?'':'（開機中）':'（關機）'),`G0/0 ${IF(r,'g0/0').ip||'—'}`,(on&&ready?'':'off ')+(st==='Active'?'act':''),180,54);
+  if(on&&ready&&gs.length){const g=gs[0];svg.append(el('text',{x:POS[r][0]+(r==='R1'?-45:45),y:POS[r][1]+46,'text-anchor':'middle',class:'st '+(st==='Active'||st==='Standby'?st:'other')},`HSRP ${g} · ${st} · 優先權 ${effPrio(r,g)}${sbOf(r)[g].pre?' P':''}`))}
+  else if(on&&ready&&IF(r,'g0/0').ip===GW)svg.append(el('text',{x:POS[r][0]+(r==='R1'?-45:45),y:POS[r][1]+46,'text-anchor':'middle',class:'st other'},'PC1 的閘道（實體 IP）'))}
+ if(A.length){const g=el('g',{class:'vip'});g.append(el('rect',{x:300,y:130,width:180,height:70,rx:10}),el('text',{x:390,y:157,'text-anchor':'middle'},'虛擬閘道 '+GW),el('text',{x:390,y:177,'text-anchor':'middle',class:'m'},A.map(a=>a.mac).join(' / ')));svg.append(g)}
+ box('SW1','SW1','','np',120,44);
+ box('PC1','PC1',`${PCIP} · 閘道 ${GW}`,'pc',230,50);
+ $$('#net .nd:not(.np)').forEach(g=>g.onclick=()=>selectDev(g.dataset.n));
+ $$('#net line.hit').forEach(l=>l.onclick=()=>cutWan(l.dataset.w));
+}
+function drawMon(){
+ const s=$('#strip');s.innerHTML=Array.from({length:60},(_,i)=>{const v=MON[MON.length-60+i];return `<i class="${v===undefined?'':v?'y':'n'}"></i>`}).join('');
+ const ok=MON[MON.length-1];let run=0;for(let i=MON.length-1;i>=0&&!MON[i];i--)run++;
+ const p=pcPath();
+ $('#monNow').innerHTML=ok?`<span class="chip y">通</span>經過 ${p.via?p.via.r:''}`:`<span class="chip n">不通</span>已中斷 ${run} 秒`;
+ const nm={'R1-off':'R1 斷電','R2-off':'R2 斷電','R1-wandown':'R1 上網線斷','R2-wandown':'R2 上網線斷','R1-lanshut':'R1 G0/0 shutdown','R2-lanshut':'R2 G0/0 shutdown','R1-ip':'改 R1 IP','R1-on':'R1 開機','R1-hsrp':'設定 HSRP','R2-hsrp':'設定 HSRP'};
+ const H=S.outs.slice(-4).reverse().map(o=>`${nm[o.cause]||'變更'}：中斷 ${o.sec} 秒 → 經 ${o.via}`);
+ $('#monHist').textContent=H.length?'最近：'+H.join(' · '):'';
+}
+
+/* ---------- 任務 ---------- */
+const saved=()=>RT.every(r=>runText(r,S.start[r])===runText(r,CF(r)));
+const grpR1=()=>{const g=Object.keys(sbOf('R1')).find(g=>sbOf('R1')[g].ip===GW);return g===undefined?null:+g};
+const TASKS=[
+ ['① 只有一個閘道的問題'],
+ ['PC1 ping 8.8.8.8，確認現在可以上網','切到 PC1：\nping 8.8.8.8\narp -a（看閘道的 MAC）',()=>!!S.done.ping1],
+ ['關掉 R1 電源：PC1 還能上網嗎？R2 明明開著','按「關掉 R1 電源」\n看持續 ping\n看完再按「打開 R1 電源」',()=>!!S.done.fail1],
+ ['② 設定 HSRP'],
+ ['R1：實體 IP 改成 .2，10.1.10.1 變成虛擬 IP，優先權 110、preempt','R1：\nenable\nconfigure terminal\ninterface g0/0\nip address 10.1.10.2 255.255.255.0\nstandby 1 ip 10.1.10.1\nstandby 1 priority 110\nstandby 1 preempt',()=>{const g=grpR1();return g!==null&&IF('R1','g0/0').ip!==GW&&sbOf('R1')[g].prio>100&&sbOf('R1')[g].pre}],
+ ['R2：加入同一個群組','R2：\nenable\nconfigure terminal\ninterface g0/0\nstandby 1 ip 10.1.10.1\n（R2 的實體 IP 是 10.1.10.3，不用改）',()=>{const g=grpR1();return g!==null&&sbOf('R2')[g]&&sbOf('R2')[g].ip===GW&&CF('R1').sbv===CF('R2').sbv}],
+ ['show standby brief：R1 Active、R2 Standby','R1 或 R2：\nend\nshow standby brief\n（剛設定要等幾秒選舉）',()=>!!S.done.brief],
+ ['③ 備援測試'],
+ ['關掉 R1 電源：R2 接手，PC1 只斷幾秒','先兩台都存檔！\nend\ncopy running-config startup-config\n再按「關掉 R1 電源」\n看持續 ping 斷了幾秒（hold time 10 秒）',()=>!!S.done.failover],
+ ['打開 R1 電源：R1 搶回 Active','按「打開 R1 電源」\n開機後看 R1 是不是變回 Active\n（要靠 preempt；沒存檔的話設定會不見）',()=>!!S.done.preempt],
+ ['拔掉 R1 上網線：用 track 讓 R2 接手','R1 interface g0/0：\nstandby 1 track GigabitEthernet0/1 20\nR2 interface g0/0：\nstandby 1 preempt\n再按「拔掉 R1 上網線」，看持續 ping',()=>!!S.done.track],
+ ['接回上網線，兩台都存檔','按「接回 R1 上網線」\n兩台都：\nend\ncopy running-config startup-config',()=>!S.cut.R1&&!S.cut.R2&&S.pwr.R1&&S.pwr.R2&&!!S.done.track&&saved()]
+];
+$('#tasks').innerHTML=TASKS.map(t=>t.length===1?`<li class="grp">${t[0]}</li>`:`<li class="t"><span class="chk"></span><div><div class="tt">${t[0]}</div><details><summary>提示</summary><pre>${esc(t[1])}</pre></details></div></li>`).join('');
+function renderTasks(){
+ S.done.t=S.done.t||{};
+ const real=TASKS.filter(t=>t.length>1),ok=real.map((t,i)=>{if(t[2]())S.done.t[i]=1;return !!S.done.t[i]}),n=ok.filter(Boolean).length;
+ $$('#tasks li.t').forEach((li,i)=>li.classList.toggle('ok',ok[i]));
+ $('#cnt').textContent=`${n} / ${real.length} 完成`;$('#barI').style.width=n/real.length*100+'%';
+ $('#win').hidden=n<real.length;
+ const L=S.last,h=L?`<p><span class="chip ${L.ok?'y':'n'}">${L.ok?'結果':'注意'}</span><b>${esc(L.title)}</b></p><p>${esc(L.why)}</p>`:'<p style="color:var(--mute)">結果和原因會顯示在這裡。</p>';
+ if($('#diagB').innerHTML!==h)$('#diagB').innerHTML=h;
+}
+
+/* ---------- 介面 ---------- */
+$('#devs').innerHTML=DEVS.map(id=>`<button role="tab" data-d="${id}">${id==='PC1'?'PC1 命令提示字元':id+' 主控台'}</button>`).join('');
+function curPrompt(){const c=CT[dev];if(dev==='PC1')return 'C:\\>';if(!S.pwr[dev])return '';if(!alive(dev))return '';return c.ask?c.ask.prompt:rp(c)}
+function sync(){$('#out').textContent=BUF[dev].slice(-700).join('\n')+(dev!=='PC1'&&!S.pwr[dev]?`\n（${dev} 沒有電）`:'');$('#pr').textContent=curPrompt();const t=$('#term');t.scrollTop=t.scrollHeight}
+function refresh(){save();draw();drawMon();renderPhys();renderTasks();sync()}
+function selectDev(d){
+ if(!DEVS.includes(d))return;dev=d;hi=-1;
+ $$('#devs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.d===d));
+ $('#keys').textContent=d==='PC1'?'可用指令：ipconfig、ping、tracert、arp -a、arp -d、cls · ↑↓ 歷史指令':'Tab 補完 · ↑↓ 歷史指令 · 輸入 ? 看可用指令 · 可以縮寫，例如 conf t、int g0/0、sh stand br';
+ draw();sync();$('#cmd').focus({preventScroll:true});
+}
+$$('#devs button').forEach(b=>b.onclick=()=>selectDev(b.dataset.d));
+$('#term').addEventListener('click',()=>{if(!getSelection().toString())$('#cmd').focus()});
+$('#cli').addEventListener('submit',e=>{
+ e.preventDefault();
+ const inp=$('#cmd'),v=inp.value;inp.value='';hi=-1;
+ if(v.trim())HIST[dev].push(v);
+ execCtx(CT[dev],v);refresh();
+});
+$('#cmd').addEventListener('keydown',e=>{
+ const inp=e.target,H=HIST[dev],ctx=CT[dev];
+ if(e.key==='Tab'){e.preventDefault();if(dev!=='PC1'&&!ctx.ask){const v=P.tab(ctx.mode,inp.value);if(v)inp.value=v}}
+ else if(e.key==='ArrowUp'){if(!H.length)return;e.preventDefault();hi=hi<0?H.length-1:Math.max(0,hi-1);inp.value=H[hi]}
+ else if(e.key==='ArrowDown'){if(hi<0)return;e.preventDefault();hi++;if(hi>=H.length){hi=-1;inp.value=''}else inp.value=H[hi]}
+ else if(e.ctrlKey&&(e.key==='z'||e.key==='Z')&&dev!=='PC1'&&['config','if'].includes(ctx.mode)){e.preventDefault();ctx.out(rp(ctx)+'^Z');ctx.mode='priv';ctx.out('%SYS-5-CONFIG_I: Configured from console by console');ctx.out('');refresh()}
+});
+let armed=0;
+$('#reset').onclick=()=>{
+ const b=$('#reset');
+ if(!armed){armed=1;b.textContent='再按一次確認重設';setTimeout(()=>{armed=0;b.textContent='重設實驗'},3000);return}
+ armed=0;b.textContent='重設實驗';S=fresh();HS={};GG={};MON=[];OUT=null;LASTEV=null;DUP={};PRE={};PCARP=null;BOOT={R1:-1,R2:-1};initTerms();hsrpTick(true);selectDev('R1');refresh();
+};
+let bufLen=0;
+setInterval(()=>{const n=BUF[dev].length;if(n!==bufLen){bufLen=n;sync()}},300);
+/* 載入時：關機中的路由器直接開機 */
+for(const r of RT)if(!S.pwr[r]){S.pwr[r]=true;S.cfg[r]=clone(S.start[r])}
+hsrpTick(true);
+setInterval(tick,200);
+window.__lab={exec:(d,l)=>{selectDev(d);execCtx(CT[d],l);refresh()},power,cut:cutWan,S:()=>S,T:()=>T,HS:()=>HS,path:pcPath,buf:d=>BUF[d]};
+selectDev('R1');refresh();
+})();
+</script>
+<script src="../assets/nav.js"></script>
+</body>
+</html>
