@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>實作 14：網管協定</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+.doc{max-width:1180px}
+.fig{overflow-x:auto;margin:6px 0 4px}
+.fig svg{display:block;width:100%;min-width:600px;max-width:820px;height:auto;margin:0 auto}
+.fig text{font:600 15px Figtree,"Noto Sans TC",sans-serif;fill:var(--ink)}
+.fig text.m{font:12px "JetBrains Mono",monospace;fill:var(--mute)}
+.fig text.pt{font:700 12px "JetBrains Mono",monospace;fill:var(--blue);paint-order:stroke;stroke:var(--bg);stroke-width:5px}
+.fig .nd rect{fill:var(--bg);stroke:var(--ink);stroke-width:2}
+.fig .nd.unk rect{fill:var(--panel);stroke:var(--mute);stroke-dasharray:5 4}
+.fig .nd.unk text{fill:var(--mute)}
+.fig .nd.srv rect{fill:var(--zA);stroke:var(--blue)}
+.fig line{stroke:var(--ink);stroke-width:3}
+.fig line.off{stroke:var(--red);stroke-dasharray:8 7}
+.fig line.unk{stroke:var(--mute);stroke-dasharray:6 5}
+.labgrid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:900px){.labgrid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border-radius:14px;padding:16px}
+.term{background:#0b0e13;color:#d6dde7;border-radius:12px;padding:12px 14px;font:14px/1.5 "JetBrains Mono",monospace;height:460px;overflow:auto;cursor:text}
+.term:focus-within{outline:2px solid var(--blue)}
+.term pre{margin:0;white-space:pre-wrap;word-break:break-all;font:inherit;background:none;padding:0;color:inherit}
+.inl{display:flex;align-items:baseline}
+.inl span{white-space:pre;color:#fff}
+.inl input{flex:1;min-width:0;background:none;border:0;color:#fff;font:16px "JetBrains Mono",monospace;padding:0;outline:none;caret-color:#ffb400}
+.keys{font-size:13px;color:var(--mute);margin:8px 0 0}
+.prog{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.prog h3{margin:0}
+.prog span{color:var(--mute);font-size:14px;white-space:nowrap}
+.bar{height:8px;background:var(--rule);border-radius:4px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .4s}
+.tasks{list-style:none;margin:6px 0 0;padding:0}
+.tasks .grp{font-size:13px;font-weight:800;color:var(--mute);padding:12px 0 2px;display:block}
+.tasks li.t{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--rule)}
+.chk{width:24px;height:24px;border-radius:50%;border:2px solid var(--mute);display:grid;place-items:center;margin-top:2px}
+.tasks li.ok .chk{background:var(--ok);border-color:var(--ok)}
+.tasks li.ok .chk::after{content:"";width:10px;height:6px;border:solid #fff;border-width:0 0 2.5px 2.5px;transform:translateY(-1px) rotate(-45deg)}
+.tasks li.ok .tt{color:var(--mute)}
+.tasks details summary{cursor:pointer;color:var(--blue);font-size:14px}
+.tasks details pre{background:var(--bg);border-radius:8px;padding:8px 10px;margin:6px 0 0;font:13px/1.5 "JetBrains Mono",monospace;overflow-x:auto}
+.diag{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--bg)}
+.diag h4{margin:0 0 4px;font-size:15px}
+.diag p{margin:6px 0 0;font-size:15px}
+.chip{display:inline-block;padding:1px 10px;border-radius:999px;font-size:13px;font-weight:700;color:#fff;margin-right:6px}
+.chip.y{background:var(--ok)}
+.chip.n{background:var(--red)}
+.chip.g{background:var(--mute)}
+.win{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--ok);color:#fff;font-weight:600}
+.pbtn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:600;margin-top:14px}
+.panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:10px 0 14px}
+@media(max-width:1000px){.panels{grid-template-columns:minmax(0,1fr)}}
+.pn{background:var(--panel);border-radius:12px;padding:12px 14px;min-width:0}
+.pn h4{margin:0 0 6px;font-size:15px}
+.pn .sub{font-size:13px;color:var(--mute);margin:0 0 6px}
+.map{display:grid;grid-template-columns:auto minmax(0,1fr) 24px;gap:6px 8px;align-items:center;font-size:14px}
+.map select{min-height:40px;border-radius:8px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);font:inherit;padding:0 6px;min-width:0}
+.map .ck{color:var(--ok);font-weight:800}
+.lg{font:12.5px/1.45 "JetBrains Mono",monospace;background:var(--bg);border-radius:8px;padding:8px;height:190px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+.lg .w{color:var(--mute)}
+.nms dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:0;font-size:14px}
+.nms dt{color:var(--mute)}
+.nms dd{margin:0;font-family:"JetBrains Mono",monospace;font-size:13px;word-break:break-all}
+.phys{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 0 14px}
+.phys b{font-size:14px}
+.phys button{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);font:inherit;font-weight:600}
+.phys button[aria-pressed=true]{background:var(--red);color:#fff;border-color:var(--red)}
+</style>
+</head>
+<body data-root="../" data-page="labs/mgmt.html">
+<main class="doc">
+  <p class="crumb">CCNA 情境實作 · 實作 14</p>
+  <h1>網管協定：剛接手的網路，沒有拓樸圖、時間不對、出事沒人知道</h1>
+  <p class="lead">你剛接手一家公司的網路。前任網管離職了，只留下核心交換器 CORE 的密碼。沒有拓樸圖，交換器的時間停在 1993 年，log 只存在設備自己身上，設備壞了也沒人通知。這個實作用四個「網管日常」的協定把這些問題補起來：<b>CDP / LLDP、NTP、Syslog、SNMP</b>。</p>
+
+  <div class="goal"><b>這個實作會練到</b>
+    <ul>
+      <li>CDP / LLDP：不用到現場看線，也能知道每個埠接了什麼設備、型號、IP</li>
+      <li>NTP：讓所有設備的時間一致，log 才對得起來；時區與 log 時間戳記</li>
+      <li>Syslog：把 log 集中送到伺服器；8 個嚴重等級怎麼選</li>
+      <li>SNMP：網管伺服器輪詢（GET）設備狀態、設備主動送 Trap；community、v2c 與 v3</li>
+    </ul>
+  </div>
+
+  <h2>四個協定在做什麼</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>協定</th><th>解決的問題</th><th>傳輸</th><th>重點</th></tr></thead>
+    <tbody>
+      <tr><td><b>CDP</b></td><td>旁邊接的是誰？</td><td>第 2 層，每 60 秒，保留 180 秒</td><td>Cisco 專有、預設開啟。只看得到<b>直接相連</b>的鄰居</td></tr>
+      <tr><td><b>LLDP</b>（802.1AB）</td><td>同上，但跨廠牌</td><td>第 2 層，每 30 秒，保留 120 秒</td><td>IEEE 標準；Cisco 設備<b>預設關閉</b>，要 <code>lldp run</code></td></tr>
+      <tr><td><b>NTP</b></td><td>每台設備時間不一樣</td><td>UDP 123</td><td>stratum 越小越接近原子鐘；設備開機時鐘不準</td></tr>
+      <tr><td><b>Syslog</b></td><td>log 散在各台設備、重開機就不見</td><td>UDP 514</td><td>8 個嚴重等級，數字越小越嚴重</td></tr>
+      <tr><td><b>SNMP</b></td><td>想隨時知道設備狀態、出事要通知</td><td>UDP 161（GET）、162（Trap）</td><td>Manager 輪詢 Agent；Agent 主動送 Trap；資料放在 MIB，用 OID 編號</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note">CDP / LLDP 會把型號、軟體版本、IP 告訴鄰居，對攻擊者也很有用。所以接到外部或不信任的埠，通常會關掉：<code>no cdp enable</code>、<code>no lldp transmit</code>。</div>
+
+  <h3>Syslog 的 8 個等級</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>等級</th><th>名稱</th><th>例子</th></tr></thead>
+    <tbody>
+      <tr><td>0</td><td>emergencies</td><td>系統無法使用</td></tr>
+      <tr><td>1</td><td>alerts</td><td>要馬上處理（例如溫度過高）</td></tr>
+      <tr><td>2</td><td>critical</td><td>嚴重錯誤（硬體故障）</td></tr>
+      <tr><td>3</td><td>errors</td><td><code>%LINK-3-UPDOWN</code>：介面 up / down</td></tr>
+      <tr><td>4</td><td>warnings</td><td>警告</td></tr>
+      <tr><td>5</td><td>notifications</td><td><code>%LINEPROTO-5-UPDOWN</code>、<code>%SYS-5-CONFIG_I</code></td></tr>
+      <tr><td>6</td><td>informational</td><td>一般資訊</td></tr>
+      <tr><td>7</td><td>debugging</td><td>debug 指令的輸出</td></tr>
+    </tbody>
+  </table></div>
+  <p>設定某個等級，會送出<b>那個等級和比它更嚴重（數字更小）的</b>。例如 <code>logging trap warnings</code> 會送 0～4。口訣：<b>E</b>very <b>A</b>wesome <b>C</b>isco <b>E</b>ngineer <b>W</b>ill <b>N</b>eed <b>I</b>ce-cream <b>D</b>aily。log 格式：<code>%設施-等級-助記碼: 訊息</code>，等級就在中間那個數字。</p>
+
+  <h3>SNMP 的版本</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>版本</th><th>驗證</th><th>加密</th><th>說明</th></tr></thead>
+    <tbody>
+      <tr><td>v1 / v2c</td><td>community 字串（像密碼，明碼傳送）</td><td>無</td><td>v2c 多了 GetBulk 和 Inform。ro = 唯讀、rw = 可寫：<b>rw 等於把設定權限交出去</b></td></tr>
+      <tr><td>v3</td><td>使用者帳號 + 雜湊（authPriv 等級）</td><td>有（AES）</td><td>建議使用；這個實驗為了簡單用 v2c</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>動手實作</h2>
+  <p>你只能從 CORE 的主控台下指令。下方三個面板分別是：<b>你要自己填的拓樸圖</b>、<b>Syslog 伺服器</b>（10.1.99.50）收到的 log、<b>網管伺服器（NMS）</b>（也是 10.1.99.50）的畫面。網管伺服器已經設定好，會用 community <code>NMS-RO</code> 每 5 秒輪詢 CORE 一次。</p>
+
+  <div class="tool">
+    <div class="fig"><svg id="net" viewBox="0 0 800 300" role="img" aria-label="拓樸：CORE 在中間，Gi1/0/1 到 Gi1/0/5 各接一台未知的設備，上方是 Syslog 與網管伺服器"></svg></div>
+    <div class="phys" id="phys"></div>
+    <div class="panels">
+      <div class="pn"><h4>① 拓樸圖（照 CDP / LLDP 的結果填）</h4><p class="sub">每個埠接的是哪一台？</p><div class="map" id="map"></div></div>
+      <div class="pn"><h4>② Syslog 伺服器 10.1.99.50</h4><p class="sub" id="slSub"></p><div class="lg" id="slog" aria-live="polite"></div></div>
+      <div class="pn nms"><h4>③ 網管伺服器（NMS）</h4><p class="sub">輪詢 CORE（10.1.99.2），community NMS-RO</p><dl id="nms"></dl><p class="sub" style="margin-top:8px">收到的 Trap</p><div class="lg" id="traps" style="height:90px"></div></div>
+    </div>
+    <div class="labgrid">
+      <div>
+        <div class="term" id="term">
+          <pre id="out"></pre>
+          <form class="inl" id="cli"><span id="pr"></span><input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="輸入指令"></form>
+        </div>
+        <p class="keys">Tab 補完 · ↑↓ 歷史指令 · 輸入 ? 看可用指令 · 可以縮寫，例如 sh cdp nei、sh cdp nei det、sh ntp stat、sh log</p>
+      </div>
+      <div class="card">
+        <div class="prog"><h3>任務</h3><span id="cnt"></span></div>
+        <div class="bar"><i id="barI"></i></div>
+        <div class="win" id="win" hidden>全部完成！拓樸圖畫出來了，時間準了，log 集中到伺服器，設備出事會主動通知網管。</div>
+        <ul class="tasks" id="tasks"></ul>
+        <div class="diag"><h4>說明</h4><div id="diagB"></div></div>
+        <button class="pbtn" id="reset">重設實驗</button>
+      </div>
+    </div>
+  </div>
+
+  <h2>常用指令整理</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>目的</th><th>指令</th></tr></thead>
+    <tbody>
+      <tr><td>CDP</td><td><code>show cdp neighbors</code>、<code>show cdp neighbors detail</code>、<code>cdp run</code> / <code>no cdp run</code>、介面 <code>no cdp enable</code></td></tr>
+      <tr><td>LLDP</td><td><code>lldp run</code>、<code>show lldp neighbors</code>、介面 <code>no lldp transmit</code> / <code>no lldp receive</code></td></tr>
+      <tr><td>NTP</td><td><code>ntp server 10.1.99.1</code>、<code>show ntp status</code>、<code>show ntp associations</code>、<code>show clock</code></td></tr>
+      <tr><td>時區 / log 時間</td><td><code>clock timezone TW 8</code>、<code>service timestamps log datetime msec localtime show-timezone</code></td></tr>
+      <tr><td>Syslog</td><td><code>logging host 10.1.99.50</code>、<code>logging trap warnings</code>、<code>show logging</code></td></tr>
+      <tr><td>SNMP</td><td><code>snmp-server community NMS-RO ro</code>、<code>snmp-server host 10.1.99.50 version 2c NMS-RO</code>、<code>snmp-server enable traps</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="sum"><b>重點整理</b>
+    <ul>
+      <li>CDP（Cisco、預設開）與 LLDP（標準、Cisco 預設關）只看得到直接相連的鄰居；<code>detail</code> 可以看到 IP 和版本。</li>
+      <li>NTP 讓時間一致；沒同步的時間前面有 <code>*</code>。log 預設用 UTC，要加 <code>localtime</code> 才會顯示當地時間。</li>
+      <li>Syslog 等級 0～7，數字越小越嚴重；設定一個等級會送出它和所有更嚴重的。</li>
+      <li>SNMP：GET 是 Manager 去問（UDP 161），Trap 是 Agent 主動報（UDP 162）。community 是明碼；有資安需求用 v3。</li>
+    </ul>
+  </div>
+
+  <h2>小測驗</h2>
+  <div class="quiz">
+    <div class="q" data-a="1" data-e="LLDP 是 IEEE 802.1AB 標準，跨廠牌都能用；Cisco 設備預設關閉，要 lldp run。"><p>1. 想知道一台其他廠牌的交換器接在哪個埠，應該用？</p><button>CDP</button><button>LLDP</button><button>show ip route</button></div>
+    <div class="q" data-a="2" data-e="warnings 是 4，會送出 0～4。%LINEPROTO-5 是等級 5，不會送。"><p>2. 設定 <code>logging trap warnings</code>，下面哪個訊息<b>不會</b>送到 Syslog 伺服器？</p><button>%LINK-3-UPDOWN</button><button>%SYS-2-MALLOCFAIL</button><button>%LINEPROTO-5-UPDOWN</button></div>
+    <div class="q" data-a="0" data-e="Trap 是 Agent（設備）主動送給 Manager，UDP 162；GET 是 Manager 去問，UDP 161。"><p>3. 設備介面 down 的時候主動通知網管伺服器，用的是？</p><button>SNMP Trap</button><button>SNMP GET</button><button>NTP</button></div>
+    <div class="q" data-a="1" data-e="時間前面的星號代表時間沒有同步、不可信。"><p>4. <code>show clock</code> 顯示 <code>*00:12:34.567 UTC Mon Mar 1 1993</code>，星號代表？</p><button>時區是 UTC</button><button>時間沒有同步，不可信</button><button>NTP 伺服器</button></div>
+    <div class="q" data-a="2" data-e="v1 / v2c 用明碼的 community；v3 有使用者驗證和加密。"><p>5. 哪個 SNMP 版本支援加密？</p><button>v1</button><button>v2c</button><button>v3</button></div>
+  </div>
+</main>
+<script src="../assets/ios.js"></script>
+<script>
+(()=>{
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clone=o=>JSON.parse(JSON.stringify(o));
+const NS='http://www.w3.org/2000/svg';
+function el(t,a,txt){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e}
+
+/* ---------- 拓樸（學生看不到，要用 CDP / LLDP 找出來） ---------- */
+const NB={
+ 1:{id:'R1',cdp:true,plat:'ISR4331/K9',platL:'cisco ISR4331/K9',cap:'R B S I',capL:'Router Switch IGMP',port:'Gig 0/0/1',portL:'GigabitEthernet0/0/1',ip:'10.1.99.1',ver:'Cisco IOS Software [Fuji], ISR Software (X86_64_LINUX_IOSD-UNIVERSALK9-M), Version 16.9.4, RELEASE SOFTWARE (fc2)',hold:152,desc:'路由器（上網、NTP）'},
+ 2:{id:'SW-A',cdp:true,plat:'WS-C2960X',platL:'cisco WS-C2960X-48FPD-L',cap:'S I',capL:'Switch IGMP',port:'Gig 1/0/49',portL:'GigabitEthernet1/0/49',ip:'10.1.99.11',ver:'Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.2(7)E2, RELEASE SOFTWARE (fc3)',hold:131,desc:'A 棟樓層交換器'},
+ 3:{id:'SW-B',cdp:true,plat:'WS-C2960X',platL:'cisco WS-C2960X-48FPD-L',cap:'S I',capL:'Switch IGMP',port:'Gig 1/0/49',portL:'GigabitEthernet1/0/49',ip:'10.1.99.12',ver:'Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.2(7)E2, RELEASE SOFTWARE (fc3)',hold:167,desc:'B 棟樓層交換器'},
+ 4:{id:'BLDG-C-SW',cdp:false,lldp:true,sysd:'L2 Managed Switch, firmware 7.2.1',cap:'B',port:'port 24',ip:'10.1.99.13',desc:'C 棟（其他廠牌）'},
+ 5:{id:'AP-1',cdp:true,plat:'AIR-AP2802I-T-K9',platL:'cisco AIR-AP2802I-T-K9',cap:'T B I',capL:'Trans-Bridge Source-Route-Bridge IGMP',port:'Gig 0',portL:'GigabitEthernet0',ip:'10.1.99.21',ver:'Cisco AP Software, ap3g3-k9w8 Version: 8.10.130.0',hold:143,desc:'大廳無線基地台'}};
+const PORTS=[1,2,3,4,5];
+const CHOICES=['R1','R2','SW-A','SW-B','SW-C','BLDG-C-SW','AP-1','AP-2','IP-PHONE-1'];
+const SYSLOG='10.1.99.50',NTPIP='10.1.99.1';
+const LV=['emergencies','alerts','critical','errors','warnings','notifications','informational','debugging'];
+const KEY='ccna-l14-mgmt-v1';
+const pName=n=>'GigabitEthernet1/0/'+n,sh=n=>'Gi1/0/'+n,cdpIf=n=>'Gig 1/0/'+n;
+const freshCfg=()=>{const ifs={};for(let i=1;i<=24;i++)ifs[i]={shut:false,cdp:true,ltx:true,lrx:true,desc:''};
+ return{hn:'CORE',cdp:true,lldp:false,ntp:[],tz:null,ts:'datetime msec',lhost:[],trap:6,comm:{},loc:'',sHost:[],traps:false,ifs}};
+const fresh=()=>({cfg:freshCfg(),start:freshCfg(),map:{},cut:false,done:{},sl:[],tr:[],last:null,t0:Date.now()});
+const load=()=>{try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.cfg&&j.map)return j}catch(e){}return null};
+let S=load()||fresh();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const CF=()=>S.cfg;
+const last=(title,ok,why)=>{S.last={title,ok,why}};
+
+/* ---------- 時鐘與 NTP ---------- */
+let NTPAT=null,UP0=Date.now();
+const synced=()=>NTPAT!==null&&Date.now()>=NTPAT&&CF().ntp.includes(NTPIP);
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],DAY=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+function devTime(){/* 回傳 {d: Date(以 UTC 欄位表示的設備時間), sync} */
+ if(synced())return{d:new Date(),sync:true};
+ return{d:new Date(Date.UTC(1993,2,1,0,12,34)+(Date.now()-UP0)),sync:false}}
+function local(d){const tz=CF().tz;return tz?new Date(d.getTime()+tz.h*3600000):d}
+const p2=n=>String(n).padStart(2,'0'),p3=n=>String(n).padStart(3,'0');
+function clockStr(){const t=devTime(),tz=CF().tz,d=local(t.d);return `${t.sync?'':'*'}${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}:${p2(d.getUTCSeconds())}.${p3(d.getUTCMilliseconds())} ${tz?tz.n:'UTC'} ${DAY[d.getUTCDay()]} ${MON[d.getUTCMonth()]} ${d.getUTCDate()} ${d.getUTCFullYear()}`}
+function stamp(){const c=CF(),t=devTime();
+ if(c.ts==='uptime'){const s=Math.floor((Date.now()-UP0)/1000)+754;return `${p2(Math.floor(s/3600))}:${p2(Math.floor(s/60)%60)}:${p2(s%60)}`}
+ const lt=c.ts.includes('localtime'),d=lt?local(t.d):t.d,ms=c.ts.includes('msec');
+ return `${t.sync?'':'*'}${MON[d.getUTCMonth()]} ${String(d.getUTCDate()).padStart(2,' ')} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}:${p2(d.getUTCSeconds())}${ms?'.'+p3(d.getUTCMilliseconds()):''}${c.ts.includes('show-timezone')?' '+(lt&&c.tz?c.tz.n:'UTC'):''}`}
+
+/* ---------- log：主控台 + Syslog 伺服器 + Trap ---------- */
+const BUF=[],HIST=[];let BUFLOG=[];
+function log(sev,msg){const line=`${stamp()}: ${msg}`;BUF.push(line);BUFLOG.push(line);if(BUFLOG.length>60)BUFLOG.shift();
+ const c=CF();if(c.lhost.includes(SYSLOG)&&sev<=c.trap){S.sl.push({t:line,sev,sync:devTime().sync,lt:c.ts.includes('localtime')&&!!c.tz});if(S.sl.length>40)S.sl.shift();return true}return false}
+function trap(kind,n){const c=CF();if(!c.traps)return;for(const h of c.sHost){if(h.ip!==SYSLOG)continue;
+ S.tr.push({t:new Date().toTimeString().slice(0,8),kind,n,ok:h.c==='NMS-RO',c:h.c});if(S.tr.length>20)S.tr.shift();if(h.c==='NMS-RO'&&kind==='linkDown')S.done.trap=1}}
+function linkEvent(n,up){
+ const s1=log(3,`%LINK-3-UPDOWN: Interface ${pName(n)}, changed state to ${up?'up':'down'}`);
+ const s2=log(5,`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(n)}, changed state to ${up?'up':'down'}`);
+ trap(up?'linkUp':'linkDown',n);
+ if(!up&&s1){const e=S.sl[S.sl.length-(s2?2:1)];if(e.sync)S.done.slEv=1;
+  if(CF().trap===4&&e.sync)S.done.slWarn=1}
+ return{s1,s2}}
+
+/* ---------- SNMP 輪詢 ---------- */
+let POLL={st:'wait',at:0},AUTHLOG=0;
+function poll(){const c=CF(),cm=c.comm['NMS-RO'];
+ if(cm){POLL={st:'ok',rw:cm==='rw',at:Date.now()};S.done.poll=S.done.poll||cm==='ro';return}
+ if(Object.keys(c.comm).length){POLL={st:'auth',at:Date.now()};if(Date.now()-AUTHLOG>15000){AUTHLOG=Date.now();log(3,'%SNMP-3-AUTHFAIL: Authentication failure for SNMP req from host 10.1.99.50')}return}
+ POLL={st:'none',at:Date.now()}}
+
+/* ---------- show 輸出 ---------- */
+const up=n=>!CF().ifs[n].shut&&!(n===2&&S.cut);
+function showCdp(o,detail){const c=CF();
+ if(!c.cdp){o('% CDP is not enabled');o('');return[]}
+ const L=PORTS.filter(n=>NB[n].cdp&&up(n)&&c.ifs[n].cdp);
+ if(!detail){o('Capability Codes: R - Router, T - Trans Bridge, B - Source Route Bridge');o('                  S - Switch, H - Host, I - IGMP, r - Repeater, P - Phone, ');o('                  D - Remote, C - CVTA, M - Two-port Mac Relay ');o('');
+  o('Device ID        Local Intrfce     Holdtme    Capability  Platform  Port ID');
+  for(const n of L){const x=NB[n];o(`${x.id.padEnd(17)}${cdpIf(n).padEnd(18)}${String(x.hold).padEnd(16)}${x.cap.padEnd(8)}${x.plat.slice(0,9).padEnd(10)}${x.port}`)}
+  o('');o(`Total cdp entries displayed : ${L.length}`);o('');return L}
+ for(const n of L){const x=NB[n];o('-------------------------');o(`Device ID: ${x.id}`);o('Entry address(es): ');o(`  IP address: ${x.ip}`);o(`Platform: ${x.platL},  Capabilities: ${x.capL} `);o(`Interface: ${pName(n)},  Port ID (outgoing port): ${x.portL}`);o(`Holdtime : ${x.hold} sec`);o('');o('Version :');o(x.ver);o('');o('advertisement version: 2');o('Native VLAN: 99');o('Duplex: full');o('Management address(es): ');o(`  IP address: ${x.ip}`);o('')}
+ o('');o(`Total cdp entries displayed : ${L.length}`);o('');return L}
+function showLldp(o,detail){const c=CF();if(!c.lldp){o('% LLDP is not enabled');o('');return[]}
+ const L=PORTS.filter(n=>NB[n].lldp&&up(n)&&c.ifs[n].lrx);
+ if(!detail){o('Capability codes:');o('    (R) Router, (B) Bridge, (T) Telephone, (C) DOCSIS Cable Device');o('    (W) WLAN Access Point, (P) Repeater, (S) Station, (O) Other');o('');
+  o('Device ID           Local Intf     Hold-time  Capability      Port ID');
+  for(const n of L){const x=NB[n];o(`${x.id.padEnd(20)}${sh(n).padEnd(15)}${'120'.padEnd(11)}${x.cap.padEnd(16)}${x.port}`)}
+  o('');o(`Total entries displayed: ${L.length}`);o('');return L}
+ for(const n of L){const x=NB[n];o('------------------------------------------------');o(`Local Intf: ${sh(n)}`);o('Chassis id: 00e0.4c68.0a01');o(`Port id: ${x.port}`);o('Port Description: uplink to core');o(`System Name: ${x.id}`);o('');o('System Description: ');o(x.sysd);o('');o('Time remaining: 104 seconds');o('System Capabilities: B');o('Enabled Capabilities: B');o('Management Addresses:');o(`    IP: ${x.ip}`);o('Auto Negotiation - supported, enabled');o('')}
+ o('');o(`Total entries displayed: ${L.length}`);o('');return L}
+function runText(c){const L=['!','version 16.12','no service pad'];
+ L.push(`service timestamps debug datetime msec`,`service timestamps log ${c.ts}`,'!',`hostname ${c.hn}`,'!');
+ if(c.tz)L.push(`clock timezone ${c.tz.n} ${c.tz.h} 0`,'!');
+ if(!c.cdp)L.push('no cdp run','!');
+ for(let i=1;i<=24;i++){const x=c.ifs[i];L.push(`interface ${pName(i)}`);if(x.desc)L.push(` description ${x.desc}`);if(i<=5)L.push(' switchport mode trunk');if(!x.ltx)L.push(' no lldp transmit');if(!x.lrx)L.push(' no lldp receive');if(!x.cdp)L.push(' no cdp enable');if(x.shut)L.push(' shutdown');L.push('!')}
+ L.push('interface Vlan99',' ip address 10.1.99.2 255.255.255.0','!','ip default-gateway 10.1.99.1','!');
+ if(c.trap!==6)L.push(`logging trap ${LV[c.trap]}`);for(const h of c.lhost)L.push(`logging host ${h}`);
+ for(const [k,v] of Object.entries(c.comm))L.push(`snmp-server community ${k} ${v.toUpperCase()}`);
+ if(c.loc)L.push(`snmp-server location ${c.loc}`);
+ if(c.traps)L.push('snmp-server enable traps snmp authentication linkdown linkup coldstart warmstart');
+ for(const h of c.sHost)L.push(`snmp-server host ${h.ip} version 2c ${h.c}`);
+ if(c.lldp)L.push('lldp run');L.push('!','line con 0','line vty 0 15',' login local','!');
+ for(const n of c.ntp)L.push(`ntp server ${n}`);L.push('end');return L.join('\n')}
+
+/* ---------- 指令 ---------- */
+const C=[];const add=(m,p,f)=>C.push({m:m.split(','),p,f});
+const DESC={'enable':'進入特權模式','disable':'回到使用者模式','exit':'離開 / 回到上一層','end':'回到特權模式','configure':'進入設定模式','configure terminal':'從終端機設定',
+ 'show':'顯示資訊','show running-config':'目前執行中的設定','show startup-config':'NVRAM 裡的開機設定','show cdp':'CDP 全域資訊','show cdp neighbors':'CDP 鄰居','show cdp neighbors detail':'CDP 鄰居（含 IP、版本）','show lldp':'LLDP 資訊','show lldp neighbors':'LLDP 鄰居','show lldp neighbors detail':'LLDP 鄰居詳細資訊',
+ 'show clock':'設備時間','show ntp':'NTP 資訊','show ntp status':'是否同步、stratum','show ntp associations':'NTP 伺服器狀態','show logging':'log 設定與緩衝區','show snmp':'SNMP 統計','show snmp community':'SNMP community','show interfaces':'介面資訊','show interfaces status':'每個埠的狀態',
+ 'copy':'複製檔案','copy running-config':'目前的設定','startup-config':'開機設定（NVRAM）','write':'寫入 NVRAM','write memory':'寫入 NVRAM',
+ 'cdp':'CDP 設定','cdp run':'全域開啟 CDP','cdp enable':'這個介面送 CDP','lldp':'LLDP 設定','lldp run':'全域開啟 LLDP（Cisco 預設關）','lldp transmit':'這個介面送 LLDP','lldp receive':'這個介面收 LLDP',
+ 'ntp':'NTP 設定','ntp server':'指定 NTP 伺服器','clock':'時鐘設定','clock timezone':'時區','service':'系統服務','service timestamps':'log 時間戳記格式','service timestamps log':'log 的時間戳記','datetime':'日期時間','uptime':'開機後經過的時間','msec':'顯示毫秒','localtime':'用當地時間（預設 UTC）','show-timezone':'顯示時區名稱',
+ 'logging':'log 設定','logging host':'Syslog 伺服器','logging trap':'送到 Syslog 伺服器的等級',
+ 'snmp-server':'SNMP 設定','snmp-server community':'community 字串（像密碼）','ro':'唯讀','rw':'可讀寫（危險）','snmp-server host':'Trap 送到哪裡','version':'SNMP 版本','2c':'v2c','snmp-server enable':'啟用','snmp-server enable traps':'啟用 Trap','snmp-server location':'設備位置','snmp-server contact':'聯絡人',
+ 'interface':'選擇介面','shutdown':'關閉介面','description':'介面描述','hostname':'設定主機名稱','no':'取消某項設定','do':'在設定模式執行特權指令'};
+for(let i=0;i<8;i++)DESC[LV[i]]=`等級 ${i}`;
+const ARGD={'ntp server A.B.C.D':'NTP 伺服器 IP','logging host A.B.C.D':'Syslog 伺服器 IP','clock timezone WORD':'時區名稱，例如 TW','clock timezone WORD WORD':'與 UTC 差幾小時，例如 8','snmp-server community WORD':'community 字串','snmp-server host A.B.C.D':'網管伺服器 IP','snmp-server host A.B.C.D version 2c WORD':'Trap 用的 community','logging trap <0-7>':'0～7，數字越小越嚴重'};
+function ifKey(w){const m=String(w).toLowerCase().match(/^([a-z]+)1\/0\/(\d+)$/);if(!m||!'gigabitethernet'.startsWith(m[1])||+m[2]<1||+m[2]>24)return null;return +m[2]}
+const P=IOSParser({C,DESC,ARGD,ARG:{INTF:{ok:w=>!!ifKey(w),d:'介面，例如 g1/0/1'}},doModes:['config','if'],ifTypes:['gigabitethernet']});
+const ctx={mode:'user',cur:null,ask:null,out:t=>{for(const l of String(t).split('\n'))BUF.push(l)}};
+const rp=()=>CF().hn+({user:'>',priv:'#',config:'(config)#',if:'(config-if)#'}[ctx.mode]);
+const o=t=>ctx.out(t);
+
+add('user','enable',()=>{ctx.mode='priv'});
+add('priv','enable',()=>{});
+add('priv','disable',()=>{ctx.mode='user'});
+add('user,priv','exit',()=>{o('');o(`${CF().hn} con0 is now available`);o('');o('Press RETURN to get started.');o('');ctx.mode='user'});
+add('priv','configure terminal',()=>{o('Enter configuration commands, one per line.  End with CNTL/Z.');ctx.mode='config'});
+add('config,if','end',()=>{ctx.mode='priv';log(5,'%SYS-5-CONFIG_I: Configured from console by console')});
+add('config','exit',()=>{ctx.mode='priv'});
+add('if','exit',()=>{ctx.mode='config'});
+add('config','hostname WORD',a=>{CF().hn=a[0]});
+add('config,if','interface INTF',a=>{ctx.cur=ifKey(a[0]);ctx.mode='if'});
+
+add('user,priv','show cdp',()=>{const c=CF();if(!c.cdp){o('% CDP is not enabled');o('');return}o('Global CDP information:');o('\tSending CDP packets every 60 seconds');o('\tSending a holdtime value of 180 seconds');o('\tSending CDPv2 advertisements is  enabled');o('')});
+add('user,priv','show cdp neighbors',()=>{const L=showCdp(o,false);S.done.cdp=1;
+ last('show cdp neighbors',L.length>0,CF().cdp?`看到 ${L.length} 個鄰居。Local Intrfce 是 CORE 自己的埠，Port ID 是對方的埠，Device ID 是對方的 hostname。${!L.includes(4)&&up(4)?' 注意：Gi1/0/4 明明有接東西（show interfaces status 是 connected），但 CDP 沒看到：對方可能不是 Cisco 設備，不會講 CDP。試試 LLDP。':''} 想知道 IP，用 show cdp neighbors detail。`:'CDP 被關掉了（no cdp run）。用 cdp run 打開。')});
+add('user,priv','show cdp neighbors detail',()=>{const L=showCdp(o,true);S.done.cdp=1;if(L.includes(1))S.done.cdpd=1;
+ last('show cdp neighbors detail',L.length>0,`detail 會列出每個鄰居的 IP、型號、軟體版本。${L.includes(1)?'R1 的 IP 是 10.1.99.1：R1 已經跟網際網路的 NTP 同步好了，可以拿它當 CORE 的 NTP 伺服器。':''} 這些資訊對攻擊者一樣有用，所以接到外部的埠要關掉 CDP。`)});
+add('user,priv','show lldp',()=>{if(!CF().lldp){o('% LLDP is not enabled');o('');return}o('Global LLDP Information:');o('    Status: ACTIVE');o('    LLDP advertisements are sent every 30 seconds');o('    LLDP hold time advertised is 120 seconds');o('    LLDP interface reinitialisation delay is 2 seconds');o('')});
+add('user,priv','show lldp neighbors',()=>{const L=showLldp(o,false);if(L.length)S.done.lldp=1;
+ last('show lldp neighbors',L.length>0,CF().lldp?`LLDP 找到 ${L.map(n=>NB[n].id+'（'+sh(n)+'）').join('、')||'—'}。只出現一台：其他 Cisco 設備預設沒開 LLDP，所以只有講 LLDP 的那台出現。詳細資訊用 show lldp neighbors detail。`:'Cisco 設備預設沒有開 LLDP。到設定模式輸入 lldp run，等對方送 LLDP 過來（這裡會馬上出現）。')});
+add('user,priv','show lldp neighbors detail',()=>{const L=showLldp(o,true);if(L.length)S.done.lldp=1});
+add('user,priv','show interfaces status',()=>{o('Port         Name               Status       Vlan       Duplex  Speed Type ');
+ for(let i=1;i<=24;i++){const x=CF().ifs[i],st=x.shut?'disabled':i<=5&&up(i)?'connected':'notconnect';o(`${sh(i).padEnd(13)}${(x.desc||'').slice(0,18).padEnd(19)}${st.padEnd(13)}${(i<=5?'trunk':'1').padEnd(11)}${(st==='connected'?'a-full':'  auto').padStart(6)} ${(st==='connected'?'a-1000':'  auto').padStart(6)} 10/100/1000BaseTX`)}o('');
+ last('show interfaces status',true,'Gi1/0/1～Gi1/0/5 都是 connected：都有接東西。用 CDP / LLDP 找出接的是誰。')});
+add('user,priv','show clock',()=>{o(clockStr());o('');const t=devTime();
+ last('show clock',t.sync,t.sync?`時間同步了（前面沒有 *）。${CF().tz?`顯示的是 ${CF().tz.n} 時間。`:'不過顯示的是 UTC，台灣要 +8：clock timezone TW 8。'}`:'時間前面的 * 代表沒有同步、不可信。交換器沒有電池時鐘，開機就從 1993 年 3 月 1 日開始算。log 的時間戳記也是這個時間，出事時根本對不起來。')});
+add('user,priv','show ntp status',()=>{const c=CF();if(!c.ntp.length){o('%NTP is not enabled.');o('');last('show ntp status',false,'還沒有設定 NTP 伺服器。');return}
+ if(synced()){o(`Clock is synchronized, stratum 3, reference is ${NTPIP}`);o('nominal freq is 250.0000 Hz, actual freq is 250.0000 Hz, precision is 2**10');o('ntp uptime is 1500 (1/100 of seconds), resolution is 4000');o('clock offset is 0.5012 msec, root delay is 2.34 msec');o('root dispersion is 7.89 msec, peer dispersion is 0.94 msec');o("loopfilter state is 'CTRL' (Normal Controlled Loop), drift is 0.000000000 s/s");o('system poll interval is 64, last update was 12 sec ago.');o('');
+  last('show ntp status',true,'Clock is synchronized！stratum 3：R1 是 stratum 2（它跟 stratum 1 的時間伺服器同步），CORE 再往下一層就是 3。stratum 越小越接近原子鐘，16 代表沒同步。')}
+ else{o('Clock is unsynchronized, stratum 16, no reference clock');o('nominal freq is 250.0000 Hz, actual freq is 250.0000 Hz, precision is 2**10');o('ntp uptime is 600 (1/100 of seconds), resolution is 4000');o('reference time is 00000000.00000000 (00:00:00.000 UTC Mon Jan 1 1900)');o('clock offset is 0.0000 msec, root delay is 0.00 msec');o('');
+  last('show ntp status',false,c.ntp.includes(NTPIP)?'還在同步中：NTP 要先跟伺服器交換幾次封包、確認時間穩定才會同步（真實設備要幾分鐘，這裡大約 6 秒）。等一下再看。':`設定的 NTP 伺服器 ${c.ntp.join('、')} 沒有回應。用 show cdp neighbors detail 找 R1 的 IP。`)}});
+add('user,priv','show ntp associations',()=>{const c=CF();o('');o('  address         ref clock       st   when   poll reach  delay  offset   disp');
+ for(const n of c.ntp){if(n===NTPIP&&synced())o(`*~${n.padEnd(16)}203.0.113.123    2     12     64   377  2.340   0.501  0.940`);else o(` ~${n.padEnd(16)}.INIT.          16      -     64     0  0.000   0.000 15937.`)}
+ o(' * sys.peer, # selected, + candidate, - outlyer, x falseticker, ~ configured');o('')});
+add('user,priv','show logging',()=>{const c=CF();
+ o('Syslog logging: enabled (0 messages dropped, 0 messages rate-limited, 0 flushes, 0 overruns, xml disabled, filtering disabled)');o('');
+ o(`    Console logging: level debugging, ${BUFLOG.length} messages logged, xml disabled,`);o('                     filtering disabled');o(`    Buffer logging:  level debugging, ${BUFLOG.length} messages logged, xml disabled,`);o('                    filtering disabled');o('');
+ o(`    Trap logging: level ${LV[c.trap]}, ${S.sl.length} message lines logged`);
+ for(const h of c.lhost){o(`        Logging to ${h}  (udp port 514, audit disabled,`);o('              link up),');o(`              ${h===SYSLOG?S.sl.length:0} message lines logged,`);o('              0 message lines rate-limited,');o('              0 message lines dropped-by-MD,');o('              xml disabled, sequence number disabled');o('              filtering disabled')}
+ o('');o('Log Buffer (8192 bytes):');o('');BUFLOG.forEach(o);o('');
+ last('show logging',!!c.lhost.length,`Trap logging 是送到 Syslog 伺服器的等級（現在 ${c.trap} ${LV[c.trap]}，會送 0～${c.trap}）。${c.lhost.length?'已經設定送到 '+c.lhost.join('、')+'。':'還沒有設定 logging host，log 只存在 CORE 自己的緩衝區，重開機就沒了。'}`)});
+add('user,priv','show snmp',()=>{o('Chassis: FOC2135X0ZK');if(CF().loc)o(`Location: ${CF().loc}`);o(`${S.snmpIn||0} SNMP packets input`);o(`    ${S.snmpBad||0} Bad SNMP version errors`);o(`    ${S.snmpBadC||0} Unknown community name`);o(`${S.snmpIn&&POLL.st==='ok'?S.snmpIn:0} SNMP packets output`);o('');o(`SNMP logging: ${CF().sHost.length?'enabled':'disabled'}`);for(const h of CF().sHost)o(`    Logging to ${h.ip}.162, 0/10, ${S.tr.length} sent, 0 dropped.`);o('')});
+add('user,priv','show snmp community',()=>{for(const [k,v] of Object.entries(CF().comm)){o('');o(`Community name: ${k}`);o('Community Index: '+k);o('Community SecurityName: '+k);o('storage-type: nonvolatile        active')}o('')});
+add('priv','show running-config',()=>{const t=runText(CF());o('Building configuration...');o('');o(`Current configuration : ${t.length} bytes`);t.split('\n').forEach(o);o('')});
+add('priv','show startup-config',()=>{const t=runText(S.start);o(`Using ${t.length} out of 524288 bytes`);t.split('\n').forEach(o);o('')});
+const doSave=()=>{o('Building configuration...');o('[OK]');o('');S.start=clone(CF())};
+add('priv','copy running-config startup-config',()=>{ctx.ask={prompt:'Destination filename [startup-config]? ',cb:doSave}});
+add('priv','write',doSave);add('priv','write memory',doSave);
+
+add('config','cdp run',()=>{CF().cdp=true});
+add('config','no cdp run',()=>{CF().cdp=false;last('no cdp run',false,'整台交換器都不送也不收 CDP 了。CDP 很好用，通常只在「接到外部的埠」關掉（介面 no cdp enable），不會整台關。')});
+add('config','lldp run',()=>{CF().lldp=true;last('lldp run',true,'LLDP 開了。CORE 開始每 30 秒送 LLDP，也會記錄收到的 LLDP。用 show lldp neighbors 看看。')});
+add('config','no lldp run',()=>{CF().lldp=false});
+add('if','cdp enable',()=>{CF().ifs[ctx.cur].cdp=true});
+add('if','no cdp enable',()=>{CF().ifs[ctx.cur].cdp=false;const n=ctx.cur;last(`${sh(n)} no cdp enable`,true,`${sh(n)} 不再送 CDP。適合用在接 ISP、接訪客或其他不信任設備的埠，避免洩漏設備型號和版本。${NB[n]&&NB[n].cdp?` 不過 ${sh(n)} 接的是自己的設備，關掉之後 show cdp neighbors 就看不到它了。`:''}`)});
+add('if','lldp transmit',()=>{CF().ifs[ctx.cur].ltx=true});add('if','no lldp transmit',()=>{CF().ifs[ctx.cur].ltx=false});
+add('if','lldp receive',()=>{CF().ifs[ctx.cur].lrx=true});add('if','no lldp receive',()=>{CF().ifs[ctx.cur].lrx=false});
+add('if','description LINE',a=>{CF().ifs[ctx.cur].desc=a[0]});
+add('if','shutdown',()=>{const n=ctx.cur,x=CF().ifs[n];if(x.shut)return;x.shut=true;log(5,`%LINK-5-CHANGED: Interface ${pName(n)}, changed state to administratively down`);if(n<=5&&!(n===2&&S.cut)){log(5,`%LINEPROTO-5-UPDOWN: Line protocol on Interface ${pName(n)}, changed state to down`);trap('linkDown',n)}});
+add('if','no shutdown',()=>{const n=ctx.cur,x=CF().ifs[n];if(!x.shut)return;x.shut=false;if(n<=5&&up(n))linkEvent(n,true)});
+
+add('config','ntp server A.B.C.D',a=>{const c=CF();if(!c.ntp.includes(a[0]))c.ntp.push(a[0]);
+ if(a[0]===NTPIP){if(NTPAT===null||NTPAT>Date.now()+6000)NTPAT=Date.now()+6000;last(`ntp server ${a[0]}`,true,'CORE 開始跟 R1 交換 NTP 封包（UDP 123）。要幾次交換確認時間穩定才會同步，這裡大約 6 秒（真實設備要幾分鐘）。用 show ntp status 和 show clock 確認。')}
+ else last(`ntp server ${a[0]}`,false,`${a[0]} 不是這個網路裡的 NTP 伺服器，不會有回應。R1 已經跟網際網路的時間伺服器同步了：用 show cdp neighbors detail 找 R1 的 IP。`)});
+add('config','no ntp server A.B.C.D',a=>{const c=CF();c.ntp=c.ntp.filter(x=>x!==a[0]);if(a[0]===NTPIP)NTPAT=null});
+add('config','clock timezone WORD WORD',a=>{const h=+a[1];if(!/^[+-]?\d+$/.test(a[1])||h<-23||h>23){o('% Invalid input: hours offset must be -23 to 23');o('');return}CF().tz={n:a[0],h};
+ last(`clock timezone ${a[0]} ${h}`,h===8,`${h===8?'台灣是 UTC+8，對了。':'台灣是 UTC+8（clock timezone TW 8）。'} show clock 會改用當地時間。不過 log 的時間戳記預設還是 UTC！要另外設定 service timestamps log datetime msec localtime（加 show-timezone 會把時區名稱印出來）。`)});
+add('config','no clock timezone',()=>{CF().tz=null});
+const tsCmd=(m,why)=>()=>{CF().ts=m;last(`service timestamps log ${m}`,m.includes('localtime'),why||`log 的時間戳記改成「${m}」。${m.includes('localtime')?(CF().tz?'現在 log 會用 '+CF().tz.n+' 時間。':'不過還沒設定時區，localtime 也還是 UTC。'):'沒有 localtime，log 會用 UTC。'}`)};
+add('config','service timestamps log datetime',tsCmd('datetime'));
+add('config','service timestamps log datetime msec',tsCmd('datetime msec'));
+add('config','service timestamps log datetime msec localtime',tsCmd('datetime msec localtime'));
+add('config','service timestamps log datetime msec localtime show-timezone',tsCmd('datetime msec localtime show-timezone'));
+add('config','service timestamps log datetime localtime',tsCmd('datetime localtime'));
+add('config','service timestamps log datetime localtime show-timezone',tsCmd('datetime localtime show-timezone'));
+add('config','service timestamps log uptime',tsCmd('uptime','log 改用「開機後經過的時間」。這樣很難跟其他設備對照，一般建議用 datetime。'));
+
+add('config','logging host A.B.C.D',a=>{const c=CF();if(!c.lhost.includes(a[0]))c.lhost.push(a[0]);
+ last(`logging host ${a[0]}`,a[0]===SYSLOG,a[0]===SYSLOG?`log 會送一份到 Syslog 伺服器（UDP 514）。預設等級是 informational（6），也就是 0～6 都送。任務要求只送 warnings（4）以上：logging trap warnings。`:`Syslog 伺服器是 ${SYSLOG}。`)});
+add('config','logging A.B.C.D',a=>{const c=CF();if(!c.lhost.includes(a[0]))c.lhost.push(a[0])});
+add('config','no logging host A.B.C.D',a=>{const c=CF();c.lhost=c.lhost.filter(x=>x!==a[0])});
+const setTrap=n=>{CF().trap=n;last(`logging trap ${LV[n]}`,n===4,`送到 Syslog 伺服器的等級設成 ${n} ${LV[n]}：會送 0～${n}（${LV.slice(0,n+1).join('、')}）。${n===4?'介面 down 的 %LINK-3（errors）會送，%LINEPROTO-5（notifications）不會。':n>4?'這樣比 warnings 多，伺服器上的雜訊比較多。':'這樣太少了，連 %LINK-3-UPDOWN 這種介面斷線都可能收不到。'}`)};
+LV.forEach((l,i)=>add('config','logging trap '+l,()=>setTrap(i)));
+add('config','logging trap <0-7>',a=>setTrap(+a[0]));
+add('config','no logging trap',()=>{CF().trap=6});
+
+const comm=(k,v)=>{const c=CF();c.comm[k]=v;poll();
+ last(`snmp-server community ${k} ${v}`,k==='NMS-RO'&&v==='ro',k!=='NMS-RO'?`網管伺服器用的 community 是 NMS-RO，你設的是 ${k}：對不上，伺服器的請求會被拒絕（看 log 的 %SNMP-3-AUTHFAIL）。community 就像密碼，兩邊要一樣。`:v==='rw'?'NMS 讀得到了，但你給的是 rw（可讀寫）：知道這個字串的人可以透過 SNMP 改設定。community 又是明碼傳送，非常危險。網管伺服器只需要讀，改成 ro。':'網管伺服器可以用 SNMP GET（UDP 161）讀取 CORE 的資訊了，看右邊的 NMS 面板。ro = 唯讀，對方只能看不能改。')};
+add('config','snmp-server community WORD',a=>comm(a[0],'ro'));
+add('config','snmp-server community WORD ro',a=>comm(a[0],'ro'));
+add('config','snmp-server community WORD rw',a=>comm(a[0],'rw'));
+add('config','no snmp-server community WORD',a=>{delete CF().comm[a[0]];poll()});
+add('config','snmp-server location LINE',a=>{CF().loc=a[0]});
+add('config','snmp-server contact LINE',()=>{});
+const sHost=(ip,c)=>{const cf=CF();cf.sHost=cf.sHost.filter(h=>h.ip!==ip);cf.sHost.push({ip,c});
+ last(`snmp-server host ${ip}`,ip===SYSLOG&&c==='NMS-RO',`Trap 會送到 ${ip}（UDP 162），帶 community ${c}。${ip!==SYSLOG?'網管伺服器是 '+SYSLOG+'。':c!=='NMS-RO'?'網管伺服器只收 community 是 NMS-RO 的 Trap。':''}${cf.traps?'':' 還要 snmp-server enable traps 才會真的送。'}`)};
+add('config','snmp-server host A.B.C.D version 2c WORD',a=>sHost(a[0],a[1]));
+add('config','snmp-server host A.B.C.D WORD',a=>sHost(a[0],a[1]));
+add('config','no snmp-server host A.B.C.D',a=>{CF().sHost=CF().sHost.filter(h=>h.ip!==a[0])});
+add('config','snmp-server enable traps',()=>{CF().traps=true;last('snmp-server enable traps',CF().sHost.length>0,`啟用 Trap：介面 up / down、驗證失敗、重開機等事件會主動通知。${CF().sHost.length?'':'還沒設定 snmp-server host，不知道要送去哪。'} 拔一條線測試看看。`)});
+add('config','no snmp-server enable traps',()=>{CF().traps=false});
+
+/* ---------- 終端機 ---------- */
+function execCtx(line){
+ if(ctx.ask){const a=ctx.ask;ctx.ask=null;o(a.prompt+line);a.cb(line);return}
+ const p0=rp();o(p0+line);
+ if(!line.trim())return;
+ if(/\?\s*$/.test(line)){$('#cmd').value=P.help(ctx.mode,line,ctx.out);return}
+ const r=P.exec(ctx.mode,line,p0.length,ctx.out,ctx);
+ if(r.bad!==undefined)r.caret();
+}
+
+/* ---------- 實體操作 ---------- */
+function cut(){S.cut=!S.cut;const n=2;if(!CF().ifs[n].shut){const r=linkEvent(n,!S.cut);
+ if(S.cut){const c=CF();let why=`SW-A 的上行線斷了。CORE 產生 %LINK-3-UPDOWN（等級 3）和 %LINEPROTO-5-UPDOWN（等級 5）。`;
+  why+=c.lhost.includes(SYSLOG)?` Syslog 伺服器收到 ${[r.s1&&'LINK-3',r.s2&&'LINEPROTO-5'].filter(Boolean).join(' 和 ')||'（沒有，等級被擋掉了）'}。`:' 但沒設定 logging host，Syslog 伺服器什麼都沒收到。';
+  if(c.lhost.includes(SYSLOG)&&!devTime().sync)why+=' 時間戳記前面有 *、還停在 1993 年：先把 NTP 設好，log 才有用。';
+  why+=c.traps&&c.sHost.length?' 同時送出 SNMP Trap（linkDown）給網管伺服器。':' 網管伺服器不會馬上知道（沒有設定 Trap，只能等下次輪詢才發現）。';
+  last('拔掉 SW-A 的上行線',true,why)}else last('接回 SW-A 的上行線',true,'線接回來了，同樣會產生 up 的 log 和 linkUp Trap。')}
+ refresh()}
+function renderPhys(){$('#phys').innerHTML=`<b>實體操作</b><button id="cutA" aria-pressed="${S.cut}">${S.cut?'接回':'拔掉'} SW-A 的上行線（CORE Gi1/0/2）</button>`;$('#cutA').onclick=cut}
+
+/* ---------- 面板 ---------- */
+function renderMap(){
+ $('#map').innerHTML=PORTS.map(n=>`<label for="m${n}">${sh(n)}</label><select id="m${n}" data-p="${n}"><option value="">？</option>${CHOICES.map(c=>`<option${S.map[n]===c?' selected':''}>${c}</option>`).join('')}</select><span class="ck">${mapOk(n)?'✓':''}</span>`).join('');
+ $$('#map select').forEach(s=>s.onchange=()=>{const n=+s.dataset.p;S.map[n]=s.value;
+  const right=s.value===NB[n].id;
+  if(s.value&&!right)last(`${sh(n)} = ${s.value}`,false,`${sh(n)} 接的不是 ${s.value}。用 show cdp neighbors 看 Local Intrfce 那一欄${n===4?'；這個埠 CDP 看不到，要用 LLDP':''}。`);
+  else if(right&&!mapOk(n))last(`${sh(n)} = ${s.value}`,false,`猜對了，但要先用 ${n===4?'show lldp neighbors':'show cdp neighbors'} 查到，才算數。`);
+  else if(right)last(`${sh(n)} = ${s.value}`,true,`對：${NB[n].desc}。`);
+  refresh()})}
+const mapOk=n=>S.map[n]===NB[n].id&&(n===4?!!S.done.lldp:!!S.done.cdp);
+function renderPanels(){
+ const c=CF();
+ $('#slSub').textContent=`收到 ${S.sl.length} 筆 · CORE 送出等級：${c.lhost.includes(SYSLOG)?`0～${c.trap}（${LV[c.trap]}）`:'未設定'}`;
+ const lg=$('#slog');const h=S.sl.length?S.sl.map(e=>`<div>${esc(`<${e.sev}> `+e.t)}</div>`).join(''):'<div class="w">（還沒有收到任何 log）</div>';if(lg.innerHTML!==h){lg.innerHTML=h;lg.scrollTop=lg.scrollHeight}
+ const st={wait:'<span class="chip g">等待中</span>',none:'<span class="chip n">逾時</span>沒有回應',auth:'<span class="chip n">逾時</span>community 不符',ok:'<span class="chip y">正常</span>'}[POLL.st];
+ const ok=POLL.st==='ok',up0=Math.floor((Date.now()-UP0)/1000)+754;
+ $('#nms').innerHTML=`<dt>狀態</dt><dd>${st}${ok&&POLL.rw?' <span class="chip n">rw！</span>':''}</dd><dt>sysName</dt><dd>${ok?CF().hn:'—'}</dd><dt>sysUpTime</dt><dd>${ok?`${Math.floor(up0/3600)}h ${Math.floor(up0/60)%60}m ${up0%60}s`:'—'}</dd><dt>sysLocation</dt><dd>${ok?(CF().loc||'（未設定）'):'—'}</dd><dt>介面</dt><dd>${ok?PORTS.map(n=>`${sh(n)} ${up(n)?'up':'<b style="color:var(--red)">down</b>'}`).join(' · '):'—'}</dd>`;
+ const tr=$('#traps');const th=S.tr.length?S.tr.map(t=>`<div>${t.t} ${t.ok?'':'<span class="w">[community '+esc(t.c)+' 不符，丟棄] </span>'}${t.kind} ifDescr=${pName(t.n)}</div>`).join(''):'<div class="w">（沒有）</div>';if(tr.innerHTML!==th){tr.innerHTML=th;tr.scrollTop=tr.scrollHeight}
+}
+function draw(){
+ const svg=$('#net');svg.innerHTML='';
+ const C0=[400,150],pos=[[110,60],[110,240],[400,268],[690,240],[690,60]];
+ PORTS.forEach((n,i)=>{const p=pos[i],known=mapOk(n);svg.append(el('line',{x1:C0[0],y1:C0[1],x2:p[0],y2:p[1],class:n===2&&S.cut?'off':known?'':'unk'}));
+  const m=[C0[0]+(p[0]-C0[0])*.38,C0[1]+(p[1]-C0[1])*.38];svg.append(el('text',{x:m[0],y:m[1]-4,'text-anchor':'middle',class:'pt'},sh(n)))});
+ PORTS.forEach((n,i)=>{const p=pos[i],known=mapOk(n),g=el('g',{class:'nd'+(known?'':' unk')});g.append(el('rect',{x:p[0]-75,y:p[1]-22,width:150,height:44,rx:9}),el('text',{x:p[0],y:p[1]+(known?-3:6),'text-anchor':'middle'},known?NB[n].id:'？'));if(known)g.append(el('text',{x:p[0],y:p[1]+14,'text-anchor':'middle',class:'m'},NB[n].ip));svg.append(g)});
+ const g=el('g',{class:'nd'});g.append(el('rect',{x:C0[0]-70,y:C0[1]-26,width:140,height:52,rx:10}),el('text',{x:C0[0],y:C0[1]-4,'text-anchor':'middle'},'CORE'),el('text',{x:C0[0],y:C0[1]+14,'text-anchor':'middle',class:'m'},'10.1.99.2'));svg.append(g);
+ const s=el('g',{class:'nd srv'});s.append(el('rect',{x:310,y:8,width:180,height:44,rx:9}),el('text',{x:400,y:28,'text-anchor':'middle'},'Syslog / NMS'),el('text',{x:400,y:44,'text-anchor':'middle',class:'m'},'10.1.99.50（經 VLAN 99）'));svg.append(s);
+}
+
+/* ---------- 任務 ---------- */
+const saved=()=>runText(S.start)===runText(CF());
+const TASKS=[
+ ['① 畫出拓樸：CDP / LLDP'],
+ ['用 CDP 找出 Gi1/0/1、2、3、5 接了什麼，填進拓樸圖','show interfaces status\nshow cdp neighbors\n看 Device ID 和 Local Intrfce\n在面板 ① 選好每個埠',()=>[1,2,3,5].every(mapOk)],
+ ['Gi1/0/4 用 CDP 看不到：開 LLDP 找出來','configure terminal\nlldp run\nend\nshow lldp neighbors',()=>mapOk(4)],
+ ['② 時間：NTP'],
+ ['找出 R1 的 IP，設成 NTP 伺服器，等時間同步','show clock（看看現在幾年）\nshow cdp neighbors detail（找 R1 的 IP）\nconfigure terminal\nntp server 10.1.99.1\nend\nshow ntp status',()=>synced()&&!!S.done.cdpd],
+ ['設定台灣時區，log 也用當地時間','configure terminal\nclock timezone TW 8\nservice timestamps log datetime msec localtime show-timezone',()=>!!CF().tz&&CF().tz.h===8&&CF().ts.includes('localtime')],
+ ['③ Syslog'],
+ ['把 log 送到 10.1.99.50，只送 warnings（4）以上','configure terminal\nlogging host 10.1.99.50\nlogging trap warnings',()=>CF().lhost.includes(SYSLOG)&&CF().trap===4],
+ ['拔掉 SW-A 的線：伺服器收到時間正確的 log','按「拔掉 SW-A 的上行線」\n看面板 ②：時間不能有 *\n（只會收到 LINK-3，LINEPROTO-5 被擋掉）\n看完再接回',()=>!!S.done.slWarn],
+ ['④ SNMP'],
+ ['讓網管伺服器用 SNMP 讀取 CORE（唯讀）','configure terminal\nsnmp-server community NMS-RO ro\nsnmp-server location 機房 A 機櫃 3\n看面板 ③',()=>!!S.done.poll&&CF().comm['NMS-RO']==='ro'],
+ ['設定 Trap：拔線時主動通知網管','snmp-server host 10.1.99.50 version 2c NMS-RO\nsnmp-server enable traps\n再拔一次 SW-A 的線，看面板 ③ 的 Trap',()=>!!S.done.trap],
+ ['線接回去，存檔','按「接回」\nend\ncopy running-config startup-config',()=>!S.cut&&!!S.done.trap&&saved()]
+];
+$('#tasks').innerHTML=TASKS.map(t=>t.length===1?`<li class="grp">${t[0]}</li>`:`<li class="t"><span class="chk"></span><div><div class="tt">${t[0]}</div><details><summary>提示</summary><pre>${esc(t[1])}</pre></details></div></li>`).join('');
+function renderTasks(){
+ S.done.t=S.done.t||{};
+ const real=TASKS.filter(t=>t.length>1),ok=real.map((t,i)=>{if(t[2]())S.done.t[i]=1;return !!S.done.t[i]}),n=ok.filter(Boolean).length;
+ $$('#tasks li.t').forEach((li,i)=>li.classList.toggle('ok',ok[i]));
+ $('#cnt').textContent=`${n} / ${real.length} 完成`;$('#barI').style.width=n/real.length*100+'%';
+ $('#win').hidden=n<real.length;
+ const L=S.last,h=L?`<p><span class="chip ${L.ok?'y':'n'}">${L.ok?'結果':'注意'}</span><b>${esc(L.title)}</b></p><p>${esc(L.why)}</p>`:'<p style="color:var(--mute)">結果和原因會顯示在這裡。</p>';
+ if($('#diagB').innerHTML!==h)$('#diagB').innerHTML=h;
+}
+
+/* ---------- 介面 ---------- */
+function sync(){$('#out').textContent=BUF.slice(-700).join('\n');$('#pr').textContent=ctx.ask?ctx.ask.prompt:rp();const t=$('#term');t.scrollTop=t.scrollHeight}
+function refresh(){save();draw();renderMap();renderPanels();renderPhys();renderTasks();sync()}
+$('#term').addEventListener('click',()=>{if(!getSelection().toString())$('#cmd').focus()});
+$('#cli').addEventListener('submit',e=>{e.preventDefault();const inp=$('#cmd'),v=inp.value;inp.value='';hi=-1;if(v.trim())HIST.push(v);execCtx(v);refresh()});
+let hi=-1;
+$('#cmd').addEventListener('keydown',e=>{
+ const inp=e.target;
+ if(e.key==='Tab'){e.preventDefault();if(!ctx.ask){const v=P.tab(ctx.mode,inp.value);if(v)inp.value=v}}
+ else if(e.key==='ArrowUp'){if(!HIST.length)return;e.preventDefault();hi=hi<0?HIST.length-1:Math.max(0,hi-1);inp.value=HIST[hi]}
+ else if(e.key==='ArrowDown'){if(hi<0)return;e.preventDefault();hi++;if(hi>=HIST.length){hi=-1;inp.value=''}else inp.value=HIST[hi]}
+ else if(e.ctrlKey&&(e.key==='z'||e.key==='Z')&&['config','if'].includes(ctx.mode)){e.preventDefault();o(rp()+'^Z');ctx.mode='priv';log(5,'%SYS-5-CONFIG_I: Configured from console by console');refresh()}
+});
+let armed=0;
+$('#reset').onclick=()=>{const b=$('#reset');
+ if(!armed){armed=1;b.textContent='再按一次確認重設';setTimeout(()=>{armed=0;b.textContent='重設實驗'},3000);return}
+ armed=0;b.textContent='重設實驗';S=fresh();NTPAT=null;UP0=Date.now();POLL={st:'wait',at:0};BUF.length=0;BUFLOG=[];ctx.mode='user';boot();refresh()};
+function boot(){o('');o('CORE con0 is now available');o('');o('Press RETURN to get started.');o('')}
+/* 已經設定過 NTP 的話，重新載入頁面後很快就同步 */
+if(CF().ntp.includes(NTPIP))NTPAT=Date.now()+3000;
+boot();
+let tk=0;setInterval(()=>{tk++;if(tk%5===0)poll();
+ const was=S.done.ntpSync;if(synced()&&!was){S.done.ntpSync=1}
+ renderPanels();renderTasks();if(tk%5===0)save()},1000);
+window.__lab={exec:l=>{execCtx(l);refresh()},cut,S:()=>S,map:(n,v)=>{S.map[n]=v;refresh()},buf:()=>BUF,poll};
+refresh();$('#cmd').focus({preventScroll:true});
+})();
+</script>
+<script src="../assets/nav.js"></script>
+</body>
+</html>
